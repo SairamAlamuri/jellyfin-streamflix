@@ -1662,6 +1662,13 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
         assert.equal(doc99.getElementById('bfx-audio-miniplayer'), null, 'Household sign-out must remove #bfx-audio-miniplayer');
         assert.equal(doc99.getElementById('bfx-audio-engine'), null, 'Household sign-out must remove #bfx-audio-engine');
         assert.equal(body99.classList.contains('streamflix-modal-open'), false, 'Household sign-out must clear streamflix-modal-open class');
+
+        // 6. Security & cross-engine CSS/UI stability guards
+        const css03 = fs.readFileSync(path.join(cssDir, '03-header-hero-and-hub-cards.css'), 'utf8');
+        assert.match(css03, /@supports\s*\(color:\s*color-mix\(/, 'Brand wordmark must wrap color-mix() in @supports for Chromium < 111 / QtWebEngine 5.15 compatibility');
+        assert.doesNotMatch(css03, /streamflixSpin\b/, 'CSS animations must reference existing @keyframes streamflix-spin');
+        assert.match(combinedJs, /function closeEmbeddedStreamFlixSettingsModal\b/, 'Embedded Plugin Settings modal must expose centralized teardown helper');
+        assert.match(combinedJs, /playItemImmediately\(ep,\s*null,\s*null\)/, 'OSD episode transition must invoke seamless in-place playback without stale stream indices');
         console.log('[PASS] v0.9.9 Visual Presets, Rich Detail Badges, Decluttered Editorial Modal, Compact Account Menu, Settings Appearance Card, Skip Intro Pill & Audio Mini-Player verified');
     }
 }

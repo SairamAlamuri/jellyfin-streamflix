@@ -726,7 +726,7 @@
                         hidePlaybackLoader();
                         return;
                     }
-                    if (isVideoPlayerActive() || document.querySelector('.dialogContainer:not([data-bfx-dismissing="true"]) .dialog:not(.hide)')) {
+                    if ((state.autoPlayPending.clickedOnce && isVideoPlayerActive()) || document.querySelector('.dialogContainer:not([data-bfx-dismissing="true"]) .dialog:not(.hide)')) {
                         hidePlaybackLoader();
                         return;
                     }

@@ -62,7 +62,7 @@ public static class StreamFlixSeerrService
 
     private sealed record CachedHostAddresses(IPAddress[] Addresses, DateTime ExpiresAtUtc);
 
-    private sealed record CachedApiAuthContext(string? ApiUserHeader, int AdminUserId, DateTime ExpiresAtUtc);
+    private sealed record CachedApiAuthContext(string? ApiUserHeader, int AdminUserId, DateTime ExpiresAtUtc, bool Verified = true);
 
     private sealed record SeerrUserSummary(int Id, string JellyfinUserIdNorm, string Username, string Email, int Permissions);
 
@@ -1449,7 +1449,7 @@ public static class StreamFlixSeerrService
         var cacheKey = $"{baseUrl}|{apiKey.GetHashCode(StringComparison.Ordinal)}";
         if (ApiAuthCache.TryGetValue(cacheKey, out var cached) && cached.ExpiresAtUtc > DateTime.UtcNow)
         {
-            return cached;
+            return cached.Verified ? cached : null;
         }
 
         // 1. Standard check without X-Api-User (works when Seerr user #1 exists)
@@ -1531,9 +1531,9 @@ public static class StreamFlixSeerrService
             }
         }
 
-        var defaultFallback = new CachedApiAuthContext(null, 1, DateTime.UtcNow.AddMinutes(3));
-        ApiAuthCache[cacheKey] = defaultFallback;
-        return defaultFallback;
+        var unverifiedFallback = new CachedApiAuthContext(null, 1, DateTime.UtcNow.AddMinutes(1), Verified: false);
+        ApiAuthCache[cacheKey] = unverifiedFallback;
+        return null;
     }
 
     private static async Task<List<SeerrServiceServer>> GetServiceServersAsync(
@@ -1778,7 +1778,7 @@ public static class StreamFlixSeerrService
             var targetHost = sslStream.TargetHostName ?? string.Empty;
             if (string.Equals(targetHost, "localhost", StringComparison.OrdinalIgnoreCase)
                 || string.Equals(targetHost, "host.docker.internal", StringComparison.OrdinalIgnoreCase)
-                || !targetHost.Contains('.', StringComparison.Ordinal)
+                || (!string.IsNullOrEmpty(targetHost) && !targetHost.Contains('.', StringComparison.Ordinal))
                 || targetHost.EndsWith(".local", StringComparison.OrdinalIgnoreCase)
                 || targetHost.EndsWith(".lan", StringComparison.OrdinalIgnoreCase)
                 || targetHost.EndsWith(".internal", StringComparison.OrdinalIgnoreCase))

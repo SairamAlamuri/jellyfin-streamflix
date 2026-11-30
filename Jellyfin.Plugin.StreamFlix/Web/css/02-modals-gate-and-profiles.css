@@ -1422,7 +1422,7 @@ body.bfx-active.streamflix-modal-open {
     left: 50%;
     bottom: 28px;
     transform: translateX(-50%);
-    z-index: 100005;
+    z-index: 2147483100;
     display: flex;
     flex-direction: column;
     align-items: center;

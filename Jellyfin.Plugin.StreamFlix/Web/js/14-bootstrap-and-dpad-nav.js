@@ -49,6 +49,10 @@
             if (typeof stopStreamFlixAudioMiniPlayer === 'function') {
                 stopStreamFlixAudioMiniPlayer();
             }
+            if (typeof closeEmbeddedStreamFlixSettingsModal === 'function') {
+                closeEmbeddedStreamFlixSettingsModal(true);
+            }
+            state.embeddedAdminModalOpen = false;
             if (document.body) {
                 document.body.removeAttribute('data-bfx-preset');
                 document.body.removeAttribute('data-bfx-density');
@@ -64,6 +68,7 @@
                 '#bfx-exit-kids-btn',
                 '#bfx-kids-brand-pill',
                 '#bfx-bedtime-lock-overlay',
+                '#bfx-embedded-admin-modal',
                 '#bfx-fixed-corner-brand',
                 '#streamflix-mobile-dock',
                 '#streamflix-playback-loader',
@@ -1376,6 +1381,9 @@
         });
     };
     window.__STREAMFLIX_OPEN_PROFILE_PICKER__ = function (manage) {
+        if (typeof closeEmbeddedStreamFlixSettingsModal === 'function') {
+            closeEmbeddedStreamFlixSettingsModal(true);
+        }
         closeAccountDropdown();
         var wantManage = Boolean(manage);
         if (!isAdminConfigRoute() && typeof isKidsExitLockRequired === 'function' && isKidsExitLockRequired()) {
@@ -1417,6 +1425,9 @@
         });
     };
     window.__STREAMFLIX_SWITCH_PROFILE__ = function (profileId) {
+        if (typeof closeEmbeddedStreamFlixSettingsModal === 'function') {
+            closeEmbeddedStreamFlixSettingsModal(true);
+        }
         return fetchPublicConfig().then(function () {
             var target = findProfileById(profileId);
             if (!target) {
@@ -1519,6 +1530,9 @@
                 }
                 if (typeof pollPendingGoogleDesktopFlowIfActive === 'function') {
                     pollPendingGoogleDesktopFlowIfActive();
+                }
+                if (typeof completePendingTvPairApprovalIfAny === 'function') {
+                    completePendingTvPairApprovalIfAny();
                 }
                 rerenderPickerIfOpen();
                 evaluateAuthAndProfileGate();

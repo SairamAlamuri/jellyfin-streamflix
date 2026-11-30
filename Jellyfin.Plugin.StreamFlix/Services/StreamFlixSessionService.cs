@@ -39,6 +39,9 @@ public static class StreamFlixSessionService
     private static readonly ConcurrentDictionary<string, PinAttemptState> PinTargetAttempts = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, PinAttemptState> LoginAttempts = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, PinAttemptState> GuestAttempts = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, RateWindowState> FlowRateWindows = new(StringComparer.OrdinalIgnoreCase);
+
+    private const int MaxAttemptMapEntries = 2048;
 
     private static readonly object KeyLock = new();
 
@@ -690,27 +693,11 @@ public static class StreamFlixSessionService
         }
 
         var headers = httpContext!.Request.Headers;
-        foreach (var singleHeader in new[] { "CF-Connecting-IP", "True-Client-IP", "X-Real-IP" })
-        {
-            var raw = headers[singleHeader].ToString();
-            if (string.IsNullOrWhiteSpace(raw))
-            {
-                continue;
-            }
-
-            var parts = raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            if (parts.Length > 0 && IPAddress.TryParse(StripOptionalPort(parts[^1]), out var fwdIp))
-            {
-                var normFwd = fwdIp.IsIPv4MappedToIPv6 ? fwdIp.MapToIPv4() : fwdIp;
-                return normalizedRemote + "|" + normFwd;
-            }
-        }
-
+        IPAddress? fallbackPrivate = null;
         var xff = headers["X-Forwarded-For"].ToString();
         if (!string.IsNullOrWhiteSpace(xff))
         {
             var parts = xff.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            IPAddress? fallbackPrivate = null;
             for (var i = parts.Length - 1; i >= 0; i--)
             {
                 if (!IPAddress.TryParse(StripOptionalPort(parts[i]), out var hopIp))
@@ -726,11 +713,27 @@ public static class StreamFlixSessionService
 
                 fallbackPrivate ??= normHop;
             }
+        }
 
-            if (fallbackPrivate != null)
+        foreach (var singleHeader in new[] { "X-Real-IP", "CF-Connecting-IP", "True-Client-IP" })
+        {
+            var raw = headers[singleHeader].ToString();
+            if (string.IsNullOrWhiteSpace(raw))
             {
-                return normalizedRemote + "|" + fallbackPrivate;
+                continue;
             }
+
+            var parts = raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (parts.Length > 0 && IPAddress.TryParse(StripOptionalPort(parts[^1]), out var fwdIp))
+            {
+                var normFwd = fwdIp.IsIPv4MappedToIPv6 ? fwdIp.MapToIPv4() : fwdIp;
+                return normalizedRemote + "|" + normFwd;
+            }
+        }
+
+        if (fallbackPrivate != null)
+        {
+            return normalizedRemote + "|" + fallbackPrivate;
         }
 
         return normalizedRemote.ToString();
@@ -846,6 +849,45 @@ public static class StreamFlixSessionService
     public static void ResetGuestFailures(string key) =>
         GuestAttempts.TryRemove(key, out _);
 
+    public static bool TryConsumeRateWindow(string key, int maxRequests, TimeSpan window, out TimeSpan retryAfter)
+    {
+        retryAfter = TimeSpan.Zero;
+        var now = DateTimeOffset.UtcNow;
+        if (FlowRateWindows.Count >= 256)
+        {
+            foreach (var kvp in FlowRateWindows)
+            {
+                if (kvp.Value.WindowReset <= now)
+                {
+                    FlowRateWindows.TryRemove(kvp.Key, out _);
+                }
+            }
+
+            if (FlowRateWindows.Count >= MaxAttemptMapEntries)
+            {
+                foreach (var oldKey in FlowRateWindows.OrderBy(k => k.Value.WindowReset).Take(512).Select(k => k.Key).ToList())
+                {
+                    FlowRateWindows.TryRemove(oldKey, out _);
+                }
+            }
+        }
+
+        var updated = FlowRateWindows.AddOrUpdate(
+            key,
+            _ => new RateWindowState(1, now.Add(window)),
+            (_, existing) => existing.WindowReset <= now
+                ? new RateWindowState(1, now.Add(window))
+                : new RateWindowState(existing.Count + 1, existing.WindowReset));
+
+        if (updated.Count > maxRequests)
+        {
+            retryAfter = updated.WindowReset > now ? (updated.WindowReset - now) : TimeSpan.FromSeconds(5);
+            return false;
+        }
+
+        return true;
+    }
+
     private static bool IsAttemptLockedOut(ConcurrentDictionary<string, PinAttemptState> map, string key, out TimeSpan retryAfter)
     {
         retryAfter = TimeSpan.Zero;
@@ -899,6 +941,15 @@ public static class StreamFlixSessionService
                 || (st.LockedUntil == DateTimeOffset.MinValue && st.UpdatedAt <= staleCutoff))
             {
                 map.TryRemove(kvp.Key, out _);
+            }
+        }
+
+        if (map.Count >= MaxAttemptMapEntries)
+        {
+            var excess = (map.Count - MaxAttemptMapEntries) + 256;
+            foreach (var oldKey in map.OrderBy(k => k.Value.UpdatedAt).Take(excess).Select(k => k.Key).ToList())
+            {
+                map.TryRemove(oldKey, out _);
             }
         }
     }
@@ -973,6 +1024,8 @@ public static class StreamFlixSessionService
     }
 
     private sealed record PinAttemptState(int Failures, DateTimeOffset LockedUntil, DateTimeOffset UpdatedAt);
+
+    private sealed record RateWindowState(int Count, DateTimeOffset WindowReset);
 
     private sealed class SessionPayload
     {

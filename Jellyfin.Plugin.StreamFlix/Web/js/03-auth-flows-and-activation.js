@@ -127,20 +127,41 @@
         } catch (e) {}
     }
 
+    function clearStoredTvPairPending() {
+        try {
+            sessionStorage.removeItem(TV_PAIR_PENDING_KEY);
+            localStorage.removeItem(TV_PAIR_PENDING_KEY);
+        } catch (e) {}
+    }
+
     function completePendingTvPairApprovalIfAny() {
         var code = '';
         try {
             var rawStored = sessionStorage.getItem(TV_PAIR_PENDING_KEY) || localStorage.getItem(TV_PAIR_PENDING_KEY) || '';
-            sessionStorage.removeItem(TV_PAIR_PENDING_KEY);
-            localStorage.removeItem(TV_PAIR_PENDING_KEY);
+            if (!rawStored) {
+                return Promise.resolve(null);
+            }
             code = parseStoredTvPairCode(rawStored);
-        } catch (e) {}
-        if (!code || !state.googleUser || !state.googleUser.token || isGuestPassSession()) {
+            if (!code) {
+                clearStoredTvPairPending();
+                return Promise.resolve(null);
+            }
+        } catch (e) {
+            return Promise.resolve(null);
+        }
+        if (isGuestPassSession()) {
+            clearStoredTvPairPending();
             return Promise.resolve(null);
         }
         if (typeof isKidsProfileActive === 'function' && isKidsProfileActive()) {
             return Promise.resolve(null);
         }
+        var hasHouseholdToken = Boolean(state.googleUser && state.googleUser.token);
+        var hasActiveProfileToken = Boolean(state.activeProfile && state.activeProfile.accessToken);
+        if (!hasHouseholdToken && !hasActiveProfileToken) {
+            return Promise.resolve(null);
+        }
+        clearStoredTvPairPending();
         return apiFetch('/StreamFlix/Auth/TvPair/Approve', {
             method: 'POST',
             keepalive: true,
@@ -1527,6 +1548,9 @@
             if (window.location.hash !== '#/home') {
                 window.location.hash = '#/home';
             }
+            if (!activated.isKids) {
+                completePendingTvPairApprovalIfAny();
+            }
             fetchPublicConfig().catch(function () {});
             ensureCinemaHubMounted();
             if (!state.hubData.loading && !state.hubData.loaded) {
@@ -1579,6 +1603,33 @@
 
     var adminBounceTimer = null;
 
+    function closeEmbeddedStreamFlixSettingsModal(skipRefresh) {
+        var backdrop = document.getElementById('bfx-embedded-admin-modal');
+        state.embeddedAdminModalOpen = false;
+        if (!backdrop) {
+            return;
+        }
+        var cfgEl = backdrop.querySelector('#StreamFlixConfigPage');
+        if (cfgEl) {
+            try { cfgEl.dispatchEvent(new CustomEvent('viewhide')); } catch (eHide) {}
+        }
+        if (backdrop.parentNode) {
+            backdrop.parentNode.removeChild(backdrop);
+        }
+        if (skipRefresh) {
+            return;
+        }
+        if (state.activeProfile && state.activeProfile.accessToken && state.activeProfile.jellyfinUserId) {
+            applyJellyfinServerCredentials({
+                serverId: state.activeProfile.serverId || (state.config && state.config.serverId),
+                userId: state.activeProfile.jellyfinUserId,
+                accessToken: state.activeProfile.accessToken
+            });
+        }
+        fetchPublicConfig().catch(function () {});
+        scheduleLifecycleTick(0);
+    }
+
     function openEmbeddedStreamFlixSettingsModal() {
         var existing = document.getElementById('bfx-embedded-admin-modal');
         if (existing) {
@@ -1607,23 +1658,7 @@
         document.body.appendChild(backdrop);
 
         var closeEmbedded = function () {
-            var cfgEl = backdrop.querySelector('#StreamFlixConfigPage');
-            if (cfgEl) {
-                try { cfgEl.dispatchEvent(new CustomEvent('viewhide')); } catch (eHide) {}
-            }
-            state.embeddedAdminModalOpen = false;
-            if (backdrop.parentNode) {
-                backdrop.parentNode.removeChild(backdrop);
-            }
-            if (state.activeProfile && state.activeProfile.accessToken && state.activeProfile.jellyfinUserId) {
-                applyJellyfinServerCredentials({
-                    serverId: state.activeProfile.serverId || (state.config && state.config.serverId),
-                    userId: state.activeProfile.jellyfinUserId,
-                    accessToken: state.activeProfile.accessToken
-                });
-            }
-            fetchPublicConfig().catch(function () {});
-            scheduleLifecycleTick(0);
+            closeEmbeddedStreamFlixSettingsModal(false);
         };
 
         var closeBtn = backdrop.querySelector('#bfx-embedded-admin-close');
@@ -1663,6 +1698,15 @@
             var importedPage = document.importNode(pageNode, true);
             importedPage.classList.remove('hide');
             bodyEl.appendChild(importedPage);
+
+            var innerBackBtn = importedPage.querySelector('#StreamFlixBackHomeBtn');
+            if (innerBackBtn) {
+                innerBackBtn.addEventListener('click', function (ev) {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                    closeEmbedded();
+                });
+            }
 
             scripts.forEach(function (origScript) {
                 var liveScript = document.createElement('script');
@@ -1862,11 +1906,11 @@
             return;
         }
         if (adminElevationInFlight) {
-            return;
+            return Promise.resolve();
         }
         adminElevationInFlight = true;
         var dev = getJellyfinDeviceInfo();
-        apiFetch('/StreamFlix/Auth/ElevateAdmin', {
+        return apiFetch('/StreamFlix/Auth/ElevateAdmin', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -1896,8 +1940,12 @@
                 user: res.user || null,
                 sessionInfo: res.sessionInfo || null
             }, dest);
+            return res;
         }).catch(function (err) {
             adminElevationInFlight = false;
+            if (suppliedPin) {
+                throw err;
+            }
             var code = err && err.code;
             if ((code === 'pin_required' || code === 'pin_invalid') && typeof openPinPad === 'function') {
                 var ownerProf = getProfiles().filter(function (p) { return p.isOwner || p.isAdmin; })[0] || { name: 'Administrator', icon: '👑', color: '#E50914' };
@@ -1907,12 +1955,12 @@
                     subtitleHtml: 'Enter the PIN for <strong>' + escapeHtml(ownerProf.name) + '</strong> to open settings.',
                     initialError: code === 'pin_invalid' ? err.message : '',
                     submit: function (pin) {
-                        openStreamFlixAdminRoute(dest, pin);
-                        return Promise.resolve();
+                        return openStreamFlixAdminRoute(dest, pin);
                     }
                 });
-                return;
+                return null;
             }
             showToast((err && err.message) || 'Administrator access is required to open Plugin Settings.', 'error');
+            return null;
         });
     }

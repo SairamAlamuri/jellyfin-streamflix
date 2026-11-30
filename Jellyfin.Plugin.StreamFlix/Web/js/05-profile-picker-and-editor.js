@@ -48,6 +48,9 @@
         if (state.activeProfile) {
             return isActiveProfileAdmin();
         }
+        if (state.configFresh) {
+            return Boolean(state.config && state.config.isAdmin);
+        }
         return isHouseholdAdmin();
     }
 
@@ -257,7 +260,7 @@
 
         var hasSessionToken = Boolean(state.googleUser && state.googleUser.token);
         var onAdminPage = typeof isAdminConfigRoute === 'function' && isAdminConfigRoute();
-        var canOpenPluginSettings = Boolean(isAdmin && !onAdminPage);
+        var canOpenPluginSettings = Boolean((isAdmin || (!state.activeProfile && !isGuest && isHouseholdAdmin())) && !onAdminPage);
         var canResumeOrReturn = Boolean((state.activeProfile && state.activeProfile.accessToken) || onAdminPage);
         var canOfferLanSignIn = Boolean(!hasSessionToken && !isGuest && isOpenWithoutLogin(state.config)
             && state.config
@@ -550,6 +553,9 @@
     function signOutHousehold(opts) {
         var options = (opts && typeof opts === 'object') ? opts : {};
         var token = getActiveToken();
+        if (typeof closeEmbeddedStreamFlixSettingsModal === 'function') {
+            try { closeEmbeddedStreamFlixSettingsModal(true); } catch (eEmbOut) {}
+        }
         if (typeof stopStreamFlixAudioMiniPlayer === 'function') {
             try {
                 stopStreamFlixAudioMiniPlayer({ skipReport: Boolean(options.skipServerLogout || options.fromBroadcast) });

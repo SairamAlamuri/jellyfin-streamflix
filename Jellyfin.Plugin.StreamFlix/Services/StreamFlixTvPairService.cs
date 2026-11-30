@@ -94,7 +94,12 @@ public static class StreamFlixTvPairService
         {
             if (PairsById.Count >= 128)
             {
-                var oldest = PairsById.OrderBy(kv => kv.Value.ExpiresAt).Take(32).Select(kv => kv.Value).ToList();
+                var oldest = PairsById
+                    .OrderBy(kv => kv.Value.ApprovedSession != null ? 1 : 0)
+                    .ThenBy(kv => kv.Value.ExpiresAt)
+                    .Take(32)
+                    .Select(kv => kv.Value)
+                    .ToList();
                 foreach (var old in oldest)
                 {
                     PairsById.TryRemove(old.PairId, out _);

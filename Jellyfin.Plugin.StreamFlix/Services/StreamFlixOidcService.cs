@@ -261,7 +261,7 @@ public static class StreamFlixOidcService
 
         if (desktopRelay)
         {
-            DesktopRelayStatuses[stateId] = new DesktopRelayStatusEntry("pending", string.Empty, null, DateTimeOffset.UtcNow.AddMinutes(10));
+            RecordDesktopRelayStatus(stateId, new DesktopRelayStatusEntry("pending", string.Empty, null, DateTimeOffset.UtcNow.AddMinutes(10)));
         }
 
         return (builtAuthUrl, stateId, signedCookie, pollSecret);
@@ -281,7 +281,7 @@ public static class StreamFlixOidcService
             PendingProfileId: (pendingProfileId ?? string.Empty).Trim(),
             DesktopRelay: true);
         RegisterPendingFlow(statePayload, pollSecretHash, loginHint);
-        DesktopRelayStatuses[stateId] = new DesktopRelayStatusEntry("pending", string.Empty, null, DateTimeOffset.UtcNow.AddMinutes(10));
+        RecordDesktopRelayStatus(stateId, new DesktopRelayStatusEntry("pending", string.Empty, null, DateTimeOffset.UtcNow.AddMinutes(10)));
         return (stateId, pollSecret);
     }
 
@@ -403,19 +403,7 @@ public static class StreamFlixOidcService
             return;
         }
 
-        var statusExp = DateTimeOffset.UtcNow.AddMinutes(3);
-        if (!string.IsNullOrWhiteSpace(errorMessage))
-        {
-            DesktopRelayStatuses[clean] = new DesktopRelayStatusEntry("error", string.Empty, errorMessage, statusExp);
-        }
-        else if (handoff != null)
-        {
-            var who = !string.IsNullOrWhiteSpace(handoff.Email)
-                ? handoff.Email
-                : (!string.IsNullOrWhiteSpace(handoff.Username) ? handoff.Username : (handoff.Name ?? string.Empty));
-            DesktopRelayStatuses[clean] = new DesktopRelayStatusEntry("complete", who, null, statusExp);
-        }
-
+        var isDesktopRelay = false;
         lock (PendingFlowsLock)
         {
             if (!PendingOidcFlows.TryGetValue(clean, out var flow))
@@ -423,10 +411,32 @@ public static class StreamFlixOidcService
                 return;
             }
 
+            if (flow.PollClaimed || flow.CompletedHandoff != null || !string.IsNullOrEmpty(flow.ErrorMessage))
+            {
+                return;
+            }
+
+            isDesktopRelay = flow.State.DesktopRelay;
             flow.StateConsumed = true;
             flow.CompletedHandoff = handoff;
             flow.ErrorMessage = errorMessage;
             flow.HandoffExpiresAt = DateTimeOffset.UtcNow.AddSeconds(90);
+        }
+
+        if (isDesktopRelay)
+        {
+            var statusExp = DateTimeOffset.UtcNow.AddMinutes(3);
+            if (!string.IsNullOrWhiteSpace(errorMessage))
+            {
+                RecordDesktopRelayStatus(clean, new DesktopRelayStatusEntry("error", string.Empty, errorMessage, statusExp));
+            }
+            else if (handoff != null)
+            {
+                var who = !string.IsNullOrWhiteSpace(handoff.Email)
+                    ? handoff.Email
+                    : (!string.IsNullOrWhiteSpace(handoff.Username) ? handoff.Username : (handoff.Name ?? string.Empty));
+                RecordDesktopRelayStatus(clean, new DesktopRelayStatusEntry("complete", who, null, statusExp));
+            }
         }
     }
 
@@ -525,14 +535,50 @@ public static class StreamFlixOidcService
         }
     }
 
+    private static void RecordDesktopRelayStatus(string stateId, DesktopRelayStatusEntry entry)
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (DesktopRelayStatuses.Count >= 256)
+        {
+            foreach (var kv in DesktopRelayStatuses)
+            {
+                if (now >= kv.Value.ExpiresAt)
+                {
+                    DesktopRelayStatuses.TryRemove(kv.Key, out _);
+                }
+            }
+
+            if (DesktopRelayStatuses.Count >= 256)
+            {
+                foreach (var oldKey in DesktopRelayStatuses.OrderBy(k => k.Value.ExpiresAt).Take(64).Select(k => k.Key).ToList())
+                {
+                    DesktopRelayStatuses.TryRemove(oldKey, out _);
+                }
+            }
+        }
+
+        DesktopRelayStatuses[stateId] = entry;
+    }
+
     private static void PrunePendingFlows()
     {
+        var now = DateTimeOffset.UtcNow;
+        if (!DesktopRelayStatuses.IsEmpty)
+        {
+            foreach (var kv in DesktopRelayStatuses)
+            {
+                if (now >= kv.Value.ExpiresAt)
+                {
+                    DesktopRelayStatuses.TryRemove(kv.Key, out _);
+                }
+            }
+        }
+
         if (PendingOidcFlows.IsEmpty)
         {
             return;
         }
 
-        var now = DateTimeOffset.UtcNow;
         foreach (var kv in PendingOidcFlows)
         {
             var f = kv.Value;

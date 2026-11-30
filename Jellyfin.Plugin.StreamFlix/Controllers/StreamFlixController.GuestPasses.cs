@@ -468,15 +468,41 @@ public partial class StreamFlixController
             && string.Equals(caller.Session.AuthKind, StreamFlixSessionService.AuthKindGuestPass, StringComparison.Ordinal);
     }
 
-    private static bool IsEffectiveActiveAdmin(CallerContext caller)
+    internal static bool IsEffectiveActiveAdminForConfig(
+        PluginConfiguration config,
+        CallerContext caller,
+        Func<StreamFlixProfileConfig, bool>? isAdminProfilePredicate = null)
     {
         if (caller.IsJellyfinAuthenticated && caller.JellyfinUser != null)
         {
             return StreamFlixStartupTask.IsUserAdminCompat(caller.JellyfinUser);
         }
 
-        return caller.IsAdmin;
+        if (!caller.IsAdmin)
+        {
+            return false;
+        }
+
+        if (caller.IsJellyfinAuthenticated)
+        {
+            return true;
+        }
+
+        if (config.Profiles != null && config.Profiles.Count > 0)
+        {
+            var checkAdminProf = isAdminProfilePredicate ?? StreamFlixStartupTask.IsOwnerProfile;
+            var adminProfiles = config.Profiles.Where(p => p != null && checkAdminProf(p)).ToList();
+            if (adminProfiles.Count > 0 && adminProfiles.All(p => !string.IsNullOrWhiteSpace(p.PinCode)))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
+
+    private bool IsEffectiveActiveAdmin(CallerContext caller) =>
+        IsEffectiveActiveAdminForConfig(Config, caller, IsProfileLinkedToAdmin);
 
     private bool IsProfileAllowedGuestPassManager(PluginConfiguration config, StreamFlixProfileConfig? profile)
     {
@@ -509,7 +535,7 @@ public partial class StreamFlixController
                     && IsProfileAllowedGuestPassManager(config, p));
         }
 
-        return caller.IsAdmin;
+        return IsEffectiveActiveAdmin(caller);
     }
 
     private static string GetGuestPassStatus(StreamFlixGuestPass pass)
@@ -691,6 +717,37 @@ public partial class StreamFlixController
         }
 
         var devicePrefix = $"streamflix-guest-{passId}-";
+        var entitiesToDelete = new List<object>();
+        try
+        {
+            var persistedEntities = await GetPersistedJellyfinDevicesAsync().ConfigureAwait(false);
+            foreach (var entity in persistedEntities)
+            {
+                if (entity == null)
+                {
+                    continue;
+                }
+
+                var devId = ReadObjStr(entity, "DeviceId", "Id");
+                if (string.IsNullOrEmpty(devId) || !devId.StartsWith(devicePrefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var persistedTok = ReadObjStr(entity, "AccessToken");
+                if (!string.IsNullOrWhiteSpace(persistedTok))
+                {
+                    tokensToRevoke.Add(persistedTok);
+                }
+
+                entitiesToDelete.Add(entity);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "StreamFlix: non-fatal error scanning persisted devices during Guest Pass revocation.");
+        }
+
         try
         {
             var liveSessions = _sessionManager.Sessions?.ToList();
@@ -703,10 +760,18 @@ public partial class StreamFlixController
                         continue;
                     }
 
-                    if (sess.GetType().GetProperty("AccessToken")?.GetValue(sess) is string liveTok
-                        && !string.IsNullOrWhiteSpace(liveTok))
+                    var liveTok = ReadObjStr(sess, "AccessToken");
+                    if (!string.IsNullOrWhiteSpace(liveTok))
                     {
                         tokensToRevoke.Add(liveTok);
+                    }
+
+                    try
+                    {
+                        await _sessionManager.ReportSessionEnded(sess.Id).ConfigureAwait(false);
+                    }
+                    catch
+                    {
                     }
                 }
             }
@@ -722,6 +787,44 @@ public partial class StreamFlixController
             if (await LogoutSingleJellyfinTokenAsync(tok).ConfigureAwait(false))
             {
                 revokedCount++;
+            }
+        }
+
+        if (entitiesToDelete.Count > 0 && HttpContext?.RequestServices != null)
+        {
+            try
+            {
+                var dm = HttpContext.RequestServices.GetService(typeof(MediaBrowser.Controller.Devices.IDeviceManager));
+                var deleteMethod = dm?.GetType().GetMethods()
+                    .FirstOrDefault(m => string.Equals(m.Name, "DeleteDevice", StringComparison.Ordinal) && m.GetParameters().Length == 1);
+                if (dm != null && deleteMethod != null)
+                {
+                    var expectedType = deleteMethod.GetParameters()[0].ParameterType;
+                    foreach (var entity in entitiesToDelete)
+                    {
+                        if (!expectedType.IsInstanceOfType(entity))
+                        {
+                            continue;
+                        }
+
+                        try
+                        {
+                            if (deleteMethod.Invoke(dm, new[] { entity }) is Task delTask)
+                            {
+                                await delTask.ConfigureAwait(false);
+                            }
+
+                            revokedCount = Math.Max(1, revokedCount);
+                        }
+                        catch
+                        {
+                        }
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "StreamFlix: non-fatal error deleting persisted device rows during Guest Pass revocation.");
             }
         }
 

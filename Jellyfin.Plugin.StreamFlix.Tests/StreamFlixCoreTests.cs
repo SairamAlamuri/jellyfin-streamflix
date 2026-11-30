@@ -715,4 +715,192 @@ public class StreamFlixCoreTests
         Assert.Equal(StreamFlixErrorCodes.BadRequestPayload, StreamFlixErrorCodes.Resolve("invalid_code", 400, "/StreamFlix/Auth/TvPair/Approve"));
         Assert.Equal(StreamFlixErrorCodes.NotFoundGeneric, StreamFlixErrorCodes.Resolve("code_expired", 404, "/StreamFlix/Auth/TvPair/Approve"));
     }
+
+    [Fact]
+    public void EffectiveActiveAdmin_BlocksUnactivatedHouseholdSessionWhenOwnerHasPin()
+    {
+        var cfg = new PluginConfiguration
+        {
+            Profiles = new List<StreamFlixProfileConfig>
+            {
+                new() { Id = "streamflix_owner", Name = "Owner", PinCode = "4829" },
+                new() { Id = "streamflix_kids", Name = "Kids", IsKids = true },
+            },
+        };
+
+        var adminHouseholdSession = new StreamFlixSessionService.SessionInfo(
+            Email: "owner@example.com",
+            ExpiresAt: DateTimeOffset.UtcNow.AddDays(7),
+            AuthKind: StreamFlixSessionService.AuthKindGoogle);
+
+        var unactivatedCaller = new StreamFlixController.CallerContext(
+            Session: adminHouseholdSession,
+            IsJellyfinAuthenticated: false,
+            IsAdmin: true);
+
+        // Must NOT grant admin privileges before activating the PIN-protected Owner profile
+        Assert.False(StreamFlixController.IsEffectiveActiveAdminForConfig(cfg, unactivatedCaller));
+
+        // Server API key (IsJellyfinAuthenticated == true, JellyfinUser == null, IsAdmin == true) still succeeds
+        var apiKeyCaller = new StreamFlixController.CallerContext(
+            Session: null,
+            IsJellyfinAuthenticated: true,
+            IsAdmin: true);
+        Assert.True(StreamFlixController.IsEffectiveActiveAdminForConfig(cfg, apiKeyCaller));
+
+        // When the Owner profile has no PIN configured, unactivated admin household session may manage profiles
+        cfg.Profiles[0].PinCode = string.Empty;
+        Assert.True(StreamFlixController.IsEffectiveActiveAdminForConfig(cfg, unactivatedCaller));
+    }
+
+    [Fact]
+    public void WatchParty_OwnerScope_PreventsHostParticipantIdImpersonationAcrossCallers()
+    {
+        var hostActor = new StreamFlixWatchPartyService.ParticipantUpdateInput
+        {
+            ParticipantId = "wp-host-tab-0001",
+            OwnerScope = "jf:11111111111111111111111111111111",
+            IsGuestSession = false,
+            JellyfinUserId = "11111111111111111111111111111111",
+            ProfileId = "streamflix_owner",
+            DisplayName = "Owner",
+        };
+
+        var (created, createErr) = StreamFlixWatchPartyService.CreateRoom(
+            new StreamFlixWatchPartyService.CreateRoomInput
+            {
+                Name = "Movie Night",
+                HostControlOnly = true,
+                ItemId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+                ItemName = "Sintel",
+                IsPlaying = true,
+            },
+            hostActor);
+
+        Assert.Null(createErr);
+        Assert.NotNull(created);
+        var roomId = created!.RoomId;
+
+        // Spoofing viewer / Guest Pass sends the exact HostParticipantId under a different OwnerScope
+        var spoofingGuest = new StreamFlixWatchPartyService.ParticipantUpdateInput
+        {
+            ParticipantId = created.HostParticipantId,
+            OwnerScope = "gp:pass_999",
+            IsGuestSession = true,
+            JellyfinUserId = "22222222222222222222222222222222",
+            ProfileId = "streamflix_owner",
+            DisplayName = "GuestViewer",
+        };
+
+        var (joined, joinErr) = StreamFlixWatchPartyService.JoinRoom(roomId, spoofingGuest);
+        Assert.Null(joinErr);
+        Assert.NotNull(joined);
+        Assert.Equal(2, joined!.ParticipantCount);
+        Assert.NotEqual(created.HostParticipantId, spoofingGuest.ParticipantId);
+
+        // Spoofing guest cannot pause or unlock HostControlOnly even when resending HostParticipantId
+        var spoofCmdActor = new StreamFlixWatchPartyService.ParticipantUpdateInput
+        {
+            ParticipantId = created.HostParticipantId,
+            OwnerScope = "gp:pass_999",
+            IsGuestSession = true,
+            ProfileId = "streamflix_owner",
+            DisplayName = "GuestViewer",
+        };
+        var (_, cmdStatus, _) = StreamFlixWatchPartyService.ApplyCommand(
+            roomId,
+            spoofCmdActor,
+            new StreamFlixWatchPartyService.CommandInput { Action = "pause", PositionSeconds = 42 },
+            isHouseholdAdmin: false);
+        Assert.Equal(403, cmdStatus);
+
+        // Spoofing guest cannot delete the room or kick the real host via LeaveRoom
+        var spoofDeleteActor = new StreamFlixWatchPartyService.ParticipantUpdateInput
+        {
+            ParticipantId = created.HostParticipantId,
+            OwnerScope = "gp:pass_999",
+            IsGuestSession = true,
+            ProfileId = "streamflix_owner",
+            DisplayName = "GuestViewer",
+        };
+        var (deletedBySpoof, delStatus, _) = StreamFlixWatchPartyService.DeleteRoom(
+            roomId,
+            spoofDeleteActor,
+            isHouseholdAdmin: false,
+            isGuestSession: true);
+        Assert.False(deletedBySpoof);
+        Assert.Equal(403, delStatus);
+
+        StreamFlixWatchPartyService.LeaveRoom(
+            roomId,
+            created.HostParticipantId,
+            closeRoomIfHost: true,
+            profileId: "streamflix_owner",
+            isHouseholdAdmin: false,
+            ownerScope: "gp:pass_999",
+            isGuestSession: true);
+
+        // Real host is still in the room and can cleanly delete it
+        var realHostDelete = new StreamFlixWatchPartyService.ParticipantUpdateInput
+        {
+            ParticipantId = created.HostParticipantId,
+            OwnerScope = "jf:11111111111111111111111111111111",
+            IsGuestSession = false,
+            ProfileId = "streamflix_owner",
+            DisplayName = "Owner",
+        };
+        var (deletedByHost, hostDelStatus, _) = StreamFlixWatchPartyService.DeleteRoom(
+            roomId,
+            realHostDelete,
+            isHouseholdAdmin: false,
+            isGuestSession: false);
+        Assert.True(deletedByHost);
+        Assert.Equal(200, hostDelStatus);
+    }
+
+    [Fact]
+    public void RateLimitClientKey_PrefersXffOverSpoofedCfHeaderAndEnforcesRateWindow()
+    {
+        var ctx = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        ctx.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("172.18.0.2");
+        ctx.Request.Headers["X-Forwarded-For"] = "198.51.100.77";
+        ctx.Request.Headers["CF-Connecting-IP"] = "203.0.113.1";
+
+        // Reverse proxies that append X-Forwarded-For without stripping CF-Connecting-IP must key on XFF's rightmost public IP
+        var key1 = StreamFlixSessionService.GetRateLimitClientKey(ctx);
+        ctx.Request.Headers["CF-Connecting-IP"] = "203.0.113.2";
+        var key2 = StreamFlixSessionService.GetRateLimitClientKey(ctx);
+        Assert.Equal("172.18.0.2|198.51.100.77", key1);
+        Assert.Equal(key1, key2);
+
+        var windowKey = "test_window|" + Guid.NewGuid().ToString("N");
+        Assert.True(StreamFlixSessionService.TryConsumeRateWindow(windowKey, maxRequests: 2, TimeSpan.FromMinutes(1), out _));
+        Assert.True(StreamFlixSessionService.TryConsumeRateWindow(windowKey, maxRequests: 2, TimeSpan.FromMinutes(1), out _));
+        Assert.False(StreamFlixSessionService.TryConsumeRateWindow(windowKey, maxRequests: 2, TimeSpan.FromMinutes(1), out var retryAfter));
+        Assert.True(retryAfter > TimeSpan.Zero);
+    }
+
+    [Fact]
+    public void OidcDesktopRelay_StoreCompletedFlow_IgnoresUnknownOrAlreadyClaimedStates()
+    {
+        var unknownState = "deadbeefcafebabe0123456789abcdef";
+        StreamFlixOidcService.StoreCompletedFlow(
+            unknownState,
+            new StreamFlixOidcService.OidcHandoffPayload("tok", "OIDC", "a@b.com", "a", "A", string.Empty, "2030-01-01T00:00:00Z", string.Empty),
+            errorMessage: null);
+        Assert.Equal("expired", StreamFlixOidcService.PeekDesktopRelayStatus(unknownState).Status);
+
+        var (stateId, pollSecret) = StreamFlixOidcService.CreateDesktopRelayFlow(pendingProfileId: null);
+        Assert.Equal("pending", StreamFlixOidcService.PeekDesktopRelayStatus(stateId).Status);
+
+        var handoff = new StreamFlixOidcService.OidcHandoffPayload("valid_tok", "Google", "owner@example.com", "owner", "Owner", string.Empty, "2030-01-01T00:00:00Z", string.Empty);
+        StreamFlixOidcService.StoreCompletedFlow(stateId, handoff, errorMessage: null);
+        Assert.Equal("complete", StreamFlixOidcService.PeekDesktopRelayStatus(stateId).Status);
+
+        // Overwrite attempt with an error after completion must be ignored
+        StreamFlixOidcService.StoreCompletedFlow(stateId, handoff: null, errorMessage: "forged error");
+        var claimed = StreamFlixOidcService.PollOrClaimFlow(stateId, pollSecret);
+        Assert.Equal("complete", claimed.Status);
+        Assert.Equal("valid_tok", claimed.Handoff?.SessionToken);
+    }
 }

@@ -798,10 +798,19 @@
         if (!ep || !ep.Id) {
             return;
         }
+        var activeWpRoom = (typeof watchPartyState !== 'undefined' && watchPartyState && watchPartyState.activeGroup && typeof isWatchTogetherEnabled === 'function' && isWatchTogetherEnabled())
+            ? watchPartyState.activeGroup
+            : null;
+        if (activeWpRoom && typeof canControlWatchPartyRoom === 'function' && !canControlWatchPartyRoom(activeWpRoom)) {
+            if (typeof showWatchPartyOsdBanner === 'function') {
+                showWatchPartyOsdBanner('Controls are locked to ' + (activeWpRoom.hostName || 'the host') + '.');
+            }
+            return;
+        }
         closeOsdOverlays();
         hideOsdUpNextCard();
         osdState.lastSwitchedEpisodeId = ep.Id;
-        playItemImmediately(ep, osdState.audioIndex, osdState.subtitleIndex);
+        playItemImmediately(ep, null, null);
     }
 
     function closeOsdEpisodesDrawer() {
@@ -1545,7 +1554,7 @@
             ? watchPartyState.activeGroup
             : null;
         var wpHostLockedForViewer = Boolean(activeWpRoom && typeof canControlWatchPartyRoom === 'function' && !canControlWatchPartyRoom(activeWpRoom));
-        var nextTarget = osdState.nextEpisode || (wpHostLockedForViewer ? null : osdState.nextMovieRec);
+        var nextTarget = wpHostLockedForViewer ? null : (osdState.nextEpisode || osdState.nextMovieRec);
         var isMovieRec = !osdState.nextEpisode && !wpHostLockedForViewer && Boolean(osdState.nextMovieRec);
         var curIt = osdState.info;
         if (!v || !nextTarget || !curIt || !isVideoPlayerActive() || osdState.episodesOpen || osdState.tracksOpen) {

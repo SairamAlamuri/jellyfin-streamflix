@@ -44,12 +44,29 @@ body.bfx-active .MuiToolbar-root a[href="/web/#/home.html"]:not([href*="tab="]) 
     letter-spacing: 0.02em !important;
     text-shadow: none !important;
     color: var(--streamflix-red, #e50914) !important;
-    background: linear-gradient(180deg, var(--streamflix-red-hover, #ff3b46) 0%, var(--streamflix-red, #e50914) 72%, color-mix(in srgb, var(--streamflix-red, #e50914) 72%, #000) 100%) !important;
+    background: linear-gradient(180deg, var(--streamflix-red-hover, #ff3b46) 0%, var(--streamflix-red, #e50914) 100%) !important;
     -webkit-background-clip: text !important;
     background-clip: text !important;
     -webkit-text-fill-color: transparent !important;
     filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.45)) !important;
     transition: transform 0.2s var(--bfx-ease), filter 0.2s ease !important;
+}
+@supports (color: color-mix(in srgb, red, blue)) {
+    body.bfx-active [data-streamflix-corner-brand="true"],
+    body.bfx-active .streamflix-toolbar-brand-link,
+    body.bfx-active .streamflix-inline-brand,
+    body.bfx-active .skinHeader .pageTitleWithDefaultLogo,
+    body.bfx-active .skinHeader .pageTitleWithLogo,
+    body.bfx-active .MuiToolbar-root a[href="#/"]:not([href*="tab="]),
+    body.bfx-active .MuiToolbar-root a[href="/web/#/"]:not([href*="tab="]),
+    body.bfx-active .MuiToolbar-root a[href="#/home"]:not([href*="tab="]),
+    body.bfx-active .MuiToolbar-root a[href="#/home.html"]:not([href*="tab="]),
+    body.bfx-active .MuiToolbar-root a[href="/web/#/home"]:not([href*="tab="]),
+    body.bfx-active .MuiToolbar-root a[href="/web/#/home.html"]:not([href*="tab="]) {
+        background: linear-gradient(180deg, var(--streamflix-red-hover, #ff3b46) 0%, var(--streamflix-red, #e50914) 72%, color-mix(in srgb, var(--streamflix-red, #e50914) 72%, #000) 100%) !important;
+        -webkit-background-clip: text !important;
+        background-clip: text !important;
+    }
 }
 [data-streamflix-corner-brand="true"]:hover,
 .streamflix-toolbar-brand-link:hover { transform: scale(1.03); }
@@ -2104,7 +2121,7 @@ body.bfx-search-page-open .skinHeader:not(.osdHeader) {
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    animation: streamflixSpin 0.75s linear infinite;
+    animation: streamflix-spin 0.75s linear infinite;
 }
 .bfx-sp-spinner.is-visible {
     opacity: 1;

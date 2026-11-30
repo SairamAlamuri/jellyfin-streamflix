@@ -201,6 +201,14 @@ public partial class StreamFlixController
             return StatusCode(403, new { code = "google_disabled", message = "Google Sign-In is not enabled on this server." });
         }
 
+        var rateKey = "desktop_google|" + StreamFlixSessionService.GetRateLimitClientKey(HttpContext);
+        if (!StreamFlixSessionService.TryConsumeRateWindow(rateKey, 20, TimeSpan.FromMinutes(5), out var retryAfter))
+        {
+            var secs = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
+            Response.Headers["Retry-After"] = secs.ToString(CultureInfo.InvariantCulture);
+            return StatusCode(429, new { code = "login_locked", retryAfterSeconds = secs, message = "Too many sign-in attempts. Please wait a moment." });
+        }
+
         var (stateId, pollSecret) = StreamFlixOidcService.CreateDesktopRelayFlow(request?.PendingProfileId, request?.LoginHint);
         return Ok(new
         {
@@ -280,9 +288,9 @@ public partial class StreamFlixController
     {
         SetNoStoreSecurityHeaders();
         var lockKey = "tvpair_begin|" + StreamFlixSessionService.GetRateLimitClientKey(HttpContext);
-        if (StreamFlixSessionService.IsLoginLockedOut(lockKey, out var retryAfter))
+        if (!StreamFlixSessionService.TryConsumeRateWindow(lockKey, 15, TimeSpan.FromMinutes(5), out var retryAfter))
         {
-            var secs = (int)Math.Ceiling(retryAfter.TotalSeconds);
+            var secs = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
             Response.Headers["Retry-After"] = secs.ToString(CultureInfo.InvariantCulture);
             return StatusCode(429, new { code = "login_locked", retryAfterSeconds = secs, message = "Too many QR pairing requests. Please wait a moment." });
         }
@@ -556,7 +564,9 @@ public partial class StreamFlixController
 
         var remoteIp = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
         var lockKey = "std|" + StreamFlixSessionService.GetRateLimitClientKey(HttpContext);
-        if (StreamFlixSessionService.IsLoginLockedOut(lockKey, out var retryAfter))
+        var targetLockKey = "std_target|" + username.ToLowerInvariant();
+        if (StreamFlixSessionService.IsLoginLockedOut(lockKey, out var retryAfter)
+            || StreamFlixSessionService.IsLoginLockedOut(targetLockKey, out retryAfter))
         {
             var secs = (int)Math.Ceiling(retryAfter.TotalSeconds);
             Response.Headers["Retry-After"] = secs.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -579,6 +589,7 @@ public partial class StreamFlixController
         if (user == null)
         {
             StreamFlixSessionService.RegisterLoginFailure(lockKey);
+            StreamFlixSessionService.RegisterLoginFailure(targetLockKey);
             return StatusCode(401, new
             {
                 verified = false,
@@ -588,6 +599,7 @@ public partial class StreamFlixController
         }
 
         StreamFlixSessionService.ResetLoginFailures(lockKey);
+        StreamFlixSessionService.ResetLoginFailures(targetLockKey);
         await SyncProfilesAsync(config, force: false).ConfigureAwait(false);
         var isAdmin = StreamFlixStartupTask.IsUserAdminCompat(user);
         var isLocalLan = StreamFlixSessionService.IsLocalLanRequest(HttpContext, config.TreatTailscaleAsLocalLan);
@@ -673,7 +685,9 @@ public partial class StreamFlixController
 
         var remoteIp = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
         var lockKey = "adm|" + StreamFlixSessionService.GetRateLimitClientKey(HttpContext);
-        if (StreamFlixSessionService.IsLoginLockedOut(lockKey, out var retryAfter))
+        var targetLockKey = "adm_target|" + username.ToLowerInvariant();
+        if (StreamFlixSessionService.IsLoginLockedOut(lockKey, out var retryAfter)
+            || StreamFlixSessionService.IsLoginLockedOut(targetLockKey, out retryAfter))
         {
             var secs = (int)Math.Ceiling(retryAfter.TotalSeconds);
             Response.Headers["Retry-After"] = secs.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -696,6 +710,7 @@ public partial class StreamFlixController
         if (user == null)
         {
             StreamFlixSessionService.RegisterLoginFailure(lockKey);
+            StreamFlixSessionService.RegisterLoginFailure(targetLockKey);
             return StatusCode(401, new
             {
                 verified = false,
@@ -708,6 +723,7 @@ public partial class StreamFlixController
         if (!StreamFlixStartupTask.IsUserAdminCompat(user))
         {
             StreamFlixSessionService.RegisterLoginFailure(lockKey);
+            StreamFlixSessionService.RegisterLoginFailure(targetLockKey);
             _logger.LogWarning("StreamFlix: denied Admin Sign-In attempt for non-administrator Jellyfin user '{Username}'.", user.Username);
             return StatusCode(403, new
             {
@@ -718,6 +734,7 @@ public partial class StreamFlixController
         }
 
         StreamFlixSessionService.ResetLoginFailures(lockKey);
+        StreamFlixSessionService.ResetLoginFailures(targetLockKey);
         await SyncProfilesAsync(config, force: true).ConfigureAwait(false);
         var session = StreamFlixSessionService.IssueJellyfinSession(
             config,
@@ -753,7 +770,10 @@ public partial class StreamFlixController
         SetNoStoreSecurityHeaders();
         var config = Config;
         var caller = await GetCallerAsync(config).ConfigureAwait(false);
-        if (!HasHouseholdAccess(config, caller) || !IsEffectiveActiveAdmin(caller) || IsGuestSession(caller))
+        var canElevateUnactivatedAdminSession = caller.IsAdmin && !caller.IsJellyfinAuthenticated;
+        if (!HasHouseholdAccess(config, caller)
+            || IsGuestSession(caller)
+            || (!IsEffectiveActiveAdmin(caller) && !canElevateUnactivatedAdminSession))
         {
             return StatusCode(403, new { code = "admin_required", message = "Switch to an Administrator profile first to open Server Settings." });
         }
@@ -763,6 +783,21 @@ public partial class StreamFlixController
         var ownerProfile = (config.Profiles ?? new List<StreamFlixProfileConfig>())
             .FirstOrDefault(p => StreamFlixStartupTask.IsOwnerProfile(p) || IsProfileLinkedToAdmin(p));
 
+        if (!caller.IsJellyfinAuthenticated && ownerProfile != null)
+        {
+            var lockErr = CheckGoogleLock(config, ownerProfile, caller);
+            if (lockErr != null)
+            {
+                return lockErr;
+            }
+
+            var pinErr = CheckPin(ownerProfile, request?.Pin ?? string.Empty);
+            if (pinErr != null)
+            {
+                return pinErr;
+            }
+        }
+
         JUser? adminUser = caller.JellyfinUser;
         if (adminUser == null
             || StreamFlixStartupTask.IsUserDisabledCompat(adminUser)
@@ -771,6 +806,18 @@ public partial class StreamFlixController
             adminUser = caller.Session != null && Guid.TryParse(caller.Session.JellyfinUserId, out var sessUid)
                 ? _userManager.GetUserById(sessUid)
                 : null;
+        }
+
+        if ((adminUser == null || StreamFlixStartupTask.IsUserDisabledCompat(adminUser) || !StreamFlixStartupTask.IsUserAdminCompat(adminUser))
+            && ownerProfile != null
+            && Guid.TryParse(ownerProfile.JellyfinUserId, out var ownerUid))
+        {
+            adminUser = _userManager.GetUserById(ownerUid);
+        }
+
+        if (adminUser == null || StreamFlixStartupTask.IsUserDisabledCompat(adminUser) || !StreamFlixStartupTask.IsUserAdminCompat(adminUser))
+        {
+            adminUser = StreamFlixStartupTask.GetPrimaryAdminUserCompat(_userManager);
         }
 
         if (adminUser == null || StreamFlixStartupTask.IsUserDisabledCompat(adminUser) || !StreamFlixStartupTask.IsUserAdminCompat(adminUser))
@@ -1027,6 +1074,14 @@ public partial class StreamFlixController
                 code = "oidc_disabled",
                 message = "OpenID Connect sign-in is not enabled on this server.",
             });
+        }
+
+        var oidcRateKey = "oidc_begin|" + StreamFlixSessionService.GetRateLimitClientKey(HttpContext);
+        if (!StreamFlixSessionService.TryConsumeRateWindow(oidcRateKey, 20, TimeSpan.FromMinutes(5), out var oidcRetry))
+        {
+            var secs = Math.Max(1, (int)Math.Ceiling(oidcRetry.TotalSeconds));
+            Response.Headers["Retry-After"] = secs.ToString(CultureInfo.InvariantCulture);
+            return StatusCode(429, new { code = "login_locked", retryAfterSeconds = secs, message = "Too many sign-in attempts. Please wait a moment." });
         }
 
         try
@@ -2135,19 +2190,42 @@ public partial class StreamFlixController
   }}
 
   var sess = null;
+  var activeProf = null;
+  var jfToken = '';
+  var jfUserLabel = '';
   try {{
     var raw = localStorage.getItem('streamflix_session_v7');
     if (raw) sess = JSON.parse(raw);
   }} catch (e) {{}}
+  try {{
+    var rawTabProf = sessionStorage.getItem('streamflix_tab_profile_v1') || localStorage.getItem('streamflix_active_profile_v64');
+    if (rawTabProf) activeProf = JSON.parse(rawTabProf);
+    if (activeProf && activeProf.accessToken) jfToken = String(activeProf.accessToken);
+  }} catch (eProf) {{}}
+  try {{
+    var rawCreds = localStorage.getItem('jellyfin_credentials');
+    if (rawCreds) {{
+      var parsedCreds = JSON.parse(rawCreds);
+      var srv = parsedCreds && parsedCreds.Servers && parsedCreds.Servers[0];
+      if (srv && srv.AccessToken && !jfToken) jfToken = String(srv.AccessToken);
+    }}
+  }} catch (eJf) {{}}
 
   var isGuestToken = Boolean(sess && sess.authKind === 'guest_pass');
-  var hasToken = Boolean(!isGuestToken && sess && sess.token && (!sess.expiresAt || Date.parse(sess.expiresAt) > Date.now()));
   if (isGuestToken) {{
     titleEl.textContent = 'Household Account Required';
     descEl.textContent = 'Temporary Guest Passes cannot sign in new TV devices. Open StreamFlix and sign in with a household account instead.';
     btnEl.classList.add('hide');
     return;
   }}
+  if (activeProf && activeProf.isKids) {{
+    titleEl.textContent = 'Kids Mode Active';
+    descEl.textContent = 'Exit Kids mode on this phone first before signing in a TV.';
+    btnEl.classList.add('hide');
+    return;
+  }}
+  var hasSessionToken = Boolean(sess && sess.token && (!sess.expiresAt || Date.parse(sess.expiresAt) > Date.now()));
+  var hasToken = Boolean(hasSessionToken || jfToken);
   if (!hasToken) {{
     descEl.textContent = 'Sign in on your phone first — your TV (' + code + ') will unlock automatically right after.';
     btnEl.textContent = 'Continue to Sign In';
@@ -2160,16 +2238,21 @@ public partial class StreamFlixController
     return;
   }}
 
-  var who = sess.email || sess.username || sess.name || 'your account';
-  descEl.innerHTML = 'Approve signing in your TV as <strong>' + String(who).replace(/&/g,'&amp;').replace(/</g,'&lt;') + '</strong>.';
+  if (activeProf && activeProf.jellyfinUsername) jfUserLabel = String(activeProf.jellyfinUsername);
+  var who = (hasSessionToken && (sess.email || sess.username || sess.name)) || jfUserLabel || (activeProf && activeProf.name) || 'your account';
+  var safeWho = String(who).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/""/g, '&quot;');
+  descEl.innerHTML = 'Approve signing in your TV as <strong>' + safeWho + '</strong>.';
   btnEl.textContent = 'Unlock TV Now';
   btnEl.addEventListener('click', function() {{
     btnEl.disabled = true;
     btnEl.textContent = 'Unlocking TV…';
     errEl.textContent = '';
+    var reqHeaders = {{ 'Content-Type': 'application/json' }};
+    if (hasSessionToken && sess.token) reqHeaders['X-StreamFlix-Session'] = sess.token;
+    if (jfToken) reqHeaders['X-Emby-Token'] = jfToken;
     fetch(approveUrl, {{
       method: 'POST',
-      headers: {{ 'Content-Type': 'application/json', 'X-StreamFlix-Session': sess.token }},
+      headers: reqHeaders,
       body: JSON.stringify({{ code: code }})
     }})
     .then(function(r) {{

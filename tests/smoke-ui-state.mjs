@@ -1708,6 +1708,11 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
         assert.match(css03, /\.streamflix-paddle\s*\{[\s\S]*?z-index:\s*40;/, 'Carousel < / > paddles must sit above hovered Top 10 & poster cards');
         assert.match(combinedJs, /function suppressHoverPreview\b/, 'Clicking or hovering carousel < / > paddles must suppress hover preview popups');
         assert.match(combinedJs, /function isCardMostlyClippedInCarousel\b/, 'Clipped edge cards under carousel paddles must not open hover previews');
+        const css08 = fs.readFileSync(path.join(cssDir, '08-user-settings-and-mobile-dock.css'), 'utf8');
+        assert.match(combinedJs, /function pickControllableSessionFromList\b/, 'OSD track switcher must resolve SupportsRemoteControl session (#24)');
+        assert.match(combinedJs, /function isSafeJellyfinSessionId\b/, 'OSD track switcher must validate session IDs and scope to active user (#24)');
+        assert.match(css08, /body\.bfx-settings-subpage\s+label\.checkboxContainer\.emby-checkbox-label/, 'CSS must prevent checkbox overlap when <label> is itself .checkboxContainer (#25)');
+        assert.match(css08, /body\.bfx-settings-subpage\s+\.userPreferencesPage\s+form\s+\.MuiFilledInput-root/, 'CSS must theme Jellyfin React/MUI Display settings controls (#26)');
         assert.equal(doc99.documentElement.getAttribute('data-sf-ready'), '1', 'Bootstrap must set data-sf-ready="1" to lift zero-flash cloak');
         console.log('[PASS] v1.0 Zero-Flash Cloak, Subpath Resolver, Server-Synced Profile Prefs, Error Code Guide, Direct Cast & Top 10 Paddle Guards verified');
     }

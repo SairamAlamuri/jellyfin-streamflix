@@ -5,7 +5,25 @@
     var configFetchInFlight = null;
     var lastConfigFetchAt = 0;
 
+    function dismissStreamFlixBootCurtain() {
+        try {
+            if (document.documentElement && document.documentElement.getAttribute('data-sf-ready') !== '1') {
+                document.documentElement.setAttribute('data-sf-ready', '1');
+            }
+            var curtain = document.getElementById('sf-boot-curtain');
+            if (curtain && !curtain.getAttribute('data-sf-deadman-mounted')) {
+                curtain.classList.add('sf-curtain-done');
+                setTimeout(function () {
+                    if (curtain.parentNode && !curtain.getAttribute('data-sf-deadman-mounted')) {
+                        curtain.parentNode.removeChild(curtain);
+                    }
+                }, 240);
+            }
+        } catch (eCur) {}
+    }
+
     function teardownStreamFlixUi() {
+        dismissStreamFlixBootCurtain();
         try {
             clearUserPreferencesEnhancements();
         } catch (ePref) {}
@@ -19,16 +37,27 @@
             if (typeof stopWatchPartySyncEngine === 'function') {
                 stopWatchPartySyncEngine();
             }
+            if (typeof stopTvPairSignInPolling === 'function') {
+                stopTvPairSignInPolling();
+            }
+            if (typeof hideOsdUpNextCard === 'function') {
+                hideOsdUpNextCard();
+            }
+            if (typeof hideOsdPaused === 'function') {
+                hideOsdPaused();
+            }
             if (state.heroTimer) {
                 clearInterval(state.heroTimer);
                 state.heroTimer = null;
             }
             if (document.documentElement) {
-                document.documentElement.classList.remove('bfx-active-html', 'bfx-in-video');
+                document.documentElement.classList.remove('bfx-active-html', 'bfx-in-video', 'bfx-native-exo-playing');
             }
             if (document.body) {
                 [
                     'bfx-active',
+                    'bfx-native-exo-playing',
+                    'streamflix-osd-paused-on',
                     'streamflix-gate-locked',
                     'streamflix-hub-filtered',
                     'streamflix-hub-active',
@@ -75,6 +104,9 @@
                 '#bfx-wp-osd-banner',
                 '#bfx-wp-autoplay-unlock',
                 '#streamflix-osd-skip-pill',
+                '#streamflix-osd-upnext',
+                '#streamflix-osd-paused',
+                '#streamflix-osd-flash',
                 '#bfx-audio-miniplayer',
                 '#bfx-audio-engine'
             ].forEach(function (sel) {
@@ -193,6 +225,7 @@
         if (document.body) {
             document.body.classList.add('bfx-active');
         }
+        dismissStreamFlixBootCurtain();
 
         installJellyfin12FetchInterceptor();
         patchJellyfinApiClientMethods();

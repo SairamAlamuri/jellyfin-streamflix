@@ -119,8 +119,20 @@
 
     // Ask the server what this device is playing so the title, episode and synopsis are exact
     function refreshOsdInfo(force) {
-        var key = String(document.title || '');
-        if (osdState.fetching || (!force && osdState.infoFor === key)) {
+        var pmItem = null;
+        try {
+            var pmRef = window.StreamFlixPlaybackManager || window.playbackManager;
+            if (pmRef && typeof pmRef.currentItem === 'function') {
+                pmItem = pmRef.currentItem();
+            }
+        } catch (ePm) {}
+        var pmItemId = (pmItem && pmItem.Id) ? normalizeGuid(pmItem.Id) : '';
+        var srcSig = '';
+        try {
+            srcSig = (osdState.video && (osdState.video.currentSrc || osdState.video.src)) ? String(osdState.video.currentSrc || osdState.video.src).slice(-64) : '';
+        } catch (eSrc) {}
+        var key = String(document.title || '') + '|' + pmItemId + '|' + (osdState.lastSwitchedEpisodeId || '') + '|' + srcSig;
+        if (osdState.fetching || (!force && !osdState.lastSwitchedEpisodeId && osdState.infoFor === key)) {
             return;
         }
         var auth = getJellyfinAuthContext();
@@ -174,7 +186,14 @@
         }).then(function (item) {
             osdState.fetching = false;
             var title = String(document.title || '');
-            var matches = item && item.Name && (title.indexOf(item.Name) !== -1 || (item.SeriesName && title.indexOf(item.SeriesName) !== -1) || !title || /^jellyfin$/i.test(title));
+            var matches = item && item.Name && (
+                (pmItemId && normalizeGuid(item.Id) === pmItemId)
+                || (osdState.info && normalizeGuid(osdState.info.Id) !== normalizeGuid(item.Id))
+                || title.indexOf(item.Name) !== -1
+                || (item.SeriesName && title.indexOf(item.SeriesName) !== -1)
+                || !title
+                || /^jellyfin$/i.test(title)
+            );
             if (matches) {
                 osdState.info = item;
                 osdState.infoTries = 0;

@@ -85,7 +85,7 @@ public partial class StreamFlixController
     [HttpGet("AdminConfig/Export")]
     [AllowAnonymous]
     [Produces(MediaTypeNames.Application.Json)]
-    public async Task<ActionResult<object>> ExportAdminConfigBackup()
+    public async Task<ActionResult<object>> ExportAdminConfigBackup([FromQuery] bool includeSecrets = false)
     {
         SetNoStoreSecurityHeaders();
         var config = Config;
@@ -117,17 +117,29 @@ public partial class StreamFlixController
             bedtimeEnd = p.BedtimeEnd ?? string.Empty,
             jellyfinUsername = p.JellyfinUsername,
             autoProvisionedFromJellyfinLogin = p.AutoProvisionedFromJellyfinLogin,
+            uiPrefsCustomized = p.UiPrefsCustomized,
+            visualPresetOverride = p.VisualPresetOverride ?? string.Empty,
+            cardDensityOverride = p.CardDensityOverride ?? string.Empty,
+            customHomeRowOrder = NormalizeHomeRowIds(p.CustomHomeRowOrder),
+            customHomeHiddenRows = NormalizeHomeRowIds(p.CustomHomeHiddenRows),
+            customNavHiddenBuiltIns = NormalizeNavHiddenBuiltIns(p.CustomNavHiddenBuiltIns),
+            customNavLibraryIds = (p.CustomNavLibraryIds ?? new List<string>()).ToList(),
+            customNavLibrariesConfigured = p.CustomNavLibrariesConfigured,
         }).ToList();
 
         return Ok(new
         {
-            backupSchema = 1,
+            backupSchema = 2,
+            includesSecrets = includeSecrets,
             exportedAtUtc = DateTime.UtcNow.ToString("O"),
             pluginVersion = Plugin.VersionString,
+            setupWizardCompleted = config.SetupWizardCompleted,
             enableStreamFlixUi = config.EnableStreamFlixUi,
             customBrandName = config.CustomBrandName ?? string.Empty,
             customAccentColor = SanitizeHexColor(config.CustomAccentColor),
             enableGoogleSignIn = config.EnableGoogleSignIn,
+            googleClientId = config.GoogleClientId ?? string.Empty,
+            googleClientSecret = includeSecrets ? (config.GoogleClientSecret ?? string.Empty) : null,
             allowStandardJellyfinLogin = config.AllowStandardJellyfinLogin,
             allowAdminFallbackLogin = config.AllowAdminFallbackLogin,
             adminFallbackLanOnly = config.AdminFallbackLanOnly,
@@ -156,6 +168,7 @@ public partial class StreamFlixController
             oidcProviderName = config.OidcProviderName ?? string.Empty,
             oidcIssuerUrl = config.OidcIssuerUrl ?? string.Empty,
             oidcClientId = config.OidcClientId ?? string.Empty,
+            oidcClientSecret = includeSecrets ? (config.OidcClientSecret ?? string.Empty) : null,
             oidcRequireAllowlist = config.OidcRequireAllowlist,
             approvedOidcUsers = (config.ApprovedOidcUsers ?? new List<string>()).ToList(),
             enableGuestPasses = config.EnableGuestPasses,
@@ -164,6 +177,7 @@ public partial class StreamFlixController
             enableLiveTv = config.EnableLiveTv,
             enableSeerr = config.EnableSeerr,
             seerrUrl = config.SeerrUrl ?? string.Empty,
+            seerrApiKey = includeSecrets ? (config.SeerrApiKey ?? string.Empty) : null,
             seerrAllowKids = config.SeerrAllowKids,
             seerrAllowGuests = config.SeerrAllowGuests,
             profiles = exportedProfiles,
@@ -424,6 +438,35 @@ public partial class StreamFlixController
                 config.SeerrAllowGuests = request.SeerrAllowGuests.Value;
             }
 
+            if (request.SetupWizardCompleted.HasValue)
+            {
+                config.SetupWizardCompleted = request.SetupWizardCompleted.Value;
+            }
+            else
+            {
+                config.SetupWizardCompleted = true;
+            }
+
+            if (!string.IsNullOrWhiteSpace(request.GoogleClientId))
+            {
+                config.GoogleClientId = request.GoogleClientId.Trim();
+            }
+
+            if (!string.IsNullOrWhiteSpace(request.GoogleClientSecret) && !string.Equals(request.GoogleClientSecret.Trim(), "__KEEP__", StringComparison.Ordinal))
+            {
+                config.GoogleClientSecret = request.GoogleClientSecret.Trim();
+            }
+
+            if (!string.IsNullOrWhiteSpace(request.OidcClientSecret) && !string.Equals(request.OidcClientSecret.Trim(), "__KEEP__", StringComparison.Ordinal))
+            {
+                config.OidcClientSecret = request.OidcClientSecret.Trim();
+            }
+
+            if (!string.IsNullOrWhiteSpace(request.SeerrApiKey) && !string.Equals(request.SeerrApiKey.Trim(), "__KEEP__", StringComparison.Ordinal))
+            {
+                config.SeerrApiKey = request.SeerrApiKey.Trim();
+            }
+
             if (request.Profiles is { Count: > 0 })
             {
                 var nextProfiles = new List<StreamFlixProfileConfig>();
@@ -509,6 +552,14 @@ public partial class StreamFlixController
                         PermissionsInitialized = prevProf?.PermissionsInitialized ?? false,
                         LiveTvPermissionInitialized = prevProf?.LiveTvPermissionInitialized ?? false,
                         AutoProvisionedFromJellyfinLogin = src.AutoProvisionedFromJellyfinLogin || (prevProf?.AutoProvisionedFromJellyfinLogin ?? false),
+                        UiPrefsCustomized = src.UiPrefsCustomized,
+                        VisualPresetOverride = string.IsNullOrWhiteSpace(src.VisualPresetOverride) ? string.Empty : NormalizeVisualPreset(src.VisualPresetOverride),
+                        CardDensityOverride = string.IsNullOrWhiteSpace(src.CardDensityOverride) ? string.Empty : NormalizeCardDensity(src.CardDensityOverride),
+                        CustomHomeRowOrder = NormalizeHomeRowIds(src.CustomHomeRowOrder),
+                        CustomHomeHiddenRows = NormalizeHomeRowIds(src.CustomHomeHiddenRows),
+                        CustomNavHiddenBuiltIns = NormalizeNavHiddenBuiltIns(src.CustomNavHiddenBuiltIns),
+                        CustomNavLibraryIds = (src.CustomNavLibraryIds ?? new List<string>()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+                        CustomNavLibrariesConfigured = src.CustomNavLibrariesConfigured,
                     });
                 }
 
@@ -645,10 +696,12 @@ public partial class StreamFlixController
 
         if (scriptAsset.Bytes.Length > 10_000 && styleAsset.Bytes.Length > 5_000)
         {
+            var jsBrKb = scriptAsset.BrotliBytes.Length > 0 ? $"{scriptAsset.BrotliBytes.Length / 1024} KB br" : "uncompressed";
+            var cssBrKb = styleAsset.BrotliBytes.Length > 0 ? $"{styleAsset.BrotliBytes.Length / 1024} KB br" : "uncompressed";
             var modeDesc = diskHasTag
-                ? "Disk index.html + in-memory IStartupFilter both active"
-                : "In-memory IStartupFilter active (read-only container web root)";
-            AddCheck("ok", "SF-HC-01", "Web UI Bundle & Injection", $"JS ({scriptAsset.Bytes.Length / 1024} KB) & CSS ({styleAsset.Bytes.Length / 1024} KB) ready · {modeDesc} · v={Plugin.AssetCacheVersion}.");
+                ? "Disk index.html + Zero-Flash IStartupFilter active"
+                : "Zero-Flash IStartupFilter + Admin BootGuard active";
+            AddCheck("ok", "SF-HC-01", "Web UI Bundle & Pre-Compression", $"JS ({scriptAsset.Bytes.Length / 1024} KB → {jsBrKb}) & CSS ({styleAsset.Bytes.Length / 1024} KB → {cssBrKb}) ready · {modeDesc} · v={Plugin.AssetCacheVersion}.");
         }
         else
         {
@@ -738,16 +791,19 @@ public partial class StreamFlixController
             AddCheck("warn", "SF-HC-05", "Media Libraries & Hub Adapter", "0 media libraries found in Jellyfin yet. Add Movies or Shows in Dashboard → Libraries.");
         }
 
-        // 6. Reverse Proxy & HTTPS Scheme Check (SF-HC-06)
+        // 6. Reverse Proxy, Subpath & HTTPS Scheme Check (SF-HC-06)
         var fwdProto = Request.Headers["X-Forwarded-Proto"].FirstOrDefault();
+        var fwdPrefix = Request.Headers["X-Forwarded-Prefix"].FirstOrDefault();
+        var subpathDetected = StreamFlixStartupFilter.ResolveSubpathPrefix(Request.PathBase.Value, Request.Path.Value, fwdPrefix);
+        var subpathLabel = string.IsNullOrEmpty(subpathDetected) ? "/ (root)" : subpathDetected;
         var effectiveHttps = Request.IsHttps || string.Equals(fwdProto, "https", StringComparison.OrdinalIgnoreCase);
         if ((googleReady || oidcReady) && !effectiveHttps && !StreamFlixSessionService.IsLocalLanRequest(HttpContext, config.TreatTailscaleAsLocalLan))
         {
-            AddCheck("warn", StreamFlixErrorCodes.OidcProxyHeaderMismatch, "Reverse Proxy & HTTPS Headers", $"Request arrived over plain HTTP without X-Forwarded-Proto: https (Host: {Request.Host}). OAuth/OIDC providers usually require HTTPS or ForwardedHeaders configured.");
+            AddCheck("warn", StreamFlixErrorCodes.OidcProxyHeaderMismatch, "Reverse Proxy & HTTPS Headers", $"Request arrived over plain HTTP without X-Forwarded-Proto: https (Host: {Request.Host}, BasePath: {subpathLabel}). Configure ForwardedHeaders on your reverse proxy for OAuth/OIDC.");
         }
         else
         {
-            AddCheck("ok", "SF-HC-06", "Origin & Proxy Headers", $"Host: {Request.Host} · Scheme: {(effectiveHttps ? "HTTPS" : "HTTP (Local/LAN)")}.");
+            AddCheck("ok", "SF-HC-06", "Origin, Subpath & Proxy Headers", $"Host: {Request.Host} · BasePath: {subpathLabel} · Scheme: {(effectiveHttps ? "HTTPS" : "HTTP (Local/LAN)")}.");
         }
 
         // 7. Custom OIDC Live Check if enabled (SF-HC-07)
@@ -803,6 +859,58 @@ public partial class StreamFlixController
             }
         }
 
+        // 9. Skip Intro & MediaSegments Capability Check (SF-HC-09)
+        var loadedAsms = AppDomain.CurrentDomain.GetAssemblies();
+        var hasIntroSkipper = loadedAsms.Any(a => (a.GetName().Name ?? string.Empty).Contains("IntroSkipper", StringComparison.OrdinalIgnoreCase));
+        var hasNativeMediaSegments =
+#if JF1011 || JF12
+            true;
+#else
+            loadedAsms.Any(a => a.GetType("Jellyfin.Api.Controllers.MediaSegmentsController", throwOnError: false) != null);
+#endif
+        if (config.EnableSkipIntro)
+        {
+            var segProviders = new List<string>();
+            if (hasNativeMediaSegments)
+            {
+                segProviders.Add("Jellyfin MediaSegments");
+            }
+
+            if (hasIntroSkipper)
+            {
+                segProviders.Add("Intro Skipper plugin");
+            }
+
+            segProviders.Add("Chapter markers");
+            AddCheck("ok", "SF-HC-09", "Skip Intro & Exact-Credits Engine", $"Active ({string.Join(" + ", segProviders)}).");
+        }
+        else
+        {
+            AddCheck("ok", "SF-HC-09", "Skip Intro & Exact-Credits Engine", "Disabled in Appearance & Home settings.");
+        }
+
+        // 10. Cooperative Web Rewriters Check (SF-HC-10)
+        var coPlugins = new List<string>();
+        if (loadedAsms.Any(a => (a.GetName().Name ?? string.Empty).Contains("FileTransformation", StringComparison.OrdinalIgnoreCase)))
+        {
+            coPlugins.Add("File Transformation");
+        }
+
+        if (loadedAsms.Any(a => (a.GetName().Name ?? string.Empty).Contains("WebGPU", StringComparison.OrdinalIgnoreCase)))
+        {
+            coPlugins.Add("WebGPU Player");
+        }
+
+        AddCheck(
+            "ok",
+            "SF-HC-10",
+            "Cooperative Web Middleware",
+            coPlugins.Count > 0
+                ? $"Cooperating cleanly alongside: {string.Join(", ", coPlugins)}."
+                : "No conflicting HTML/CSS rewriter plugins detected.");
+
+        var repairableProfileCount = brokenProfiles.Count;
+
         var abiLabel =
 #if JF12
             "Jellyfin 12.x (.NET 10)";
@@ -824,8 +932,105 @@ public partial class StreamFlixController
             version = Plugin.VersionString,
             serverAbi = abiLabel,
             checkedAtUtc = DateTime.UtcNow.ToString("O"),
+            repairableProfileCount,
             summary = summaryText,
             checks,
+        });
+    }
+
+    [HttpPost("AdminConfig/RepairProfiles")]
+    [AllowAnonymous]
+    [Produces(MediaTypeNames.Application.Json)]
+    public async Task<ActionResult<object>> RepairHouseholdProfileLinks()
+    {
+        SetNoStoreSecurityHeaders();
+        var config = Config;
+        var caller = await GetCallerAsync(config).ConfigureAwait(false);
+        if (!IsEffectiveActiveAdmin(caller))
+        {
+            return StatusCode(403, new
+            {
+                code = "admin_required",
+                errorCode = StreamFlixErrorCodes.AdminRequired,
+                message = "Only an active Jellyfin administrator can repair household profile links.",
+            });
+        }
+
+        var repairedNames = new List<string>();
+        await SyncProfilesAsync(config, force: true).ConfigureAwait(false);
+
+        await SyncLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var primaryAdmin = StreamFlixStartupTask.GetPrimaryAdminUserCompat(_userManager);
+            foreach (var p in config.Profiles ?? new List<StreamFlixProfileConfig>())
+            {
+                if (p == null || string.IsNullOrWhiteSpace(p.Name))
+                {
+                    continue;
+                }
+
+                var existingUser = (!string.IsNullOrWhiteSpace(p.JellyfinUserId) && Guid.TryParse(p.JellyfinUserId, out var parsedUid))
+                    ? _userManager.GetUserById(parsedUid)
+                    : null;
+
+                if (existingUser != null)
+                {
+                    continue;
+                }
+
+                if (StreamFlixStartupTask.IsOwnerProfile(p) && primaryAdmin != null)
+                {
+                    p.JellyfinUserId = primaryAdmin.Id.ToString("N");
+                    p.JellyfinUsername = primaryAdmin.Username;
+                    repairedNames.Add(p.Name);
+                    continue;
+                }
+
+                var wantedUsername = !string.IsNullOrWhiteSpace(p.JellyfinUsername) ? p.JellyfinUsername.Trim() : p.Name.Trim();
+                var matched = StreamFlixStartupTask.FindSafeUserByName(_userManager, config, p, wantedUsername, p.Name);
+                if (matched == null && config.AutoProvisionJellyfinUsers)
+                {
+                    matched = await StreamFlixStartupTask.CreatePluginManagedUserAsync(
+                        _userManager,
+                        StreamFlixStartupTask.GetAvailableUsername(_userManager, wantedUsername),
+                        _logger).ConfigureAwait(false);
+                    if (matched != null)
+                    {
+                        p.IsPluginCreatedJellyfinUser = true;
+                        StreamFlixStartupTask.InitializeNewPluginUserPermissions(matched, primaryAdmin, p.AllowedLibraryIds);
+                        p.PermissionsInitialized = true;
+                        await _userManager.UpdateUserAsync(matched).ConfigureAwait(false);
+                    }
+                }
+
+                if (matched != null)
+                {
+                    p.JellyfinUserId = matched.Id.ToString("N");
+                    p.JellyfinUsername = matched.Username;
+                    repairedNames.Add(p.Name);
+                }
+            }
+
+            if (repairedNames.Count > 0)
+            {
+                Plugin.Instance?.SaveConfiguration();
+            }
+        }
+        finally
+        {
+            SyncLock.Release();
+        }
+
+        return Ok(new
+        {
+            ok = true,
+            repairedCount = repairedNames.Count,
+            repairedProfiles = repairedNames,
+            totalProfiles = config.Profiles?.Count ?? 0,
+            message = repairedNames.Count > 0
+                ? $"Repaired {repairedNames.Count} profile link(s): {string.Join(", ", repairedNames)}."
+                : "All profiles are already linked to valid Jellyfin users.",
         });
     }
 }

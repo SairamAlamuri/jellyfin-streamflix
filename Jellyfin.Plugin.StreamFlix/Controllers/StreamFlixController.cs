@@ -134,6 +134,19 @@ public partial class StreamFlixController : ControllerBase
         return ServeAsset(Plugin.GetEmbeddedStylesheetBundle(), "text/css; charset=utf-8");
     }
 
+    [HttpGet("ErrorCatalog")]
+    [AllowAnonymous]
+    [Produces(MediaTypeNames.Application.Json)]
+    public ActionResult<object> GetErrorCatalog()
+    {
+        Response.Headers["Cache-Control"] = "no-cache";
+        return Ok(new
+        {
+            version = Plugin.VersionString,
+            codes = StreamFlixErrorCodes.GetCatalog(),
+        });
+    }
+
     [HttpGet("PublicConfig")]
     [AllowAnonymous]
     [Produces(MediaTypeNames.Application.Json)]
@@ -358,6 +371,7 @@ public partial class StreamFlixController : ControllerBase
 
             config.EnableWatchTogether = request.EnableWatchTogether;
             config.EnableLiveTv = request.EnableLiveTv;
+            config.SetupWizardCompleted = request.SetupWizardCompleted ?? true;
 
             Plugin.Instance?.SaveConfiguration();
             if (StreamFlixOidcService.IsConfigured(config))
@@ -880,9 +894,14 @@ public partial class StreamFlixController : ControllerBase
 
         var allowedRowIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
+            "mymedia",
             "resume",
             "nextup",
+            "latestmedia",
             "livetv",
+            "resumeaudio",
+            "resumebook",
+            "activerecordings",
             "personal",
             "top10",
             "mylist",
@@ -959,21 +978,45 @@ public partial class StreamFlixController : ControllerBase
             hasSeerrApiKey = !string.IsNullOrWhiteSpace(config.SeerrApiKey),
             seerrAllowKids = config.SeerrAllowKids,
             seerrAllowGuests = config.SeerrAllowGuests,
+            setupWizardCompleted = config.SetupWizardCompleted,
         };
     }
 
-    private ActionResult ServeAsset((string Text, byte[] Bytes, string ETag) asset, string contentType)
+    private ActionResult ServeAsset(Plugin.EmbeddedAssetBundle asset, string contentType)
     {
         // Always use ETag revalidation ("no-cache") rather than long-lived immutable caching so disabling the plugin
         // in Jellyfin immediately causes browsers to revalidate and stop executing cached StreamFlix assets.
         Response.Headers["Cache-Control"] = "no-cache";
         Response.Headers["X-Content-Type-Options"] = "nosniff";
-        Response.Headers["ETag"] = asset.ETag;
+        Response.Headers["Vary"] = "Accept-Encoding";
+
+        var acceptEnc = Request.Headers["Accept-Encoding"].ToString();
+        var useBrotli = asset.BrotliBytes.Length > 0 && acceptEnc.Contains("br", StringComparison.OrdinalIgnoreCase);
+        var useGzip = !useBrotli && asset.GzipBytes.Length > 0 && acceptEnc.Contains("gzip", StringComparison.OrdinalIgnoreCase);
+        var baseTag = string.IsNullOrEmpty(asset.ETag) ? "\"sf-empty\"" : asset.ETag.Trim('"');
+        var variantEtag = useBrotli
+            ? $"\"{baseTag}-br\""
+            : (useGzip ? $"\"{baseTag}-gz\"" : $"\"{baseTag}\"");
+
+        Response.Headers["ETag"] = variantEtag;
 
         var ifNoneMatch = Request.Headers["If-None-Match"].ToString();
-        if (!string.IsNullOrEmpty(ifNoneMatch) && ifNoneMatch.Contains(asset.ETag, StringComparison.Ordinal))
+        if (!string.IsNullOrEmpty(ifNoneMatch)
+            && (ifNoneMatch.Contains(variantEtag, StringComparison.Ordinal) || ifNoneMatch.Contains($"\"{baseTag}\"", StringComparison.Ordinal)))
         {
             return StatusCode(StatusCodes.Status304NotModified);
+        }
+
+        if (useBrotli)
+        {
+            Response.Headers["Content-Encoding"] = "br";
+            return File(asset.BrotliBytes, contentType);
+        }
+
+        if (useGzip)
+        {
+            Response.Headers["Content-Encoding"] = "gzip";
+            return File(asset.GzipBytes, contentType);
         }
 
         return Content(asset.Text, contentType);

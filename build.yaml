@@ -1,22 +1,23 @@
 ---
 name: "StreamFlix"
 guid: "7cc1a505-91f6-4661-b4f9-7eee8be33b19"
-version: "0.9.10.1"
+version: "1.0.0.0"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
 owner: "StreamFlix"
 overview: "Netflix-style UI, Household Profiles, Guest Passes & Seerr Requests for Jellyfin"
 description: >
-  Transforms Jellyfin Web into StreamFlix with a Netflix #141414 dark cinema UI,
-  flexible authentication (server-verified Google Sign-In, Beta Custom OpenID Connect SSO,
-  themed Standard/Hybrid Jellyfin login, opt-in Administrator-only fallback, Local LAN bypass,
-  and toggleable QR Guest Passes), dedicated Kids Mode, real-time synced Watch Together,
-  Skip Intro & Credits support (Intro Skipper & Jellyfin MediaSegments), optional Live TV compatibility,
-  optional Seerr/Jellyseerr search requests, automatic WebGPU Player support,
-  and Netflix "Who's watching?" profiles backed by real Jellyfin Server Users.
+  Transforms Jellyfin Web into StreamFlix 1.0 with a Zero-Flash dark cinema UI,
+  guided 60-second setup wizard, server-synced per-profile themes & layouts,
+  full Jellyfin BaseUrl subpath support, Brotli/Gzip pre-compressed assets,
+  admin-only fail-open recovery, 10-point health & proxy doctor, 1-click JSON migration backup,
+  structured SF-* error codes with 1-click sanitized reporting, flexible authentication
+  (Google Sign-In, Custom OpenID Connect SSO, Jellyfin login, LAN/Tailscale bypass & QR Guest Passes),
+  dedicated Kids Mode, real-time synced Watch Together, Skip Intro & exact-credits Next Episode,
+  optional Live TV EPG, Seerr/Jellyseerr search requests, and household profiles backed by real Jellyfin users.
 category: "General"
 imageUrl: "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/main/Jellyfin.Plugin.StreamFlix/thumb.png"
 artifacts:
   - "Jellyfin.Plugin.StreamFlix.dll"
 changelog: >
-  - v0.9.10 (0.9.10.0): Skip Intro & Credits support (Intro Skipper & Jellyfin MediaSegments), 1-click Visual Presets & Poster Card Density, 2-column Editorial Title Details with Rich Quality Badges, persistent Music & Audiobook Mini-Player, reorganized 6-tab Dashboard Administration & grouped User Settings hub, enlarged desktop & smartphone touch sizing, and auto-closing Windows/desktop SSO browser tabs.
+  - v1.0.0-rc.1 (1.0.0.0 — 1.0-dev): Zero-Flash boot curtain & Brotli/Gzip pre-compressed bundles, Admin-Only fail-open dead-man's recovery (?sf_admin_recovery=1), full Jellyfin BaseUrl subpath support, Guided 60-Second First-Run Setup Wizard, server-side synced per-profile UI themes & row/nav layouts, 10-point System Health & Proxy Doctor with 1-click Profile Link Repair, Schema v2 1-click JSON Export/Import (with optional includeSecrets), structured SF-* error codes with 1-click sanitized Copy Report & searchable Error Codes reference tab, and UI polish.

@@ -1645,6 +1645,137 @@ public partial class StreamFlixController
             bedtimeEnd = NormalizeTimeString(p.BedtimeEnd),
             jellyfinUserId = p.JellyfinUserId,
             jellyfinUsername = p.JellyfinUsername,
+            uiPrefsCustomized = p.UiPrefsCustomized,
+            visualPresetOverride = string.IsNullOrWhiteSpace(p.VisualPresetOverride) ? string.Empty : NormalizeVisualPreset(p.VisualPresetOverride),
+            cardDensityOverride = string.IsNullOrWhiteSpace(p.CardDensityOverride) ? string.Empty : NormalizeCardDensity(p.CardDensityOverride),
+            customHomeRowOrder = NormalizeHomeRowIds(p.CustomHomeRowOrder),
+            customHomeHiddenRows = NormalizeHomeRowIds(p.CustomHomeHiddenRows),
+            customNavHiddenBuiltIns = NormalizeNavHiddenBuiltIns(p.CustomNavHiddenBuiltIns),
+            customNavLibraryIds = (p.CustomNavLibraryIds ?? new List<string>()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+            customNavLibrariesConfigured = p.CustomNavLibrariesConfigured,
         };
+    }
+
+    [HttpPost("Profiles/{profileId}/UiPreferences")]
+    [AllowAnonymous]
+    [Produces(MediaTypeNames.Application.Json)]
+    public async Task<ActionResult<object>> SaveProfileUiPreferences([FromRoute] string profileId, [FromBody] SaveProfileUiPreferencesRequest? request)
+    {
+        SetNoStoreSecurityHeaders();
+        if (request == null)
+        {
+            return BadRequest(new { ok = false, message = "Missing preferences payload." });
+        }
+
+        var config = Config;
+        var caller = await GetCallerAsync(config).ConfigureAwait(false);
+        if (!HasHouseholdAccess(config, caller))
+        {
+            return GoogleRequired(config);
+        }
+
+        if (IsGuestSession(caller))
+        {
+            return StatusCode(403, new
+            {
+                ok = false,
+                code = "guest_pass_restricted",
+                message = "Temporary Guest Pass sessions cannot overwrite household profile layout preferences.",
+            });
+        }
+
+        await SyncLock.WaitAsync().ConfigureAwait(false);
+        StreamFlixProfileConfig? profile;
+        try
+        {
+            profile = FindProfile(config, profileId);
+            if (profile == null)
+            {
+                return NotFound(new { ok = false, code = "profile_not_found", message = "Profile not found." });
+            }
+
+            JUser? linkedUser = null;
+            var isAdminUser = StreamFlixStartupTask.IsOwnerProfile(profile);
+            if (!string.IsNullOrWhiteSpace(profile.JellyfinUserId) && Guid.TryParse(profile.JellyfinUserId, out var uid))
+            {
+                linkedUser = _userManager.GetUserById(uid);
+                if (linkedUser != null)
+                {
+                    isAdminUser = StreamFlixStartupTask.IsUserAdminCompat(linkedUser);
+                }
+            }
+
+            if (!CanCallerActivateProfile(config, profile, linkedUser, isAdminUser, caller, out var denyErr))
+            {
+                return denyErr!;
+            }
+
+            if (request.ResetToDefault)
+            {
+                profile.UiPrefsCustomized = false;
+                profile.VisualPresetOverride = string.Empty;
+                profile.CardDensityOverride = string.Empty;
+                profile.CustomHomeRowOrder = new List<string>();
+                profile.CustomHomeHiddenRows = new List<string>();
+                profile.CustomNavHiddenBuiltIns = new List<string>();
+                profile.CustomNavLibraryIds = new List<string>();
+                profile.CustomNavLibrariesConfigured = false;
+            }
+            else
+            {
+                profile.UiPrefsCustomized = true;
+                if (request.VisualPreset != null)
+                {
+                    profile.VisualPresetOverride = string.IsNullOrWhiteSpace(request.VisualPreset)
+                        ? string.Empty
+                        : NormalizeVisualPreset(request.VisualPreset);
+                }
+
+                if (request.CardDensity != null)
+                {
+                    profile.CardDensityOverride = string.IsNullOrWhiteSpace(request.CardDensity)
+                        ? string.Empty
+                        : NormalizeCardDensity(request.CardDensity);
+                }
+
+                if (request.HomeRowOrder != null)
+                {
+                    profile.CustomHomeRowOrder = NormalizeHomeRowIds(request.HomeRowOrder);
+                }
+
+                if (request.HomeHiddenRows != null)
+                {
+                    profile.CustomHomeHiddenRows = NormalizeHomeRowIds(request.HomeHiddenRows);
+                }
+
+                if (request.NavHiddenBuiltIns != null)
+                {
+                    profile.CustomNavHiddenBuiltIns = NormalizeNavHiddenBuiltIns(request.NavHiddenBuiltIns);
+                }
+
+                if (request.NavLibraryIds != null)
+                {
+                    profile.CustomNavLibraryIds = request.NavLibraryIds
+                        .Where(x => !string.IsNullOrWhiteSpace(x))
+                        .Select(x => x.Trim())
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .Take(64)
+                        .ToList();
+                    profile.CustomNavLibrariesConfigured = request.NavLibrariesConfigured ?? true;
+                }
+            }
+
+            Plugin.Instance?.SaveConfiguration();
+        }
+        finally
+        {
+            SyncLock.Release();
+        }
+
+        return Ok(new
+        {
+            ok = true,
+            profile = MapProfilePublic(config, profile, caller),
+        });
     }
 }

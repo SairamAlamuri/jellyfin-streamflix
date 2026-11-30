@@ -1717,3 +1717,152 @@ html.bfx-no-flex-gap .streamflix-tv-auth-split > * + * {
         max-width: 450px;
     }
 }
+
+/* ==========================================================================
+   v1.0 — Error Code Reference Modal, Inline Report Pills & Toast Actions
+   ========================================================================== */
+.streamflix-toast-err-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-left: auto;
+    padding-left: 8px;
+    flex-shrink: 0;
+}
+.streamflix-toast-mini-btn {
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.26);
+    color: #ffffff;
+    font: inherit;
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 6px;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+.streamflix-toast-mini-btn:hover {
+    background: rgba(255, 255, 255, 0.25);
+    border-color: rgba(255, 255, 255, 0.45);
+}
+.streamflix-err-inline-tools {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin-left: auto;
+    padding-left: 10px;
+    flex-wrap: wrap;
+}
+.streamflix-auth-alert-error,
+.streamflix-login-form-error {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.bfx-err-ref-modal {
+    max-width: 720px !important;
+    width: 94vw !important;
+}
+.bfx-err-ref-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin: 10px 0 10px;
+}
+.bfx-err-ref-toolbar input {
+    flex: 1;
+    min-width: 220px;
+}
+.bfx-err-copy-latest-btn {
+    white-space: nowrap;
+    padding: 10px 15px !important;
+    font-size: 13px !important;
+}
+.bfx-err-cat-pills {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+}
+.bfx-err-ref-list {
+    max-height: 52vh;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding-right: 4px;
+}
+.bfx-err-ref-card {
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(255, 255, 255, 0.1);
+    border-radius: 11px;
+    padding: 12px 14px;
+    text-align: left;
+}
+.bfx-err-ref-card.is-highlighted {
+    border-color: rgba(229, 9, 20, 0.72);
+    background: linear-gradient(135deg, rgba(229, 9, 20, 0.14) 0%, rgba(255, 255, 255, 0.04) 100%);
+}
+.bfx-err-ref-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    margin-bottom: 6px;
+}
+.bfx-err-ref-badges {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    flex-wrap: wrap;
+}
+.bfx-err-code-pill {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    font-weight: 800;
+    padding: 2px 8px;
+    border-radius: 6px;
+    background: rgba(229, 9, 20, 0.2);
+    border: 1px solid rgba(229, 9, 20, 0.48);
+    color: #ffb4b8;
+}
+.bfx-err-cat-tag {
+    font-size: 10.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    padding: 2px 7px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.09);
+    color: rgba(255, 255, 255, 0.72);
+}
+.bfx-err-ref-title {
+    font-size: 14px;
+    color: #ffffff;
+}
+.bfx-err-card-copy {
+    padding: 4px 10px !important;
+    font-size: 11.5px !important;
+    min-height: 26px !important;
+}
+.bfx-err-ref-meaning {
+    font-size: 13px;
+    line-height: 1.45;
+    color: rgba(255, 255, 255, 0.78);
+    margin-bottom: 5px;
+}
+.bfx-err-ref-fix {
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: #9be4ff;
+    background: rgba(0, 149, 204, 0.1);
+    border-left: 2px solid rgba(0, 180, 240, 0.6);
+    padding: 6px 9px;
+    border-radius: 5px;
+}

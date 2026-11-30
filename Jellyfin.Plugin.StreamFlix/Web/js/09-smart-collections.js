@@ -502,10 +502,105 @@
         return String(showLibs) + '|' + String(liveTvOn) + '|' + hid + '|' + libs;
     }
 
+    var migratedServerUiPrefsMap = {};
+
+    function findServerProfileConfigRecord(pid) {
+        if (!pid) {
+            return null;
+        }
+        var list = (state.config && Array.isArray(state.config.profiles)) ? state.config.profiles : [];
+        for (var i = 0; i < list.length; i++) {
+            if (list[i] && list[i].id === pid) {
+                return list[i];
+            }
+        }
+        return null;
+    }
+
+    function syncProfileUiPreferencesToServer(payload) {
+        var pid = state.activeProfile && state.activeProfile.id;
+        if (!pid || isGuestPassSession()) {
+            return Promise.resolve(null);
+        }
+        var rec = findServerProfileConfigRecord(pid);
+        if (rec && payload) {
+            if (payload.resetToDefault) {
+                rec.uiPrefsCustomized = false;
+                rec.visualPresetOverride = '';
+                rec.cardDensityOverride = '';
+                rec.customHomeRowOrder = [];
+                rec.customHomeHiddenRows = [];
+                rec.customNavHiddenBuiltIns = [];
+                rec.customNavLibraryIds = [];
+                rec.customNavLibrariesConfigured = false;
+            } else {
+                rec.uiPrefsCustomized = true;
+                if (payload.visualPreset !== undefined) { rec.visualPresetOverride = payload.visualPreset || ''; }
+                if (payload.cardDensity !== undefined) { rec.cardDensityOverride = payload.cardDensity || ''; }
+                if (Array.isArray(payload.homeRowOrder)) { rec.customHomeRowOrder = payload.homeRowOrder.slice(); }
+                if (Array.isArray(payload.homeHiddenRows)) { rec.customHomeHiddenRows = payload.homeHiddenRows.slice(); }
+                if (Array.isArray(payload.navHiddenBuiltIns)) { rec.customNavHiddenBuiltIns = payload.navHiddenBuiltIns.slice(); }
+                if (Array.isArray(payload.navLibraryIds)) {
+                    rec.customNavLibraryIds = payload.navLibraryIds.slice();
+                    rec.customNavLibrariesConfigured = true;
+                }
+            }
+        }
+        return apiFetch('/StreamFlix/Profiles/' + encodeURIComponent(pid) + '/UiPreferences', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload || {})
+        }).then(function (res) {
+            if (res && res.profile && rec) {
+                Object.keys(res.profile).forEach(function (k) { rec[k] = res.profile[k]; });
+            }
+            if (typeof broadcastAuthBusMessage === 'function') {
+                broadcastAuthBusMessage('config_updated');
+            }
+            return res;
+        }).catch(function () {
+            return null;
+        });
+    }
+
+    function maybeMigrateLocalUiPrefsOnce(pid) {
+        if (!pid || migratedServerUiPrefsMap[pid] || isGuestPassSession()) {
+            return;
+        }
+        var rec = findServerProfileConfigRecord(pid);
+        if (!rec || rec.uiPrefsCustomized) {
+            return;
+        }
+        var localNav = loadJson(NAV_PROFILE_PREF_PREFIX + pid, null);
+        var localRow = loadJson(HOME_ROW_PREF_PREFIX + pid, null);
+        var localVis = loadJson(VISUAL_PREF_PREFIX + pid, null);
+        if (!(localNav && localNav.customized) && !(localRow && localRow.customized) && !(localVis && localVis.customized)) {
+            return;
+        }
+        migratedServerUiPrefsMap[pid] = true;
+        syncProfileUiPreferencesToServer({
+            visualPreset: (localVis && localVis.customized && localVis.preset) ? localVis.preset : '',
+            cardDensity: (localVis && localVis.customized && localVis.density) ? localVis.density : '',
+            homeRowOrder: (localRow && localRow.customized && Array.isArray(localRow.order)) ? localRow.order : [],
+            homeHiddenRows: (localRow && localRow.customized && Array.isArray(localRow.hiddenRows)) ? localRow.hiddenRows : [],
+            navHiddenBuiltIns: (localNav && localNav.customized && Array.isArray(localNav.hiddenBuiltIns)) ? localNav.hiddenBuiltIns : [],
+            navLibraryIds: (localNav && localNav.customized && Array.isArray(localNav.libraryIds)) ? localNav.libraryIds : null,
+            navLibrariesConfigured: Boolean(localNav && localNav.customized && Array.isArray(localNav.libraryIds))
+        });
+    }
+
     function getProfileNavPrefs() {
         var pid = state.activeProfile && state.activeProfile.id;
         if (!pid) {
             return null;
+        }
+        var rec = findServerProfileConfigRecord(pid);
+        if (rec && rec.uiPrefsCustomized && (rec.customNavLibrariesConfigured || (Array.isArray(rec.customNavHiddenBuiltIns) && rec.customNavHiddenBuiltIns.length > 0))) {
+            return {
+                customized: true,
+                hiddenBuiltIns: Array.isArray(rec.customNavHiddenBuiltIns) ? rec.customNavHiddenBuiltIns : [],
+                libraryIds: rec.customNavLibrariesConfigured && Array.isArray(rec.customNavLibraryIds) ? rec.customNavLibraryIds : undefined
+            };
         }
         var stored = loadJson(NAV_PROFILE_PREF_PREFIX + pid, null);
         if (!stored || typeof stored !== 'object' || !stored.customized) {
@@ -514,6 +609,7 @@
         if (stored.serverNavSig !== getCurrentServerNavSig()) {
             return null;
         }
+        maybeMigrateLocalUiPrefsOnce(pid);
         return stored;
     }
 
@@ -570,6 +666,14 @@
         if (!pid) {
             return null;
         }
+        var rec = findServerProfileConfigRecord(pid);
+        if (rec && rec.uiPrefsCustomized && ((Array.isArray(rec.customHomeRowOrder) && rec.customHomeRowOrder.length > 0) || (Array.isArray(rec.customHomeHiddenRows) && rec.customHomeHiddenRows.length > 0))) {
+            return {
+                customized: true,
+                order: Array.isArray(rec.customHomeRowOrder) ? rec.customHomeRowOrder : [],
+                hiddenRows: Array.isArray(rec.customHomeHiddenRows) ? rec.customHomeHiddenRows : []
+            };
+        }
         var stored = loadJson(HOME_ROW_PREF_PREFIX + pid, null);
         if (!stored || typeof stored !== 'object' || !stored.customized) {
             return null;
@@ -577,6 +681,7 @@
         if (stored.serverHomeSig !== getCurrentServerHomeRowsSig()) {
             return null;
         }
+        maybeMigrateLocalUiPrefsOnce(pid);
         return stored;
     }
 
@@ -959,10 +1064,19 @@
         if (!pid) {
             return null;
         }
+        var rec = findServerProfileConfigRecord(pid);
+        if (rec && rec.uiPrefsCustomized && (rec.visualPresetOverride || rec.cardDensityOverride)) {
+            return {
+                customized: true,
+                preset: rec.visualPresetOverride || '',
+                density: rec.cardDensityOverride || ''
+            };
+        }
         var stored = loadJson(VISUAL_PREF_PREFIX + pid, null);
         if (!stored || typeof stored !== 'object' || !stored.customized) {
             return null;
         }
+        maybeMigrateLocalUiPrefsOnce(pid);
         return stored;
     }
 
@@ -1225,6 +1339,7 @@
                 saveProfileNavPrefs(null);
                 saveProfileHomeRowPrefs(null);
                 saveProfileVisualPrefs(null);
+                syncProfileUiPreferencesToServer({ resetToDefault: true });
                 applyVisualPresetAndDensity();
                 var effDefVis = getEffectiveVisualPrefs();
                 var defMap = { netflix: 'Netflix Classic', oled: 'OLED Pure Black', glass: 'Cinema Glass', midnight: 'Prime Midnight' };
@@ -1254,6 +1369,7 @@
                         nextLibs.push(lid);
                     }
                 });
+                var nextHiddenRows = Object.keys(draftRowHidden).filter(function (k) { return Boolean(draftRowHidden[k]); });
                 saveProfileNavPrefs({
                     customized: true,
                     hiddenBuiltIns: nextHidden,
@@ -1262,12 +1378,21 @@
                 saveProfileHomeRowPrefs({
                     customized: true,
                     order: draftRowOrder.slice(),
-                    hiddenRows: Object.keys(draftRowHidden).filter(function (k) { return Boolean(draftRowHidden[k]); })
+                    hiddenRows: nextHiddenRows
                 });
                 saveProfileVisualPrefs({
                     customized: true,
                     preset: draftPreset,
                     density: draftDensity
+                });
+                syncProfileUiPreferencesToServer({
+                    visualPreset: draftPreset,
+                    cardDensity: draftDensity,
+                    homeRowOrder: draftRowOrder.slice(),
+                    homeHiddenRows: nextHiddenRows,
+                    navHiddenBuiltIns: nextHidden,
+                    navLibraryIds: nextLibs,
+                    navLibrariesConfigured: true
                 });
                 applyVisualPresetAndDensity();
                 var savedMap = { netflix: 'Netflix Classic', oled: 'OLED Pure Black', glass: 'Cinema Glass', midnight: 'Prime Midnight' };

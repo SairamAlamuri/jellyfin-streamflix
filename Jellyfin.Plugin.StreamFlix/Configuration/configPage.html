@@ -28,9 +28,9 @@
             #StreamFlixConfigPage .bfx-card:hover { background:rgba(255,255,255,.065); border-color:rgba(255,255,255,.2); transform:translateY(-1px); }
             #StreamFlixConfigPage .bfx-card-label { font-size:.68em; font-weight:700; text-transform:uppercase; letter-spacing:.07em; opacity:.56; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
             #StreamFlixConfigPage .bfx-card-value { font-size:.86em; font-weight:700; margin-top:4px; display:flex; align-items:center; gap:6px; line-height:1.25; }
-            #StreamFlixConfigPage .bfx-cfg-tabs { display:flex; align-items:center; gap:5px; overflow-x:auto; padding:5px; margin-bottom:16px; border-radius:13px; background:rgba(255,255,255,.035); border:1px solid rgba(255,255,255,.085); scrollbar-width:none; }
+            #StreamFlixConfigPage .bfx-cfg-tabs { display:flex; align-items:center; gap:3px; overflow-x:auto; padding:4px; margin-bottom:16px; border-radius:13px; background:rgba(255,255,255,.035); border:1px solid rgba(255,255,255,.085); scrollbar-width:none; }
             #StreamFlixConfigPage .bfx-cfg-tabs::-webkit-scrollbar { display:none; }
-            #StreamFlixConfigPage .bfx-cfg-tab { display:inline-flex; align-items:center; gap:6px; white-space:nowrap; border:1px solid transparent; background:transparent; color:rgba(255,255,255,.72); height:35px; padding:0 13px; border-radius:9px; font:inherit; font-size:.85em; font-weight:700; cursor:pointer; transition:background .15s, color .15s; }
+            #StreamFlixConfigPage .bfx-cfg-tab { display:inline-flex; align-items:center; gap:5px; white-space:nowrap; border:1px solid transparent; background:transparent; color:rgba(255,255,255,.74); height:34px; padding:0 10px; border-radius:9px; font:inherit; font-size:.81em; font-weight:700; cursor:pointer; transition:background .15s, color .15s; }
             #StreamFlixConfigPage .bfx-cfg-tab:hover { background:rgba(255,255,255,.07); color:#fff; }
             #StreamFlixConfigPage .bfx-cfg-tab.is-active { background:#E50914; color:#fff; box-shadow:0 4px 14px rgba(229,9,20,.34); }
             #StreamFlixConfigPage .bfx-cfg-tab.is-all-tab { margin-left:auto; font-weight:600; opacity:.82; }
@@ -169,11 +169,41 @@
             #StreamFlixConfigPage .bfx-device-main { flex:1; min-width:190px; }
             #StreamFlixConfigPage .bfx-device-title { font-weight:700; display:flex; align-items:center; gap:6px; flex-wrap:wrap; }
             #StreamFlixConfigPage .bfx-device-sub { font-size:.81em; opacity:.7; margin-top:3px; line-height:1.4; }
-            #StreamFlixConfigPage .bfx-accent-presets { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:6px; }
-            #StreamFlixConfigPage .bfx-accent-swatch { width:30px; height:30px; border-radius:8px; border:2px solid rgba(255,255,255,.18); cursor:pointer; padding:0; transition:transform .14s, border-color .14s; }
-            #StreamFlixConfigPage .bfx-accent-swatch:hover { transform:scale(1.08); }
-            #StreamFlixConfigPage .bfx-accent-swatch.is-selected { border-color:#fff; box-shadow:0 0 0 2px rgba(255,255,255,.35); transform:scale(1.08); }
+            #StreamFlixConfigPage .bfx-accent-presets, .bfx-portal-backdrop .bfx-accent-presets { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:6px; }
+            #StreamFlixConfigPage .bfx-accent-swatch, .bfx-portal-backdrop .bfx-accent-swatch { width:32px; height:32px; border-radius:8px; border:2px solid rgba(255,255,255,.18); cursor:pointer; padding:0; transition:transform .14s, border-color .14s; flex:none; }
+            #StreamFlixConfigPage .bfx-accent-swatch:hover, .bfx-portal-backdrop .bfx-accent-swatch:hover { transform:scale(1.08); }
+            #StreamFlixConfigPage .bfx-accent-swatch.is-selected, .bfx-portal-backdrop .bfx-accent-swatch.is-selected { border-color:#fff; box-shadow:0 0 0 2px rgba(255,255,255,.35); transform:scale(1.08); }
+            .bfx-portal-backdrop .bfx-row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+            .bfx-portal-backdrop .bfx-pill { display:inline-flex; align-items:center; padding:3px 9px; border-radius:999px; font-size:.7em; font-weight:800; letter-spacing:.05em; text-transform:uppercase; background:rgba(255,255,255,.08); color:rgba(255,255,255,.68); flex:none; }
+            .bfx-portal-backdrop .bfx-pill.ok { background:rgba(70,211,105,.16); color:#8de5a6; border:1px solid rgba(70,211,105,.34); }
+            .bfx-portal-backdrop .bfx-pill.warn { background:rgba(245,176,65,.16); color:#ffd280; border:1px solid rgba(245,176,65,.36); }
+            .bfx-portal-backdrop .bfx-callout { border-left:3px solid #f5b041; background:rgba(245,176,65,.08); padding:10px 12px; border-radius:6px; font-size:.88em; margin:8px 0 12px; color:#f3f4f6; }
+            .bfx-portal-backdrop .bfx-callout.red { border-left-color:#E50914; background:rgba(229,9,20,.08); }
+            .bfx-portal-backdrop .bfx-callout.ok { border-left-color:#46d369; background:rgba(70,211,105,.1); }
+            .bfx-portal-backdrop .inputLabel { display:block; font-size:.76em; font-weight:800; text-transform:uppercase; letter-spacing:.06em; color:rgba(255,255,255,.72); margin-bottom:6px; }
+            .bfx-portal-backdrop .fieldDescription { font-size:.82em; color:rgba(255,255,255,.66); margin-top:4px; line-height:1.45; }
+            .bfx-portal-backdrop input[is="emby-input"],
+            .bfx-portal-backdrop select[is="emby-select"],
+            .bfx-portal-backdrop textarea.bfx-textarea { width:100%; background:rgba(0,0,0,.42); border:1px solid rgba(255,255,255,.18); color:#fff; border-radius:9px; padding:9px 12px; box-sizing:border-box; font:inherit; font-size:.94em; }
+            .bfx-portal-backdrop input[is="emby-input"]:focus,
+            .bfx-portal-backdrop select[is="emby-select"]:focus,
+            .bfx-portal-backdrop textarea.bfx-textarea:focus { outline:none; border-color:#E50914; box-shadow:0 0 0 2px rgba(229,9,20,.25); }
             #StreamFlixConfigPage .bfx-hc-code { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:.74em; font-weight:700; padding:1px 6px; border-radius:4px; background:rgba(255,255,255,.08); color:rgba(255,255,255,.82); margin-right:6px; }
+            #StreamFlixConfigPage .bfx-err-grid { display:flex; flex-direction:column; gap:9px; margin-top:12px; }
+            #StreamFlixConfigPage .bfx-err-item { background:rgba(0,0,0,.26); border:1px solid rgba(255,255,255,.1); border-radius:11px; padding:12px 15px; }
+            #StreamFlixConfigPage .bfx-err-item-head { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:5px; }
+            #StreamFlixConfigPage .bfx-err-code { font-family:ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:.8em; font-weight:800; padding:2px 8px; border-radius:6px; background:rgba(229,9,20,.2); border:1px solid rgba(229,9,20,.45); color:#ffb4b8; }
+            #StreamFlixConfigPage .bfx-err-fix { margin-top:6px; font-size:.84em; color:#9be4ff; background:rgba(0,149,204,.1); border-left:2px solid rgba(0,180,240,.6); padding:6px 10px; border-radius:5px; }
+            .bfx-wiz-dialog { width:100%; max-width:600px !important; background:#16171d !important; border:1px solid rgba(255,255,255,.18) !important; border-radius:16px !important; padding:24px 26px !important; }
+            .bfx-wiz-steps { display:grid; grid-template-columns:repeat(4, minmax(0, 1fr)); gap:6px; margin:12px 0 18px; }
+            .bfx-wiz-step-dot { height:5px; border-radius:999px; background:rgba(255,255,255,.12); transition:background .18s; }
+            .bfx-wiz-step-dot.is-active { background:#E50914; }
+            .bfx-wiz-step-dot.is-done { background:#46d369; }
+            .bfx-wiz-choice-grid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:9px; margin:10px 0; }
+            .bfx-wiz-choice { display:flex; flex-direction:column; align-items:flex-start; gap:3px; padding:11px 13px; border-radius:10px; border:1px solid rgba(255,255,255,.14); background:rgba(255,255,255,.04); color:#fff; cursor:pointer; text-align:left; font:inherit; }
+            .bfx-wiz-choice.is-selected { border-color:#E50914; background:rgba(229,9,20,.15); }
+            .bfx-wiz-choice small { font-size:.78em; opacity:.68; line-height:1.35; }
+            @media (max-width: 560px) { .bfx-wiz-choice-grid { grid-template-columns:1fr; } }
             @keyframes bfxShimmer { 0% { background-position:200% 0; } 100% { background-position:-200% 0; } }
             @media (prefers-reduced-motion: reduce) { #StreamFlixConfigPage .bfx-skeleton { animation:none; } }
         </style>
@@ -190,6 +220,7 @@
                             </div>
                         </div>
                         <div class="bfx-row">
+                            <button type="button" class="bfx-btn" id="StreamFlixOpenWizardBtn">✦ Quick Setup Wizard</button>
                             <a class="bfx-btn" href="#/home" id="StreamFlixBackHomeBtn">← Back to Home</a>
                             <button type="button" class="bfx-btn bfx-btn-red" id="StreamFlixOpenPickerBtn">Who's watching?</button>
                         </div>
@@ -229,6 +260,7 @@
                         <button type="button" class="bfx-cfg-tab" data-cfg-tab="features" role="tab" aria-selected="false">Features &amp; Requests</button>
                         <button type="button" class="bfx-cfg-tab" data-cfg-tab="devices" role="tab" aria-selected="false">Active Devices <span class="bfx-cfg-tab-count" id="StreamFlixTabDevicesBadge">0</span></button>
                         <button type="button" class="bfx-cfg-tab" data-cfg-tab="system" role="tab" aria-selected="false">System &amp; Backup</button>
+                        <button type="button" class="bfx-cfg-tab" data-cfg-tab="errors" role="tab" aria-selected="false">Error Codes</button>
                         <button type="button" class="bfx-cfg-tab is-all-tab" data-cfg-tab="all" role="tab" aria-selected="false">All</button>
                     </div>
 
@@ -924,10 +956,13 @@
                         <div class="bfx-subbox">
                             <div class="bfx-row" style="justify-content:space-between; align-items:center; gap:12px;">
                                 <div style="flex:1; min-width:220px;">
-                                    <div class="bfx-subbox-title" style="margin:0 0 4px;">8-Point Configuration &amp; Proxy Health Check</div>
-                                    <div class="fieldDescription" style="margin:0;">Checks reverse-proxy HTTPS headers, OAuth/OIDC readiness, profile-to-Jellyfin user links, Admin PIN safety, and Seerr connectivity.</div>
+                                    <div class="bfx-subbox-title" style="margin:0 0 4px;">10-Point System Health, Subpath &amp; Proxy Doctor</div>
+                                    <div class="fieldDescription" style="margin:0;">Checks Zero-Flash injection &amp; Brotli compression, subpath/reverse-proxy HTTPS headers, OAuth/OIDC reachability, profile-to-Jellyfin user links, Skip Intro providers, and Seerr connectivity.</div>
                                 </div>
-                                <button type="button" class="bfx-btn" id="StreamFlixHealthCheckBtn">Run Health Check</button>
+                                <div class="bfx-row">
+                                    <button type="button" class="bfx-btn" id="StreamFlixRepairProfilesBtn">🔧 Repair Profile Links</button>
+                                    <button type="button" class="bfx-btn bfx-btn-red" id="StreamFlixHealthCheckBtn">Run Health Check</button>
+                                </div>
                             </div>
                             <div class="bfx-oauth-results hide" id="StreamFlixHealthCheckPanel" role="status" aria-live="polite" style="margin:12px 0 0;"></div>
                         </div>
@@ -935,15 +970,48 @@
                         <div class="bfx-subbox">
                             <div class="bfx-row" style="justify-content:space-between; align-items:center; gap:12px;">
                                 <div style="flex:1; min-width:220px;">
-                                    <div class="bfx-subbox-title" style="margin:0 0 4px;">Configuration &amp; Profiles Backup (JSON)</div>
-                                    <div class="fieldDescription" style="margin:0;">Export or restore settings, Home layout, and Household Profiles. Server OAuth/OIDC/Seerr secrets are never exported in plaintext and remain preserved on import.</div>
+                                    <div class="bfx-subbox-title" style="margin:0 0 4px;">1-Click Portable JSON Export &amp; Restore</div>
+                                    <div class="fieldDescription" style="margin:0;">Export or restore settings, server-synced per-profile themes/layouts, and Household Profiles across servers.</div>
+                                    <label style="display:inline-flex; align-items:center; gap:7px; margin-top:8px; font-size:.83em; cursor:pointer; opacity:.85;">
+                                        <input type="checkbox" id="StreamFlixExportIncludeSecrets" style="accent-color:#E50914;" />
+                                        <span>Include OAuth / OIDC / Seerr secrets in export (for full hardware migration)</span>
+                                    </label>
                                 </div>
                                 <div class="bfx-row">
-                                    <button type="button" class="bfx-btn" id="StreamFlixExportBackupBtn">Export JSON</button>
-                                    <button type="button" class="bfx-btn" id="StreamFlixImportBackupBtn">Import JSON</button>
+                                    <button type="button" class="bfx-btn" id="StreamFlixExportBackupBtn">⬇ Export JSON</button>
+                                    <button type="button" class="bfx-btn" id="StreamFlixImportBackupBtn">⬆ Import JSON</button>
                                     <input type="file" id="StreamFlixImportFileInput" accept=".json,application/json" class="hide" />
                                 </div>
                             </div>
+                        </div>
+                    </div>
+
+                    <!-- 7. Error Code Reference & Issue Reporter -->
+                    <div class="bfx-section bfx-tab-hidden" id="StreamFlixErrorsSection" data-cfg-section="errors">
+                        <div class="bfx-section-head">
+                            <div>
+                                <h3>Error Code Reference &amp; Issue Reporting</h3>
+                                <div class="fieldDescription">Look up any <code>SF-*</code> error code shown on a toast, sign-in card, or health check, and copy a sanitized report with zero secrets or emails.</div>
+                            </div>
+                            <button type="button" class="bfx-btn" id="StreamFlixCopyServerDiagBtn">📋 Copy Server Diagnostic Summary</button>
+                        </div>
+
+                        <div class="bfx-devices-toolbar" style="margin-top:4px;">
+                            <input id="StreamFlixErrorSearchInput" type="text" is="emby-input" placeholder="Search error code or topic (e.g. SF-OIDC-208, PIN, Seerr, subpath, 403)…" style="flex:1; min-width:230px;" />
+                            <div class="bfx-dev-filters" id="StreamFlixErrorCategoryFilters">
+                                <button type="button" class="bfx-dev-filter is-active" data-err-filter="all">All</button>
+                                <button type="button" class="bfx-dev-filter" data-err-filter="Boot">Boot</button>
+                                <button type="button" class="bfx-dev-filter" data-err-filter="Auth">Auth</button>
+                                <button type="button" class="bfx-dev-filter" data-err-filter="OIDC">OIDC</button>
+                                <button type="button" class="bfx-dev-filter" data-err-filter="Profiles">Profiles &amp; PIN</button>
+                                <button type="button" class="bfx-dev-filter" data-err-filter="Seerr">Seerr</button>
+                                <button type="button" class="bfx-dev-filter" data-err-filter="Guest Pass">Guest Pass</button>
+                                <button type="button" class="bfx-dev-filter" data-err-filter="System">System</button>
+                            </div>
+                        </div>
+
+                        <div class="bfx-err-grid" id="StreamFlixErrorCatalogList">
+                            <div class="bfx-empty">Loading error code reference…</div>
                         </div>
                     </div>
 
@@ -979,6 +1047,30 @@
                 <div class="bfx-uri"><code id="StreamFlixQrPassCode"></code><button type="button" class="bfx-btn bfx-btn-sm" data-copy="StreamFlixQrPassCode">Copy Code</button></div>
                 <div class="bfx-confirm-actions">
                     <button type="button" class="bfx-btn bfx-btn-red" id="StreamFlixQrCloseBtn">Done</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="bfx-confirm-backdrop hide" id="StreamFlixSetupWizardModal" role="dialog" aria-modal="true" aria-labelledby="StreamFlixWizardTitle">
+            <div class="bfx-confirm-dialog bfx-wiz-dialog">
+                <div class="bfx-row" style="justify-content:space-between; align-items:center;">
+                    <span class="bfx-pill ok" id="StreamFlixWizardStepBadge">Step 1 of 4</span>
+                    <button type="button" class="bfx-btn bfx-btn-sm" id="StreamFlixWizardDismissBtn">Skip Wizard</button>
+                </div>
+                <div class="bfx-wiz-steps" id="StreamFlixWizardProgress">
+                    <span class="bfx-wiz-step-dot is-active"></span>
+                    <span class="bfx-wiz-step-dot"></span>
+                    <span class="bfx-wiz-step-dot"></span>
+                    <span class="bfx-wiz-step-dot"></span>
+                </div>
+                <h4 id="StreamFlixWizardTitle" style="font-size:1.28em; margin:0 0 6px;">60-Second StreamFlix Setup</h4>
+                <p id="StreamFlixWizardSub" style="margin:0 0 14px;"></p>
+                <div id="StreamFlixWizardBody"></div>
+                <div class="bfx-confirm-actions" style="justify-content:space-between; margin-top:18px;">
+                    <button type="button" class="bfx-btn" id="StreamFlixWizardPrevBtn">← Back</button>
+                    <div class="bfx-row">
+                        <button type="button" class="bfx-btn bfx-btn-red" id="StreamFlixWizardNextBtn">Next →</button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -1167,9 +1259,9 @@
                 }
 
                 function setConfigTab(tabName) {
-                    var aliasMap = { guests: 'features', seerr: 'features', appearance: 'home', backup: 'system' };
+                    var aliasMap = { guests: 'features', seerr: 'features', appearance: 'home', backup: 'system', errorcodes: 'errors' };
                     var mapped = aliasMap[tabName] || tabName;
-                    var valid = ['profiles', 'home', 'signin', 'features', 'devices', 'system', 'all'];
+                    var valid = ['profiles', 'home', 'signin', 'features', 'devices', 'system', 'errors', 'all'];
                     var next = valid.indexOf(mapped) !== -1 ? mapped : 'profiles';
                     activeConfigTab = next;
 
@@ -1186,11 +1278,14 @@
 
                     var saveBar = $('#StreamFlixSaveBar');
                     if (saveBar) {
-                        saveBar.classList.toggle('bfx-tab-hidden', next === 'devices' || next === 'system');
+                        saveBar.classList.toggle('bfx-tab-hidden', next === 'devices' || next === 'system' || next === 'errors');
                     }
 
                     if (next === 'devices') {
                         loadActiveDevices();
+                    }
+                    if (next === 'errors' || next === 'all') {
+                        loadErrorCatalogOnce();
                     }
                     if (tabName === 'guests') {
                         var gpBox = $('#StreamFlixGuestPassesSection');
@@ -1370,6 +1465,9 @@
                         } else if (qrModalOpen) {
                             e.preventDefault();
                             closeQrModal();
+                        } else if (wizardModalOpen) {
+                            e.preventDefault();
+                            closeSetupWizard(false);
                         }
                     }
                 }
@@ -1428,7 +1526,18 @@
                         fOpts.headers['Content-Type'] = 'application/json';
                         fOpts.body = JSON.stringify(body);
                     }
-                    return window.fetch('/StreamFlix/' + path, fOpts).then(function (res) {
+                    var subBase = '';
+                    try {
+                        var pName = String((window.location && window.location.pathname) || '');
+                        var wIdx = pName.toLowerCase().indexOf('/web/');
+                        if (wIdx === -1 && /\/web$/i.test(pName)) {
+                            wIdx = pName.length - 4;
+                        }
+                        if (wIdx > 0) {
+                            subBase = pName.slice(0, wIdx).replace(/\/+$/, '');
+                        }
+                    } catch (eSub) {}
+                    return window.fetch(subBase + '/StreamFlix/' + path, fOpts).then(function (res) {
                         if (!res.ok) {
                             return res.json().catch(function () { return {}; }).then(function (d) {
                                 var baseMsg2 = (d && d.message) || ('HTTP ' + res.status);
@@ -2719,28 +2828,50 @@
                     }
                 });
 
-                $('#StreamFlixHealthCheckBtn').addEventListener('click', function () {
+                function runHealthCheckNow() {
                     var btn = $('#StreamFlixHealthCheckBtn');
                     var panel = $('#StreamFlixHealthCheckPanel');
                     btn.disabled = true;
                     btn.textContent = 'Checking…';
                     panel.classList.remove('hide');
-                    panel.innerHTML = '<div class="bfx-oauth-summary">Running 8-point StreamFlix release health check…</div>';
-                    streamflixApi('GET', 'AdminConfig/HealthCheck').then(function (res) {
+                    panel.innerHTML = '<div class="bfx-oauth-summary">Running 10-point StreamFlix 1.0 system &amp; proxy health check…</div>';
+                    return streamflixApi('GET', 'AdminConfig/HealthCheck').then(function (res) {
                         btn.disabled = false;
                         btn.textContent = 'Run Health Check';
                         renderDiagnosticOutput(panel, res, 'Health check complete.');
+                        return res;
                     }).catch(function (err) {
                         btn.disabled = false;
                         btn.textContent = 'Run Health Check';
                         panel.innerHTML = '<div class="bfx-oauth-summary"><span class="bfx-dot bad"></span><span>' + esc((err && err.message) || 'Health check failed.') + '</span></div>';
+                        return null;
+                    });
+                }
+
+                $('#StreamFlixHealthCheckBtn').addEventListener('click', runHealthCheckNow);
+
+                $('#StreamFlixRepairProfilesBtn').addEventListener('click', function () {
+                    var btn = $('#StreamFlixRepairProfilesBtn');
+                    btn.disabled = true;
+                    btn.textContent = 'Repairing…';
+                    streamflixApi('POST', 'AdminConfig/RepairProfiles', {}).then(function (res) {
+                        btn.disabled = false;
+                        btn.textContent = '🔧 Repair Profile Links';
+                        toast((res && res.message) || 'Profile check complete.');
+                        loadProfiles();
+                        runHealthCheckNow();
+                    }).catch(function (err) {
+                        btn.disabled = false;
+                        btn.textContent = '🔧 Repair Profile Links';
+                        toast((err && err.message) || 'Could not repair profile links.');
                     });
                 });
 
                 $('#StreamFlixExportBackupBtn').addEventListener('click', function () {
                     var btn = $('#StreamFlixExportBackupBtn');
+                    var incSecrets = Boolean($('#StreamFlixExportIncludeSecrets') && $('#StreamFlixExportIncludeSecrets').checked);
                     btn.disabled = true;
-                    streamflixApi('GET', 'AdminConfig/Export').then(function (backup) {
+                    streamflixApi('GET', 'AdminConfig/Export' + (incSecrets ? '?includeSecrets=true' : '')).then(function (backup) {
                         btn.disabled = false;
                         var jsonStr = JSON.stringify(backup, null, 2);
                         var blob = new Blob([jsonStr], { type: 'application/json' });
@@ -2748,12 +2879,12 @@
                         var a = document.createElement('a');
                         var datePart = new Date().toISOString().slice(0, 10);
                         a.href = url;
-                        a.download = 'streamflix-backup-' + datePart + '.json';
+                        a.download = 'streamflix-backup-v1-' + datePart + (incSecrets ? '-with-secrets' : '') + '.json';
                         document.body.appendChild(a);
                         a.click();
                         document.body.removeChild(a);
                         setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
-                        toast('Exported StreamFlix backup JSON.');
+                        toast('Exported StreamFlix JSON snapshot.');
                     }).catch(function (err) {
                         btn.disabled = false;
                         toast((err && err.message) || 'Export failed.');
@@ -3077,6 +3208,473 @@
                     onAuthOrStatusChange();
                 }
 
+                var errorCatalogItems = [];
+                var errorCatalogLoaded = false;
+                var activeErrorCategory = 'all';
+
+                function renderErrorCatalog() {
+                    var host = $('#StreamFlixErrorCatalogList');
+                    if (!host) {
+                        return;
+                    }
+                    var q = String(($('#StreamFlixErrorSearchInput') && $('#StreamFlixErrorSearchInput').value) || '').trim().toLowerCase();
+                    var filtered = errorCatalogItems.filter(function (it) {
+                        if (activeErrorCategory !== 'all' && it.category !== activeErrorCategory) {
+                            return false;
+                        }
+                        if (!q) {
+                            return true;
+                        }
+                        var hay = [it.code, it.category, it.title, it.meaning, it.howToFix].join(' ').toLowerCase();
+                        return hay.indexOf(q) !== -1;
+                    });
+                    if (!filtered.length) {
+                        host.innerHTML = '<div class="bfx-empty">No matching error codes found.</div>';
+                        return;
+                    }
+                    host.innerHTML = filtered.map(function (it) {
+                        return ''
+                            + '<div class="bfx-err-item">'
+                            + '  <div class="bfx-err-item-head">'
+                            + '    <div class="bfx-row" style="gap:8px;">'
+                            + '      <code class="bfx-err-code">' + esc(it.code) + '</code>'
+                            + '      <span class="bfx-badge">' + esc(it.category) + '</span>'
+                            + '      <strong>' + esc(it.title) + '</strong>'
+                            + '    </div>'
+                            + '    <button type="button" class="bfx-btn bfx-btn-sm" data-copy-err-template="' + esc(it.code) + '">Copy Report</button>'
+                            + '  </div>'
+                            + '  <div style="font-size:.89em; opacity:.84; line-height:1.45;">' + esc(it.meaning) + '</div>'
+                            + '  <div class="bfx-err-fix"><strong>How to fix:</strong> ' + esc(it.howToFix) + '</div>'
+                            + '</div>';
+                    }).join('');
+
+                    Array.prototype.forEach.call(host.querySelectorAll('[data-copy-err-template]'), function (b) {
+                        b.addEventListener('click', function () {
+                            var code = b.getAttribute('data-copy-err-template');
+                            var item = errorCatalogItems.filter(function (x) { return x.code === code; })[0];
+                            var ver = ($('#StreamFlixVersionLabel') && $('#StreamFlixVersionLabel').textContent) || 'v1.0.0.0';
+                            var md = [
+                                '### StreamFlix Issue Report',
+                                '- **Error Code:** `' + code + '`' + (item ? (' — ' + item.title) : ''),
+                                '- **Version:** `' + ver.replace(/[()]/g, '').trim() + '`',
+                                '- **Origin:** `' + window.location.pathname + '`',
+                                '- **Timestamp (UTC):** `' + new Date().toISOString() + '`'
+                            ].join('\n');
+                            copyPlainText(md).then(function (ok) {
+                                toast(ok ? ('Copied ' + code + ' report template.') : md);
+                            });
+                        });
+                    });
+                }
+
+                function loadErrorCatalogOnce() {
+                    if (errorCatalogLoaded) {
+                        renderErrorCatalog();
+                        return;
+                    }
+                    errorCatalogLoaded = true;
+                    streamflixApi('GET', 'ErrorCatalog').then(function (res) {
+                        errorCatalogItems = (res && Array.isArray(res.codes)) ? res.codes : [];
+                        renderErrorCatalog();
+                    }).catch(function () {
+                        errorCatalogLoaded = false;
+                        var host = $('#StreamFlixErrorCatalogList');
+                        if (host) {
+                            host.innerHTML = '<div class="bfx-empty">Could not load error catalog.</div>';
+                        }
+                    });
+                }
+
+                $('#StreamFlixErrorSearchInput').addEventListener('input', renderErrorCatalog);
+                $('#StreamFlixErrorCategoryFilters').addEventListener('click', function (e) {
+                    var btn = e.target.closest('button[data-err-filter]');
+                    if (!btn) {
+                        return;
+                    }
+                    activeErrorCategory = btn.getAttribute('data-err-filter') || 'all';
+                    Array.prototype.forEach.call($('#StreamFlixErrorCategoryFilters').querySelectorAll('button[data-err-filter]'), function (b) {
+                        b.classList.toggle('is-active', b === btn);
+                    });
+                    renderErrorCatalog();
+                });
+
+                $('#StreamFlixCopyServerDiagBtn').addEventListener('click', function () {
+                    streamflixApi('GET', 'AdminConfig/HealthCheck').then(function (res) {
+                        var lines = [
+                            '### StreamFlix Server Health Report',
+                            '- **Version:** `' + ((res && res.version) || '1.0.0.0') + '`',
+                            '- **Server ABI:** `' + ((res && res.serverAbi) || 'unknown') + '`',
+                            '- **Overall Status:** `' + String((res && res.status) || 'ok').toUpperCase() + '`',
+                            '- **Summary:** ' + ((res && res.summary) || ''),
+                            ''
+                        ];
+                        ((res && res.checks) || []).forEach(function (c) {
+                            lines.push('- `[' + String(c.status || 'ok').toUpperCase() + ']` `' + (c.code || '') + '` **' + (c.label || '') + ':** ' + (c.detail || ''));
+                        });
+                        var md = lines.join('\n');
+                        copyPlainText(md).then(function (ok) {
+                            toast(ok ? 'Copied sanitized server diagnostic summary to clipboard.' : 'Diagnostic summary ready.');
+                        });
+                    }).catch(function (err) {
+                        toast((err && err.message) || 'Could not generate server diagnostic summary.');
+                    });
+                });
+
+                // Guided 60-Second Setup Wizard (v1.0)
+                var wizardModalOpen = false;
+                var wizardAutoPrompted = false;
+                var wizardStep = 0;
+                var wizardState = {
+                    brandName: '',
+                    accentColor: '#E50914',
+                    visualPreset: 'netflix',
+                    cardDensity: 'standard',
+                    authMode: 'jellyfin',
+                    lanBypass: false,
+                    autoProvisionUsers: true,
+                    createKidsProfile: false,
+                    enableSkipIntro: true,
+                    enableWatchTogether: true,
+                    enableGuestPasses: true,
+                    seerrUrl: ''
+                };
+
+                function closeSetupWizard(markSkipped) {
+                    wizardModalOpen = false;
+                    var m = $('#StreamFlixSetupWizardModal');
+                    if (m) {
+                        m.classList.add('hide');
+                        if (m.parentNode !== page) {
+                            page.appendChild(m);
+                        }
+                    }
+                    if (markSkipped) {
+                        saveAdminConfigPayload({ setupWizardCompleted: true }, true);
+                    }
+                }
+
+                function initWizardStateFromForm() {
+                    wizardState.brandName = ($('#CustomBrandName').value || '').trim();
+                    wizardState.accentColor = safeHexColor($('#CustomAccentColor').value || '#E50914');
+                    wizardState.visualPreset = $('#VisualPreset').value || 'netflix';
+                    wizardState.cardDensity = $('#CardDensity').value || 'standard';
+                    if ($('#EnableCustomOidc').checked && $('#OidcIssuerUrl').value.trim()) {
+                        wizardState.authMode = 'oidc';
+                    } else if ($('#EnableGoogleSignIn').checked && $('#GoogleClientId').value.trim() && !$('#AllowStandardJellyfinLogin').checked) {
+                        wizardState.authMode = 'google';
+                    } else if ($('#AllowStandardJellyfinLogin').checked && $('#EnableGoogleSignIn').checked && $('#GoogleClientId').value.trim()) {
+                        wizardState.authMode = 'hybrid';
+                    } else {
+                        wizardState.authMode = 'jellyfin';
+                    }
+                    wizardState.lanBypass = Boolean($('#BypassLoginGateOnLan').checked);
+                    wizardState.autoProvisionUsers = Boolean($('#AutoProvisionJellyfinUsers').checked);
+                    wizardState.createKidsProfile = !profiles.some(function (p) { return Boolean(p && p.isKids); });
+                    wizardState.enableSkipIntro = Boolean($('#EnableSkipIntro').checked);
+                    wizardState.enableWatchTogether = Boolean($('#EnableWatchTogether').checked);
+                    wizardState.enableGuestPasses = Boolean($('#EnableGuestPasses').checked);
+                    wizardState.seerrUrl = ($('#SeerrUrl').value || '').trim();
+                }
+
+                function renderSetupWizardStep() {
+                    $('#StreamFlixWizardStepBadge').textContent = 'Step ' + (wizardStep + 1) + ' of 4';
+                    Array.prototype.forEach.call($('#StreamFlixWizardProgress').children, function (dot, idx) {
+                        dot.classList.toggle('is-done', idx < wizardStep);
+                        dot.classList.toggle('is-active', idx === wizardStep);
+                    });
+                    $('#StreamFlixWizardPrevBtn').style.visibility = wizardStep === 0 ? 'hidden' : 'visible';
+                    $('#StreamFlixWizardNextBtn').textContent = wizardStep === 3 ? '✓ Finish & Launch StreamFlix' : 'Next →';
+
+                    var body = $('#StreamFlixWizardBody');
+                    if (wizardStep === 0) {
+                        $('#StreamFlixWizardTitle').textContent = '1. Brand & Visual Theme';
+                        $('#StreamFlixWizardSub').textContent = 'Pick your streaming brand wordmark, accent color, and default cinema look.';
+                        var accents = ['#E50914', '#2563EB', '#7C3AED', '#059669', '#D97706', '#EC4899'];
+                        var presets = [
+                            { id: 'netflix', name: 'Netflix Classic', desc: '#141414 cinema dark' },
+                            { id: 'oled', name: 'OLED Pure Black', desc: 'True #000000 pitch black' },
+                            { id: 'glass', name: 'Cinema Glass', desc: 'Frosted sapphire glow' },
+                            { id: 'midnight', name: 'Prime Midnight', desc: 'Deep slate theater' }
+                        ];
+                        body.innerHTML = ''
+                            + '<div class="inputContainer" style="margin:0 0 12px;">'
+                            + '  <label class="inputLabel inputLabelUnfocused" for="WizBrandName">Brand wordmark (leave empty for STREAMFLIX)</label>'
+                            + '  <input id="WizBrandName" type="text" maxlength="32" is="emby-input" placeholder="STREAMFLIX" value="' + esc(wizardState.brandName) + '" style="width:100%;" />'
+                            + '</div>'
+                            + '<div style="margin:0 0 12px;">'
+                            + '  <div class="inputLabel" style="margin-bottom:6px;">Accent color</div>'
+                            + '  <div class="bfx-accent-presets">'
+                            + accents.map(function (hx) {
+                                var sel = hx.toLowerCase() === wizardState.accentColor.toLowerCase() ? ' is-selected' : '';
+                                return '<button type="button" class="bfx-accent-swatch' + sel + '" data-wiz-accent="' + hx + '" style="background:' + hx + ';" title="' + hx + '"></button>';
+                            }).join('')
+                            + '  </div>'
+                            + '</div>'
+                            + '<div class="inputLabel" style="margin-bottom:6px;">Default Visual Theme (profiles can customize their own later)</div>'
+                            + '<div class="bfx-wiz-choice-grid">'
+                            + presets.map(function (pr) {
+                                var sel = pr.id === wizardState.visualPreset ? ' is-selected' : '';
+                                return '<button type="button" class="bfx-wiz-choice' + sel + '" data-wiz-preset="' + pr.id + '"><strong>' + esc(pr.name) + '</strong><small>' + esc(pr.desc) + '</small></button>';
+                            }).join('')
+                            + '</div>';
+                        body.querySelector('#WizBrandName').addEventListener('input', function (e) {
+                            wizardState.brandName = e.target.value;
+                        });
+                        Array.prototype.forEach.call(body.querySelectorAll('[data-wiz-accent]'), function (sw) {
+                            sw.addEventListener('click', function () {
+                                wizardState.accentColor = sw.getAttribute('data-wiz-accent');
+                                renderSetupWizardStep();
+                            });
+                        });
+                        Array.prototype.forEach.call(body.querySelectorAll('[data-wiz-preset]'), function (pb) {
+                            pb.addEventListener('click', function () {
+                                wizardState.visualPreset = pb.getAttribute('data-wiz-preset');
+                                renderSetupWizardStep();
+                            });
+                        });
+                    } else if (wizardStep === 1) {
+                        $('#StreamFlixWizardTitle').textContent = '2. Household Sign-In Mode';
+                        $('#StreamFlixWizardSub').textContent = 'Choose how household members unlock "Who\'s watching?" before selecting a profile.';
+                        var modes = [
+                            { id: 'jellyfin', name: 'Jellyfin Username & Password', desc: 'Zero external keys needed — works immediately with your Jellyfin users.' },
+                            { id: 'hybrid', name: 'Hybrid (SSO + Jellyfin Login)', desc: 'Show Google / OIDC buttons alongside standard Jellyfin login.' },
+                            { id: 'google', name: 'Google Sign-In Only', desc: 'Require approved Google accounts (configure Client ID in Sign-In & SSO).' },
+                            { id: 'oidc', name: 'Custom OIDC SSO', desc: 'Authentik, Authelia, Pocket ID, or Keycloak (configure in Sign-In & SSO).' }
+                        ];
+                        body.innerHTML = ''
+                            + '<div class="bfx-wiz-choice-grid">'
+                            + modes.map(function (m) {
+                                var sel = m.id === wizardState.authMode ? ' is-selected' : '';
+                                return '<button type="button" class="bfx-wiz-choice' + sel + '" data-wiz-auth="' + m.id + '"><strong>' + esc(m.name) + '</strong><small>' + esc(m.desc) + '</small></button>';
+                            }).join('')
+                            + '</div>'
+                            + '<label style="display:flex; align-items:flex-start; gap:9px; margin-top:12px; padding:10px 12px; border-radius:9px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1); cursor:pointer;">'
+                            + '  <input type="checkbox" id="WizLanBypass"' + (wizardState.lanBypass ? ' checked' : '') + ' style="accent-color:#E50914; margin-top:3px;" />'
+                            + '  <div><div style="font-weight:700; font-size:.9em;">Bypass Sign-In Gate on Home Network (LAN &amp; Tailscale)</div><div style="font-size:.8em; opacity:.7;">Jump straight to "Who\'s watching?" at home while keeping PINs and remote login active.</div></div>'
+                            + '</label>';
+                        Array.prototype.forEach.call(body.querySelectorAll('[data-wiz-auth]'), function (ab) {
+                            ab.addEventListener('click', function () {
+                                wizardState.authMode = ab.getAttribute('data-wiz-auth');
+                                renderSetupWizardStep();
+                            });
+                        });
+                        body.querySelector('#WizLanBypass').addEventListener('change', function (e) {
+                            wizardState.lanBypass = e.target.checked;
+                        });
+                    } else if (wizardStep === 2) {
+                        $('#StreamFlixWizardTitle').textContent = '3. Household Profiles & Kids Mode';
+                        $('#StreamFlixWizardSub').textContent = 'Every StreamFlix profile maps to its own Jellyfin user so watch history and My List never mix.';
+                        var hasKids = profiles.some(function (p) { return Boolean(p && p.isKids); });
+                        body.innerHTML = ''
+                            + '<div class="bfx-callout ok" style="margin:0 0 12px;">Currently configured: <strong>' + profiles.length + ' household profile(s)</strong>. You can add, PIN-lock, or reorder profiles anytime in <em>Manage Profiles</em>.</div>'
+                            + '<label style="display:flex; align-items:flex-start; gap:9px; margin-bottom:10px; padding:10px 12px; border-radius:9px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1); cursor:pointer;">'
+                            + '  <input type="checkbox" id="WizAutoProv"' + (wizardState.autoProvisionUsers ? ' checked' : '') + ' style="accent-color:#E50914; margin-top:3px;" />'
+                            + '  <div><div style="font-weight:700; font-size:.9em;">Automatically create dedicated Jellyfin users for new profiles</div><div style="font-size:.8em; opacity:.7;">Recommended — keeps Continue Watching, Next Up, and parental limits separate.</div></div>'
+                            + '</label>'
+                            + (!hasKids
+                                ? ('<label style="display:flex; align-items:flex-start; gap:9px; padding:10px 12px; border-radius:9px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1); cursor:pointer;">'
+                                    + '  <input type="checkbox" id="WizCreateKids"' + (wizardState.createKidsProfile ? ' checked' : '') + ' style="accent-color:#E50914; margin-top:3px;" />'
+                                    + '  <div><div style="font-weight:700; font-size:.9em;">Create a dedicated Kids Profile (PG / TV-Y7)</div><div style="font-size:.8em; opacity:.7;">Adds a family-safe Kids World profile with Kids Exit Lock enabled.</div></div>'
+                                    + '</label>')
+                                : '');
+                        body.querySelector('#WizAutoProv').addEventListener('change', function (e) {
+                            wizardState.autoProvisionUsers = e.target.checked;
+                        });
+                        var ck = body.querySelector('#WizCreateKids');
+                        if (ck) {
+                            ck.addEventListener('change', function (e) {
+                                wizardState.createKidsProfile = e.target.checked;
+                            });
+                        }
+                    } else {
+                        $('#StreamFlixWizardTitle').textContent = '4. Playback Extras & Launch';
+                        $('#StreamFlixWizardSub').textContent = 'Enable StreamFlix\'s cinema playback features and finish your 1.0 setup.';
+                        body.innerHTML = ''
+                            + '<label style="display:flex; align-items:flex-start; gap:9px; margin-bottom:9px; padding:10px 12px; border-radius:9px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1); cursor:pointer;">'
+                            + '  <input type="checkbox" id="WizSkipIntro"' + (wizardState.enableSkipIntro ? ' checked' : '') + ' style="accent-color:#E50914; margin-top:3px;" />'
+                            + '  <div><div style="font-weight:700; font-size:.9em;">Skip Intro &amp; Exact-Credits Next Episode</div><div style="font-size:.8em; opacity:.7;">Uses Jellyfin MediaSegments, Intro Skipper, and MKV chapters automatically.</div></div>'
+                            + '</label>'
+                            + '<label style="display:flex; align-items:flex-start; gap:9px; margin-bottom:9px; padding:10px 12px; border-radius:9px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1); cursor:pointer;">'
+                            + '  <input type="checkbox" id="WizWatchParty"' + (wizardState.enableWatchTogether ? ' checked' : '') + ' style="accent-color:#E50914; margin-top:3px;" />'
+                            + '  <div><div style="font-weight:700; font-size:.9em;">Watch Together Synced Rooms</div><div style="font-size:.8em; opacity:.7;">Host real-time synced movie nights with 1-click room links.</div></div>'
+                            + '</label>'
+                            + '<label style="display:flex; align-items:flex-start; gap:9px; margin-bottom:11px; padding:10px 12px; border-radius:9px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1); cursor:pointer;">'
+                            + '  <input type="checkbox" id="WizGuestPass"' + (wizardState.enableGuestPasses ? ' checked' : '') + ' style="accent-color:#E50914; margin-top:3px;" />'
+                            + '  <div><div style="font-weight:700; font-size:.9em;">Temporary QR Guest Passes</div><div style="font-size:.8em; opacity:.7;">Issue time-limited, revocable guest links locked to a viewer profile.</div></div>'
+                            + '</label>'
+                            + '<div class="inputContainer" style="margin:0;">'
+                            + '  <label class="inputLabel inputLabelUnfocused" for="WizSeerrUrl">Optional Seerr / Jellyseerr URL (can add API key later)</label>'
+                            + '  <input id="WizSeerrUrl" type="text" is="emby-input" placeholder="http://localhost:5055" value="' + esc(wizardState.seerrUrl) + '" style="width:100%;" />'
+                            + '</div>';
+                        body.querySelector('#WizSkipIntro').addEventListener('change', function (e) { wizardState.enableSkipIntro = e.target.checked; });
+                        body.querySelector('#WizWatchParty').addEventListener('change', function (e) { wizardState.enableWatchTogether = e.target.checked; });
+                        body.querySelector('#WizGuestPass').addEventListener('change', function (e) { wizardState.enableGuestPasses = e.target.checked; });
+                        body.querySelector('#WizSeerrUrl').addEventListener('input', function (e) { wizardState.seerrUrl = e.target.value; });
+                    }
+                }
+
+                function openSetupWizard() {
+                    initWizardStateFromForm();
+                    wizardStep = 0;
+                    wizardModalOpen = true;
+                    var modal = $('#StreamFlixSetupWizardModal');
+                    if (modal) {
+                        modal.classList.add('bfx-portal-backdrop');
+                        if (modal.parentNode !== document.body) {
+                            document.body.appendChild(modal);
+                        }
+                        modal.classList.remove('hide');
+                        renderSetupWizardStep();
+                    }
+                }
+
+                function buildAdminPayloadFromForm(overrides) {
+                    var days = parseInt($('#SessionLifetimeDays').value, 10);
+                    if (!(days >= 1 && days <= 365)) { days = 30; }
+                    var heroSecs = parseInt($('#HeroRotationSeconds').value, 10);
+                    if (isNaN(heroSecs) || heroSecs < 0 || heroSecs > 120) { heroSecs = 9; }
+                    var heroSlides = parseInt($('#HeroSlideCount').value, 10);
+                    if (isNaN(heroSlides) || heroSlides < 1 || heroSlides > 15) { heroSlides = 8; }
+                    var googleSecretTyped = $('#GoogleClientSecret').value.trim();
+                    var oidcSecretTyped = $('#OidcClientSecret').value.trim();
+                    var seerrKeyTyped = $('#SeerrApiKey').value.trim();
+                    var base = {
+                        enableStreamFlixUi: $('#EnableStreamFlixUi').checked,
+                        customBrandName: $('#CustomBrandName').value.trim().slice(0, 32),
+                        customAccentColor: safeHexColor($('#CustomAccentColor').value),
+                        requireGoogleAuth: true,
+                        enableGoogleSignIn: $('#EnableGoogleSignIn').checked,
+                        allowStandardJellyfinLogin: $('#AllowStandardJellyfinLogin').checked,
+                        allowAdminFallbackLogin: $('#AllowAdminFallbackLogin').checked,
+                        adminFallbackLanOnly: $('#AdminFallbackLanOnly').checked,
+                        bypassLoginGateOnLan: $('#BypassLoginGateOnLan').checked,
+                        treatTailscaleAsLocalLan: $('#TreatTailscaleAsLocalLan').checked,
+                        autoProvisionJellyfinUsers: $('#AutoProvisionJellyfinUsers').checked,
+                        enableGuestPasses: $('#EnableGuestPasses').checked,
+                        guestPassManagerProfileIds: getCheckedGuestPassManagerIds(),
+                        enableWatchTogether: $('#EnableWatchTogether').checked,
+                        enableLiveTv: $('#EnableLiveTv').checked,
+                        googleClientId: $('#GoogleClientId').value.trim(),
+                        googleClientSecret: googleSecretTyped || '__KEEP__',
+                        clearGoogleClientSecret: Boolean(secretState.googleClear && !googleSecretTyped),
+                        approvedGoogleAccounts: parseEmails($('#ApprovedGoogleEmails').value),
+                        sessionLifetimeDays: days,
+                        top10SelectionMode: $('#Top10SelectionMode').value || 'most_played',
+                        heroRotationSeconds: heroSecs,
+                        heroSlideCount: heroSlides,
+                        heroSelectionMode: $('#HeroSelectionMode').value || 'recent',
+                        heroContentType: $('#HeroContentType').value || 'all',
+                        heroLibraryIds: getCheckedHeroLibraryIds(),
+                        enableHeroTrailerPreview: $('#EnableHeroTrailerPreview').checked,
+                        enableRichDetailBadges: $('#EnableRichDetailBadges').checked,
+                        enableSkipIntro: $('#EnableSkipIntro').checked,
+                        visualPreset: $('#VisualPreset').value || 'netflix',
+                        cardDensity: $('#CardDensity').value || 'standard',
+                        homeRowOrder: getHomeRowOrderForSave(),
+                        homeHiddenRows: getHomeHiddenRowsForSave(),
+                        showLibrariesInNav: $('#ShowLibrariesInNav').checked,
+                        navHiddenBuiltIns: getUncheckedNavBuiltIns(),
+                        navLibraryIds: getConfiguredNavLibraryIdsForSave(),
+                        enableCustomOidc: $('#EnableCustomOidc').checked,
+                        oidcProviderName: $('#OidcProviderName').value.trim().slice(0, 32),
+                        oidcIssuerUrl: $('#OidcIssuerUrl').value.trim(),
+                        oidcClientId: $('#OidcClientId').value.trim(),
+                        oidcClientSecret: oidcSecretTyped || '__KEEP__',
+                        clearOidcClientSecret: Boolean(secretState.oidcClear && !oidcSecretTyped),
+                        oidcRequireAllowlist: $('#OidcRequireAllowlist').checked,
+                        approvedOidcUsers: parseOidcUsers($('#ApprovedOidcUsers').value),
+                        enableSeerr: $('#EnableSeerr').checked,
+                        seerrUrl: $('#SeerrUrl').value.trim(),
+                        seerrApiKey: seerrKeyTyped || '__KEEP__',
+                        clearSeerrApiKey: Boolean(secretState.seerrClear && !seerrKeyTyped),
+                        seerrAllowKids: $('#SeerrAllowKids').checked,
+                        seerrAllowGuests: $('#SeerrAllowGuests').checked,
+                        setupWizardCompleted: true
+                    };
+                    if (overrides) {
+                        Object.keys(overrides).forEach(function (k) { base[k] = overrides[k]; });
+                    }
+                    return base;
+                }
+
+                function saveAdminConfigPayload(overrides, silent) {
+                    var payload = buildAdminPayloadFromForm(overrides);
+                    return streamflixApi('POST', 'AdminConfig', payload).then(function (saved) {
+                        applyAdminConfig(saved || payload);
+                        if (!silent) {
+                            toast('Setup saved.');
+                        }
+                        loadProfiles();
+                        if (typeof window.__STREAMFLIX_REFRESH_CONFIG__ === 'function') {
+                            window.__STREAMFLIX_REFRESH_CONFIG__();
+                        }
+                        return saved;
+                    });
+                }
+
+                $('#StreamFlixOpenWizardBtn').addEventListener('click', openSetupWizard);
+                $('#StreamFlixWizardDismissBtn').addEventListener('click', function () { closeSetupWizard(true); });
+                $('#StreamFlixWizardPrevBtn').addEventListener('click', function () {
+                    if (wizardStep > 0) {
+                        wizardStep--;
+                        renderSetupWizardStep();
+                    }
+                });
+                $('#StreamFlixWizardNextBtn').addEventListener('click', function () {
+                    if (wizardStep < 3) {
+                        wizardStep++;
+                        renderSetupWizardStep();
+                        return;
+                    }
+                    $('#CustomBrandName').value = wizardState.brandName.trim().slice(0, 32);
+                    syncAccentUi(wizardState.accentColor);
+                    $('#VisualPreset').value = wizardState.visualPreset;
+                    $('#CardDensity').value = wizardState.cardDensity;
+                    $('#AllowStandardJellyfinLogin').checked = (wizardState.authMode === 'jellyfin' || wizardState.authMode === 'hybrid');
+                    $('#EnableGoogleSignIn').checked = (wizardState.authMode === 'google' || wizardState.authMode === 'hybrid');
+                    if (wizardState.authMode === 'oidc') {
+                        $('#EnableCustomOidc').checked = true;
+                    }
+                    $('#BypassLoginGateOnLan').checked = wizardState.lanBypass;
+                    $('#AutoProvisionJellyfinUsers').checked = wizardState.autoProvisionUsers;
+                    $('#EnableSkipIntro').checked = wizardState.enableSkipIntro;
+                    $('#EnableWatchTogether').checked = wizardState.enableWatchTogether;
+                    $('#EnableGuestPasses').checked = wizardState.enableGuestPasses;
+                    if (wizardState.seerrUrl.trim()) {
+                        $('#SeerrUrl').value = wizardState.seerrUrl.trim();
+                        $('#EnableSeerr').checked = true;
+                    }
+                    Dashboard.showLoadingMsg();
+                    var hasExistingKids = profiles.some(function (p) { return Boolean(p && p.isKids); });
+                    var kidsPromise = (wizardState.createKidsProfile && !hasExistingKids)
+                        ? streamflixApi('POST', 'Profiles', {
+                            name: 'Kids',
+                            avatarEmoji: '🦁',
+                            avatarColorHex: '#00ACC1',
+                            isKids: true,
+                            kidsExitPinRequired: true,
+                            maturityRating: 'Older Kids (TV-Y7 / PG)',
+                            autoplayNextEpisode: true,
+                            autoplayPreviews: false
+                        }).catch(function () { return null; })
+                        : Promise.resolve(null);
+
+                    saveAdminConfigPayload({ setupWizardCompleted: true }, true)
+                        .then(function () { return kidsPromise; })
+                        .then(function () {
+                            Dashboard.hideLoadingMsg();
+                            closeSetupWizard(false);
+                            loadProfiles();
+                            setConfigTab('system');
+                            runHealthCheckNow();
+                            toast('StreamFlix setup complete!');
+                        })
+                        .catch(function (err) {
+                            Dashboard.hideLoadingMsg();
+                            toast((err && err.message) || 'Could not finish setup wizard.');
+                        });
+                });
+
                 function loadPageData() {
                     if (!docKeydownBound) {
                         document.addEventListener('keydown', onDocumentKeydown);
@@ -3092,6 +3690,13 @@
                     streamflixApi('GET', 'AdminConfig').then(function (cfg) {
                         applyAdminConfig(cfg || {});
                         Dashboard.hideLoadingMsg();
+                        var h = String(window.location.hash || '');
+                        var forceWiz = /[?&]wizard=1\b/i.test(h);
+                        var suppressWiz = /[?&]wizard=0\b/i.test(h);
+                        if (forceWiz || (!wizardAutoPrompted && !suppressWiz && cfg && cfg.setupWizardCompleted === false)) {
+                            wizardAutoPrompted = true;
+                            openSetupWizard();
+                        }
                     }).catch(function () {
                         Dashboard.hideLoadingMsg();
                     });
@@ -3105,6 +3710,9 @@
                     }
                     closeConfirmModal(false);
                     closeQrModal();
+                    if (wizardModalOpen) {
+                        closeSetupWizard(false);
+                    }
                 });
 
                 form.addEventListener('submit', function (e) {

@@ -95,6 +95,22 @@ public class StreamFlixProfileConfig
     /// keeping remote/personal Jellyfin accounts scoped to their own owner (and Administrators) without cluttering shared LAN-bypass household pickers.
     /// </summary>
     public bool AutoProvisionedFromJellyfinLogin { get; set; }
+
+    public bool UiPrefsCustomized { get; set; }
+
+    public string VisualPresetOverride { get; set; } = string.Empty;
+
+    public string CardDensityOverride { get; set; } = string.Empty;
+
+    public List<string> CustomHomeRowOrder { get; set; } = new();
+
+    public List<string> CustomHomeHiddenRows { get; set; } = new();
+
+    public List<string> CustomNavHiddenBuiltIns { get; set; } = new();
+
+    public List<string> CustomNavLibraryIds { get; set; } = new();
+
+    public bool CustomNavLibrariesConfigured { get; set; }
 }
 
 /// <summary>
@@ -191,8 +207,11 @@ public class PluginConfiguration : BasePluginConfiguration
         SeerrApiKey = string.Empty;
         SeerrAllowKids = false;
         SeerrAllowGuests = false;
+        SetupWizardCompleted = false;
         MigratedV7 = false;
     }
+
+    public bool SetupWizardCompleted { get; set; }
 
     public bool EnableStreamFlixUi { get; set; }
 

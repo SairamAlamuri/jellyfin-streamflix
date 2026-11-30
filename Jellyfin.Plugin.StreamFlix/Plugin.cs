@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
@@ -26,6 +27,15 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 {
     public const string StartComment = "<!-- BEGIN StreamFlix Plugin -->";
     public const string EndComment = "<!-- END StreamFlix Plugin -->";
+    public const string HeadStartComment = "<!-- BEGIN StreamFlix Boot Cloak -->";
+    public const string HeadEndComment = "<!-- END StreamFlix Boot Cloak -->";
+
+    public sealed record EmbeddedAssetBundle(
+        string Text,
+        byte[] Bytes,
+        byte[] BrotliBytes,
+        byte[] GzipBytes,
+        string ETag);
 
     private static readonly object DiskIndexLock = new();
     private static readonly object ConfigPersistLock = new();
@@ -101,10 +111,69 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 
     internal string XmlBackupFilePath => ConfigurationFilePath + ".bak";
 
-    public static string BuildInjectionBlock()
+    public static string NormalizeSubpathPrefix(string? rawPrefix)
+    {
+        if (string.IsNullOrWhiteSpace(rawPrefix))
+        {
+            return string.Empty;
+        }
+
+        var trimmed = rawPrefix.Trim().Replace('\\', '/').TrimEnd('/');
+        if (string.IsNullOrEmpty(trimmed) || trimmed == "/")
+        {
+            return string.Empty;
+        }
+
+        if (!trimmed.StartsWith("/", StringComparison.Ordinal))
+        {
+            trimmed = "/" + trimmed;
+        }
+
+        if (trimmed.Contains("..", StringComparison.Ordinal)
+            || trimmed.Contains("//", StringComparison.Ordinal)
+            || !Regex.IsMatch(trimmed, @"^/[A-Za-z0-9._/\-]+$"))
+        {
+            return string.Empty;
+        }
+
+        return trimmed;
+    }
+
+    public static string BuildHeadBootCloakBlock()
+    {
+        return $"{HeadStartComment}\n"
+            + "<style id=\"sf-boot-cloak\">"
+            + "html:not([data-sf-ready=\"1\"]):not([data-sf-admin-recovery=\"1\"]){background:#0a0a0d!important;}"
+            + "html:not([data-sf-ready=\"1\"]):not([data-sf-admin-recovery=\"1\"]) body{background:#0a0a0d!important;}"
+            + "html:not([data-sf-ready=\"1\"]):not([data-sf-admin-recovery=\"1\"]) body > :not(#sf-boot-curtain):not(#streamflix-overlay-root){opacity:0!important;pointer-events:none!important;}"
+            + "#sf-boot-curtain{position:fixed;inset:0;z-index:2147483640;background:radial-gradient(circle at 50% 38%,rgba(229,9,20,.12),#0a0a0d 64%);display:flex;align-items:center;justify-content:center;color:#f5f5f7;font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;transition:opacity .22s ease;}"
+            + "#sf-boot-curtain.sf-curtain-done{opacity:0;pointer-events:none;}"
+            + "#sf-boot-curtain .sf-boot-pulse{width:38px;height:38px;border-radius:50%;border:3px solid rgba(255,255,255,.14);border-top-color:#E50914;animation:sfBootSpin .75s linear infinite;}"
+            + "@keyframes sfBootSpin{to{transform:rotate(360deg);}}"
+            + "</style>\n"
+            + $"{HeadEndComment}";
+    }
+
+    public static string BuildInjectionBlock(string? basePathPrefix = null)
     {
         var v = Uri.EscapeDataString(AssetCacheVersion);
-        return $"{StartComment}\n<link rel=\"stylesheet\" href=\"/StreamFlix/ClientStyles?v={v}\" />\n<script src=\"/StreamFlix/ClientScript?v={v}\" defer></script>\n{EndComment}";
+        var prefix = NormalizeSubpathPrefix(basePathPrefix);
+        var attrBase = WebUtilityHtmlEncodeAttr(prefix);
+        return $"{StartComment}\n"
+            + $"<div id=\"sf-boot-curtain\" data-sf-base=\"{attrBase}\"><div class=\"sf-boot-pulse\" aria-hidden=\"true\"></div></div>\n"
+            + $"<link rel=\"stylesheet\" href=\"{prefix}/StreamFlix/ClientStyles?v={v}\" />\n"
+            + $"<script src=\"{prefix}/StreamFlix/BootGuard?v={v}\"></script>\n"
+            + $"<script src=\"{prefix}/StreamFlix/ClientScript?v={v}\" defer></script>\n"
+            + $"{EndComment}";
+    }
+
+    private static string WebUtilityHtmlEncodeAttr(string value)
+    {
+        return (value ?? string.Empty)
+            .Replace("&", "&amp;", StringComparison.Ordinal)
+            .Replace("\"", "&quot;", StringComparison.Ordinal)
+            .Replace("<", "&lt;", StringComparison.Ordinal)
+            .Replace(">", "&gt;", StringComparison.Ordinal);
     }
 
     /// <inheritdoc />
@@ -218,6 +287,11 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
                         incoming.MigratedHeroYouTubeTrailers = true;
                     }
 
+                    if (!incoming.SetupWizardCompleted && existing.SetupWizardCompleted)
+                    {
+                        incoming.SetupWizardCompleted = true;
+                    }
+
                     if (!incoming.FirstGoogleAccountClaimed && (existing.FirstGoogleAccountClaimed || (incoming.ApprovedGoogleAccounts != null && incoming.ApprovedGoogleAccounts.Count > 0)))
                     {
                         incoming.FirstGoogleAccountClaimed = true;
@@ -264,7 +338,8 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
             return false;
         }
 
-        return (cfg.Profiles != null && cfg.Profiles.Count > 0)
+        return cfg.SetupWizardCompleted
+            || (cfg.Profiles != null && cfg.Profiles.Count > 0)
             || (cfg.GuestPasses != null && cfg.GuestPasses.Count > 0)
             || !string.IsNullOrWhiteSpace(cfg.GoogleClientId)
             || !string.IsNullOrWhiteSpace(cfg.GoogleClientSecret)
@@ -497,6 +572,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
                 SeerrApiKey = Val(root, nameof(PluginConfiguration.SeerrApiKey)) ?? string.Empty,
                 SeerrAllowKids = BoolVal(root, nameof(PluginConfiguration.SeerrAllowKids), false),
                 SeerrAllowGuests = BoolVal(root, nameof(PluginConfiguration.SeerrAllowGuests), false),
+                SetupWizardCompleted = BoolVal(root, nameof(PluginConfiguration.SetupWizardCompleted), false),
                 MigratedV7 = BoolVal(root, nameof(PluginConfiguration.MigratedV7), true),
             };
 
@@ -592,10 +668,15 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
                         continue;
                     }
 
-                    var allowedLibsEl = pEl.Elements().FirstOrDefault(e => string.Equals(e.Name.LocalName, nameof(StreamFlixProfileConfig.AllowedLibraryIds), StringComparison.OrdinalIgnoreCase));
-                    var allowedLibs = allowedLibsEl != null
-                        ? allowedLibsEl.Elements().Select(x => (x.Value ?? string.Empty).Trim()).Where(x => !string.IsNullOrEmpty(x)).ToList()
-                        : new List<string>();
+                    static List<string> ReadStrList(XElement parent, string name)
+                    {
+                        var el = parent.Elements().FirstOrDefault(e => string.Equals(e.Name.LocalName, name, StringComparison.OrdinalIgnoreCase));
+                        return el != null
+                            ? el.Elements().Select(x => (x.Value ?? string.Empty).Trim()).Where(x => !string.IsNullOrEmpty(x)).ToList()
+                            : new List<string>();
+                    }
+
+                    var allowedLibs = ReadStrList(pEl, nameof(StreamFlixProfileConfig.AllowedLibraryIds));
 
                     cfg.Profiles.Add(new StreamFlixProfileConfig
                     {
@@ -623,6 +704,14 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
                         PermissionsInitialized = BoolVal(pEl, nameof(StreamFlixProfileConfig.PermissionsInitialized), false),
                         LiveTvPermissionInitialized = BoolVal(pEl, nameof(StreamFlixProfileConfig.LiveTvPermissionInitialized), false),
                         AutoProvisionedFromJellyfinLogin = BoolVal(pEl, nameof(StreamFlixProfileConfig.AutoProvisionedFromJellyfinLogin), false),
+                        UiPrefsCustomized = BoolVal(pEl, nameof(StreamFlixProfileConfig.UiPrefsCustomized), false),
+                        VisualPresetOverride = Val(pEl, nameof(StreamFlixProfileConfig.VisualPresetOverride)) ?? string.Empty,
+                        CardDensityOverride = Val(pEl, nameof(StreamFlixProfileConfig.CardDensityOverride)) ?? string.Empty,
+                        CustomHomeRowOrder = ReadStrList(pEl, nameof(StreamFlixProfileConfig.CustomHomeRowOrder)),
+                        CustomHomeHiddenRows = ReadStrList(pEl, nameof(StreamFlixProfileConfig.CustomHomeHiddenRows)),
+                        CustomNavHiddenBuiltIns = ReadStrList(pEl, nameof(StreamFlixProfileConfig.CustomNavHiddenBuiltIns)),
+                        CustomNavLibraryIds = ReadStrList(pEl, nameof(StreamFlixProfileConfig.CustomNavLibraryIds)),
+                        CustomNavLibrariesConfigured = BoolVal(pEl, nameof(StreamFlixProfileConfig.CustomNavLibrariesConfigured), false),
                     });
                 }
             }
@@ -740,6 +829,12 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
                 dirty = true;
             }
 
+            if (!cfg.SetupWizardCompleted && HasMeaningfulUserConfig(cfg))
+            {
+                cfg.SetupWizardCompleted = true;
+                dirty = true;
+            }
+
             if (!cfg.MigratedV7)
             {
                 cfg.MigratedV7 = true;
@@ -764,7 +859,53 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         }
     }
 
-    private static (string Text, byte[] Bytes, string ETag) AssembleEmbeddedBundle(string resourcePrefix, string extension)
+    private static byte[] CompressBytesBrotli(byte[] raw)
+    {
+        if (raw.Length == 0)
+        {
+            return Array.Empty<byte>();
+        }
+
+        try
+        {
+            using var ms = new MemoryStream();
+            using (var br = new BrotliStream(ms, CompressionLevel.Optimal, leaveOpen: true))
+            {
+                br.Write(raw, 0, raw.Length);
+            }
+
+            return ms.ToArray();
+        }
+        catch
+        {
+            return Array.Empty<byte>();
+        }
+    }
+
+    private static byte[] CompressBytesGzip(byte[] raw)
+    {
+        if (raw.Length == 0)
+        {
+            return Array.Empty<byte>();
+        }
+
+        try
+        {
+            using var ms = new MemoryStream();
+            using (var gz = new GZipStream(ms, CompressionLevel.Optimal, leaveOpen: true))
+            {
+                gz.Write(raw, 0, raw.Length);
+            }
+
+            return ms.ToArray();
+        }
+        catch
+        {
+            return Array.Empty<byte>();
+        }
+    }
+
+    private static EmbeddedAssetBundle AssembleEmbeddedBundle(string resourcePrefix, string extension, bool precompress = true)
     {
         try
         {
@@ -789,9 +930,11 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 
                 var text = string.Join("\n", parts);
                 var bytes = Encoding.UTF8.GetBytes(text);
+                var brotli = precompress ? CompressBytesBrotli(bytes) : Array.Empty<byte>();
+                var gzip = precompress ? CompressBytesGzip(bytes) : Array.Empty<byte>();
                 var hash = SHA256.HashData(bytes);
                 var etag = "\"" + Convert.ToHexString(hash, 0, 12).ToLowerInvariant() + "\"";
-                return (text, bytes, etag);
+                return new EmbeddedAssetBundle(text, bytes, brotli, gzip, etag);
             }
         }
         catch
@@ -799,17 +942,17 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
             // Ignore resource read error
         }
 
-        return (string.Empty, Array.Empty<byte>(), string.Empty);
+        return new EmbeddedAssetBundle(string.Empty, Array.Empty<byte>(), Array.Empty<byte>(), Array.Empty<byte>(), string.Empty);
     }
 
-    private static readonly Lazy<(string Text, byte[] Bytes, string ETag)> EmbeddedStylesheet =
-        new(() => AssembleEmbeddedBundle("Jellyfin.Plugin.StreamFlix.Web.css.", ".css"));
+    private static readonly Lazy<EmbeddedAssetBundle> EmbeddedStylesheet =
+        new(() => AssembleEmbeddedBundle("Jellyfin.Plugin.StreamFlix.Web.css.", ".css", precompress: true));
 
-    private static readonly Lazy<(string Text, byte[] Bytes, string ETag)> EmbeddedScript =
-        new(() => AssembleEmbeddedBundle("Jellyfin.Plugin.StreamFlix.Web.js.", ".js"));
+    private static readonly Lazy<EmbeddedAssetBundle> EmbeddedScript =
+        new(() => AssembleEmbeddedBundle("Jellyfin.Plugin.StreamFlix.Web.js.", ".js", precompress: true));
 
-    private static readonly Lazy<(string Text, byte[] Bytes, string ETag)> EmbeddedConfigPage =
-        new(() => AssembleEmbeddedBundle("Jellyfin.Plugin.StreamFlix.Configuration.", ".html"));
+    private static readonly Lazy<EmbeddedAssetBundle> EmbeddedConfigPage =
+        new(() => AssembleEmbeddedBundle("Jellyfin.Plugin.StreamFlix.Configuration.", ".html", precompress: false));
 
     private static readonly Lazy<string> AssetVersionCache = new(() =>
     {
@@ -842,16 +985,23 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 
     public static string GetEmbeddedStylesheetContent() => EmbeddedStylesheet.Value.Text;
 
-    public static (string Text, byte[] Bytes, string ETag) GetEmbeddedStylesheetBundle() => EmbeddedStylesheet.Value;
+    public static EmbeddedAssetBundle GetEmbeddedStylesheetBundle() => EmbeddedStylesheet.Value;
 
     public static (byte[] Bytes, string ETag) GetEmbeddedStylesheetAsset() =>
         (EmbeddedStylesheet.Value.Bytes, EmbeddedStylesheet.Value.ETag);
 
     public static string GetEmbeddedScriptContent() => EmbeddedScript.Value.Text;
 
-    public static (string Text, byte[] Bytes, string ETag) GetEmbeddedScriptBundle() => EmbeddedScript.Value;
+    public static EmbeddedAssetBundle GetEmbeddedScriptBundle() => EmbeddedScript.Value;
 
-    public static (string Text, byte[] Bytes, string ETag) GetEmbeddedConfigPageBundle() => EmbeddedConfigPage.Value;
+    public static EmbeddedAssetBundle GetEmbeddedConfigPageBundle() => EmbeddedConfigPage.Value;
+
+    private static void WriteFileAtomically(string path, string content)
+    {
+        var tmpPath = path + ".sf.tmp";
+        File.WriteAllText(tmpPath, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
+        File.Move(tmpPath, path, overwrite: true);
+    }
 
     public void CleanConflictingBrandingCssIfPresent()
     {
@@ -873,7 +1023,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
                     RegexOptions.IgnoreCase);
                 if (!string.Equals(xml, cleaned, StringComparison.Ordinal))
                 {
-                    File.WriteAllText(brandingPath, cleaned);
+                    WriteFileAtomically(brandingPath, cleaned);
                     _logger.LogInformation("StreamFlix: removed legacy StreamFlix CustomCss from branding.xml so disabling the plugin restores native Jellyfin cleanly.");
                 }
             }
@@ -890,7 +1040,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         {
             CleanConflictingBrandingCssIfPresent();
 
-            // Clean up any legacy on-disk index.html injection block; StreamFlixStartupFilter injects at request time
+            // Clean up any legacy on-disk index.html injection block atomically; StreamFlixStartupFilter injects at request time
             // ONLY while the plugin is active and EnableStreamFlixUi is true, so disabling StreamFlix in Jellyfin
             // immediately restores 100% unmodified native Jellyfin UI without manual container/file edits.
             try
@@ -899,12 +1049,15 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
                 if (File.Exists(indexPath))
                 {
                     var content = File.ReadAllText(indexPath);
-                    var cleanupRegex = new Regex($"{Regex.Escape(StartComment)}[\\s\\S]*?{Regex.Escape(EndComment)}\\s*", RegexOptions.Multiline);
-                    if (cleanupRegex.IsMatch(content))
+                    var bodyCleanupRegex = new Regex($"{Regex.Escape(StartComment)}[\\s\\S]*?{Regex.Escape(EndComment)}\\s*", RegexOptions.Multiline);
+                    var headCleanupRegex = new Regex($"{Regex.Escape(HeadStartComment)}[\\s\\S]*?{Regex.Escape(HeadEndComment)}\\s*", RegexOptions.Multiline);
+                    var cleaned = bodyCleanupRegex.Replace(content, string.Empty);
+                    cleaned = headCleanupRegex.Replace(cleaned, string.Empty);
+                    if (!string.Equals(content, cleaned, StringComparison.Ordinal)
+                        && cleaned.Contains("</html>", StringComparison.OrdinalIgnoreCase))
                     {
-                        var cleaned = cleanupRegex.Replace(content, string.Empty);
-                        File.WriteAllText(indexPath, cleaned);
-                        _logger.LogInformation("StreamFlix: removed legacy on-disk block from {Path} (using clean in-memory IStartupFilter injection).", indexPath);
+                        WriteFileAtomically(indexPath, cleaned);
+                        _logger.LogInformation("StreamFlix: removed legacy on-disk block from {Path} atomically (using clean in-memory IStartupFilter injection).", indexPath);
                     }
                 }
             }

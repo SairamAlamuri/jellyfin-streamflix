@@ -150,7 +150,16 @@ public class StreamFlixStartupFilter : IStartupFilter
             return;
         }
 
-        var injectedHtml = InjectBundleIfNeeded(html);
+        var subpathPrefix = ResolveSubpathPrefix(
+            context.Request.PathBase.Value,
+            reqPath,
+            context.Request.Headers["X-Forwarded-Prefix"].ToString());
+        var injectedHtml = InjectBundleIfNeeded(html, subpathPrefix);
+        if (!ReferenceEquals(html, injectedHtml) && Interlocked.Exchange(ref _loggedOnce, 1) == 0)
+        {
+            _logger.LogInformation("StreamFlix: injected zero-flash cloak & UI bundle into index.html (subpath='{Subpath}').", subpathPrefix);
+        }
+
         var bytes = Utf8NoBom.GetBytes(injectedHtml);
         var computedEtag = ComputeStrongEtag(bytes);
 
@@ -171,6 +180,45 @@ public class StreamFlixStartupFilter : IStartupFilter
         await originalBody.WriteAsync(bytes, 0, bytes.Length).ConfigureAwait(false);
     }
 
+    internal static string ResolveSubpathPrefix(string? pathBase, string? requestPath, string? forwardedPrefix = null)
+    {
+        var cleanBase = Plugin.NormalizeSubpathPrefix(pathBase);
+        if (!string.IsNullOrEmpty(cleanBase))
+        {
+            return cleanBase;
+        }
+
+        if (!string.IsNullOrEmpty(requestPath))
+        {
+            var webIdx = requestPath.IndexOf("/web/", StringComparison.OrdinalIgnoreCase);
+            if (webIdx < 0 && requestPath.EndsWith("/web", StringComparison.OrdinalIgnoreCase))
+            {
+                webIdx = requestPath.Length - 4;
+            }
+
+            if (webIdx > 0)
+            {
+                var extracted = Plugin.NormalizeSubpathPrefix(requestPath.Substring(0, webIdx));
+                if (!string.IsNullOrEmpty(extracted))
+                {
+                    return extracted;
+                }
+            }
+        }
+
+        if (!string.IsNullOrWhiteSpace(forwardedPrefix))
+        {
+            var firstPrefix = forwardedPrefix.Split(',')[0].Trim();
+            var cleanFwd = Plugin.NormalizeSubpathPrefix(firstPrefix);
+            if (!string.IsNullOrEmpty(cleanFwd))
+            {
+                return cleanFwd;
+            }
+        }
+
+        return string.Empty;
+    }
+
     private static string ComputeStrongEtag(ReadOnlySpan<byte> content)
     {
         Span<byte> hash = stackalloc byte[32];
@@ -178,14 +226,26 @@ public class StreamFlixStartupFilter : IStartupFilter
         return "\"sf-" + Convert.ToHexString(hash.Slice(0, 8)).ToLowerInvariant() + "\"";
     }
 
-    private string InjectBundleIfNeeded(string html)
+    internal static string InjectBundleIfNeeded(string html, string? subpathPrefix = null)
     {
         try
         {
-            var injectionBlock = Plugin.BuildInjectionBlock();
-            if (html.Contains(injectionBlock, StringComparison.Ordinal))
+            var headCloakBlock = Plugin.BuildHeadBootCloakBlock();
+            var injectionBlock = Plugin.BuildInjectionBlock(subpathPrefix);
+            if (html.Contains(injectionBlock, StringComparison.Ordinal)
+                && html.Contains(headCloakBlock, StringComparison.Ordinal))
             {
                 return html;
+            }
+
+            if (html.Contains(Plugin.HeadStartComment, StringComparison.Ordinal))
+            {
+                var hs = html.IndexOf(Plugin.HeadStartComment, StringComparison.Ordinal);
+                var he = html.IndexOf(Plugin.HeadEndComment, hs, StringComparison.Ordinal);
+                if (hs >= 0 && he > hs)
+                {
+                    html = html.Remove(hs, (he + Plugin.HeadEndComment.Length) - hs);
+                }
             }
 
             if (html.Contains(Plugin.StartComment, StringComparison.Ordinal))
@@ -198,19 +258,21 @@ public class StreamFlixStartupFilter : IStartupFilter
                 }
             }
 
+            var headClose = html.IndexOf("</head>", StringComparison.OrdinalIgnoreCase);
+            if (headClose >= 0)
+            {
+                html = html.Substring(0, headClose) + headCloakBlock + "\n" + html.Substring(headClose);
+            }
+
             var bodyClose = html.LastIndexOf("</body>", StringComparison.OrdinalIgnoreCase);
             if (bodyClose >= 0)
             {
                 html = html.Substring(0, bodyClose) + injectionBlock + "\n" + html.Substring(bodyClose);
-                if (Interlocked.Exchange(ref _loggedOnce, 1) == 0)
-                {
-                    _logger.LogInformation("StreamFlix: injected Netflix UI & SSO gate into index.html via composable StreamFlixStartupFilter.");
-                }
             }
         }
-        catch (Exception ex)
+        catch
         {
-            _logger.LogWarning(ex, "StreamFlix: script injection error; serving original index.html.");
+            // Serve original index.html on unexpected markup error
         }
 
         return html;

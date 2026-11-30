@@ -209,6 +209,25 @@ public class ReorderProfilesRequest
     public List<string> ProfileIds { get; set; } = new();
 }
 
+public class SaveProfileUiPreferencesRequest
+{
+    public bool ResetToDefault { get; set; }
+
+    public string? VisualPreset { get; set; }
+
+    public string? CardDensity { get; set; }
+
+    public List<string>? HomeRowOrder { get; set; }
+
+    public List<string>? HomeHiddenRows { get; set; }
+
+    public List<string>? NavHiddenBuiltIns { get; set; }
+
+    public List<string>? NavLibraryIds { get; set; }
+
+    public bool? NavLibrariesConfigured { get; set; }
+}
+
 public class DeleteProfileRequest
 {
     public string ProfileId { get; set; } = string.Empty;
@@ -319,6 +338,8 @@ public class SaveAdminConfigRequest
     public bool SeerrAllowKids { get; set; }
 
     public bool SeerrAllowGuests { get; set; }
+
+    public bool? SetupWizardCompleted { get; set; }
 }
 
 public class ImportConfigBackupRequest
@@ -406,6 +427,16 @@ public class ImportConfigBackupRequest
     public bool? SeerrAllowKids { get; set; }
 
     public bool? SeerrAllowGuests { get; set; }
+
+    public bool? SetupWizardCompleted { get; set; }
+
+    public string? GoogleClientId { get; set; }
+
+    public string? GoogleClientSecret { get; set; }
+
+    public string? OidcClientSecret { get; set; }
+
+    public string? SeerrApiKey { get; set; }
 
     public List<StreamFlixProfileConfig>? Profiles { get; set; }
 }

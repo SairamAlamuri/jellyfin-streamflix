@@ -38,6 +38,276 @@ namespace Jellyfin.Plugin.StreamFlix.Controllers;
 // Google OAuth 2.0, Standard/Admin Jellyfin Login & Custom OpenID Connect (OIDC)
 public partial class StreamFlixController
 {
+    [HttpGet("BootGuard")]
+    [AllowAnonymous]
+    public ContentResult GetBootGuardScript()
+    {
+        Response.Headers["Cache-Control"] = "no-cache";
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        var ver = Plugin.VersionString;
+        var js = BuildBootGuardJavaScript(ver);
+        return Content(js, "application/javascript; charset=utf-8");
+    }
+
+    [HttpPost("Auth/AdminRecoveryLogin")]
+    [AllowAnonymous]
+    [Produces(MediaTypeNames.Application.Json)]
+    public async Task<ActionResult<object>> AdminRecoveryLogin([FromBody] PasswordLoginRequest? request)
+    {
+        SetNoStoreSecurityHeaders();
+        var config = Config;
+        var lockKey = "admin_recovery|" + StreamFlixSessionService.GetRateLimitClientKey(HttpContext);
+        if (StreamFlixSessionService.IsLoginLockedOut(lockKey, out var retryAfter))
+        {
+            var secs = (int)Math.Ceiling(retryAfter.TotalSeconds);
+            return StatusCode(429, new
+            {
+                verified = false,
+                code = "login_locked",
+                errorCode = StreamFlixErrorCodes.LoginRateLimited,
+                retryAfterSeconds = secs,
+                message = $"Too many failed recovery sign-in attempts. Please wait {secs} seconds.",
+            });
+        }
+
+        var username = (request?.Username ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(username) || string.IsNullOrEmpty(request?.Password))
+        {
+            return BadRequest(new
+            {
+                verified = false,
+                code = "invalid_credentials",
+                errorCode = StreamFlixErrorCodes.InvalidCredentials,
+                message = "Enter a Jellyfin Administrator username and password.",
+            });
+        }
+
+        var remoteIp = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
+        var user = await StreamFlixStartupTask.AuthenticateUserCompatAsync(
+            _userManager,
+            username,
+            request.Password,
+            remoteIp,
+            _logger).ConfigureAwait(false);
+
+        if (user == null)
+        {
+            StreamFlixSessionService.RegisterLoginFailure(lockKey);
+            return StatusCode(401, new
+            {
+                verified = false,
+                code = "invalid_credentials",
+                errorCode = StreamFlixErrorCodes.InvalidCredentials,
+                message = "Invalid Jellyfin username or password.",
+            });
+        }
+
+        // Dead-man's recovery strictly permits Jellyfin Administrator accounts ONLY — never regular household/viewer accounts
+        if (StreamFlixStartupTask.IsUserDisabledCompat(user) || !StreamFlixStartupTask.IsUserAdminCompat(user))
+        {
+            StreamFlixSessionService.RegisterLoginFailure(lockKey);
+            _logger.LogWarning("StreamFlix: denied Emergency Admin Recovery sign-in for non-administrator user '{Username}'.", user.Username);
+            return StatusCode(403, new
+            {
+                verified = false,
+                code = "admin_only",
+                errorCode = StreamFlixErrorCodes.AdminRequired,
+                message = "Emergency Recovery Sign-In is restricted strictly to Jellyfin Administrator accounts.",
+            });
+        }
+
+        StreamFlixSessionService.ResetLoginFailures(lockKey);
+        var session = StreamFlixSessionService.IssueJellyfinSession(
+            config,
+            StreamFlixSessionService.AuthKindJellyfinAdmin,
+            user.Id.ToString("N"),
+            user.Username ?? "Administrator",
+            out var sessionToken);
+
+        var adminAuth = await TryMintAdminJellyfinAuthAsync(user, request, remoteIp).ConfigureAwait(false);
+        if (adminAuth == null || string.IsNullOrWhiteSpace(adminAuth.AccessToken))
+        {
+            return StatusCode(500, new
+            {
+                verified = false,
+                code = "admin_token_failed",
+                errorCode = StreamFlixErrorCodes.InternalServerError,
+                message = "Verified Administrator password, but could not mint a Jellyfin session token.",
+            });
+        }
+
+        _logger.LogInformation("StreamFlix: Administrator '{Username}' authenticated via Emergency Recovery Sign-In.", user.Username);
+        return Ok(new
+        {
+            verified = true,
+            isAdmin = true,
+            authKind = session.AuthKind,
+            userId = user.Id.ToString("N"),
+            username = user.Username,
+            sessionToken,
+            expiresAt = session.ExpiresAt,
+            jellyfinAccessToken = adminAuth.AccessToken,
+            serverId = _appHost.SystemId,
+            serverName = _appHost.FriendlyName,
+            user = adminAuth.User,
+        });
+    }
+
+    private static string BuildBootGuardJavaScript(string version)
+    {
+        var safeVer = (version ?? "1.0.0").Replace("'", string.Empty, StringComparison.Ordinal);
+        return $@"(function(){{
+  'use strict';
+  var VER = '{safeVer}';
+  function detectBase(){{
+    try {{
+      var c = document.getElementById('sf-boot-curtain');
+      var attr = c && c.getAttribute('data-sf-base');
+      if (attr) return attr.replace(/\/+$/, '');
+      var p = String((window.location && window.location.pathname) || '');
+      var idx = p.toLowerCase().indexOf('/web/');
+      if (idx === -1 && /\/web$/i.test(p)) idx = p.length - 4;
+      if (idx > 0) return p.slice(0, idx).replace(/\/+$/, '');
+    }} catch(e){{}}
+    return '';
+  }}
+  function isAdminHash(){{
+    var h = String((window.location && window.location.hash) || '').toLowerCase();
+    return h.indexOf('dashboard') !== -1 || h.indexOf('configurationpage') !== -1;
+  }}
+  function unlockAdminRecoveryDom(){{
+    try {{
+      if (document.documentElement) document.documentElement.setAttribute('data-sf-admin-recovery', '1');
+      var c = document.getElementById('sf-boot-curtain');
+      if (c && c.parentNode) c.parentNode.removeChild(c);
+    }} catch(e){{}}
+  }}
+  var explicitRecovery = false;
+  try {{
+    var qs = String((window.location && window.location.search) || '') + '&' + String((window.location && window.location.hash) || '');
+    explicitRecovery = /[?&#]sf_admin_recovery=1(?:[&#]|$)/i.test(qs);
+    if (sessionStorage.getItem('sf_admin_recovery_unlocked') === '1' && (isAdminHash() || explicitRecovery)) {{
+      unlockAdminRecoveryDom();
+      return;
+    }}
+  }} catch(e){{}}
+
+  function mountAdminDeadmanDialog(reasonCode){{
+    if (!explicitRecovery && window.__STREAMFLIX_BOOTSTRAPPED__) return;
+    var c = document.getElementById('sf-boot-curtain');
+    if (!c && document.body) {{
+      c = document.createElement('div');
+      c.id = 'sf-boot-curtain';
+      document.body.appendChild(c);
+    }}
+    if (!c || c.getAttribute('data-sf-deadman-mounted') === '1') return;
+    c.setAttribute('data-sf-deadman-mounted', '1');
+    c.style.pointerEvents = 'auto';
+    c.style.opacity = '1';
+    var base = detectBase();
+    var code = reasonCode || 'SF-BOOT-001';
+    c.innerHTML = ''
+      + '<div style=""width:100%;max-width:430px;margin:20px;background:#14151b;border:1px solid rgba(255,255,255,.15);border-radius:16px;padding:24px 26px;box-shadow:0 24px 64px rgba(0,0,0,.78);color:#f5f5f7;box-sizing:border-box;"">'
+      + '  <div style=""display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;"">'
+      + '    <span style=""background:#E50914;color:#fff;font-weight:900;font-size:12px;letter-spacing:1.8px;padding:4px 9px;border-radius:6px;"">STREAMFLIX</span>'
+      + '    <code style=""font-size:12px;background:rgba(229,9,20,.18);color:#fca5a5;border:1px solid rgba(229,9,20,.4);padding:2px 8px;border-radius:999px;"">' + code + '</code>'
+      + '  </div>'
+      + '  <h2 style=""margin:0 0 8px;font-size:19px;font-weight:800;"">Administrator Recovery Sign-In</h2>'
+      + '  <p style=""margin:0 0 16px;font-size:13px;line-height:1.5;color:rgba(245,245,247,.74);"">'
+      + (explicitRecovery
+          ? 'Authenticate with a Jellyfin <strong>Administrator</strong> account to jump directly into Server Dashboard &amp; StreamFlix System Diagnostics.'
+          : 'StreamFlix ClientScript did not finish initializing within 4.5s. Household access remains locked — sign in as a Jellyfin <strong>Administrator</strong> to open Dashboard &amp; Diagnostics.')
+      + '  </p>'
+      + '  <form id=""sf-deadman-form"" style=""display:flex;flex-direction:column;gap:10px;"">'
+      + '    <input id=""sf-dm-user"" type=""text"" autocomplete=""username"" placeholder=""Jellyfin Admin Username"" required style=""background:rgba(0,0,0,.42);border:1px solid rgba(255,255,255,.18);color:#fff;border-radius:9px;padding:10px 12px;font-size:14px;"" />'
+      + '    <input id=""sf-dm-pass"" type=""password"" autocomplete=""current-password"" placeholder=""Administrator Password"" required style=""background:rgba(0,0,0,.42);border:1px solid rgba(255,255,255,.18);color:#fff;border-radius:9px;padding:10px 12px;font-size:14px;"" />'
+      + '    <div id=""sf-dm-msg"" role=""alert"" style=""min-height:18px;font-size:12.5px;color:#fca5a5;""></div>'
+      + '    <div style=""display:flex;gap:8px;flex-wrap:wrap;margin-top:2px;"">'
+      + '      <button id=""sf-dm-submit"" type=""submit"" style=""flex:1;min-width:150px;background:#E50914;border:none;color:#fff;font-weight:700;font-size:13.5px;padding:10px 14px;border-radius:9px;cursor:pointer;"">Admin Sign-In → Dashboard</button>'
+      + '      <button id=""sf-dm-copy"" type=""button"" style=""background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:#fff;font-weight:600;font-size:12.5px;padding:10px 12px;border-radius:9px;cursor:pointer;"">Copy Report</button>'
+      + '    </div>'
+      + '  </form>'
+      + '</div>';
+
+    var form = document.getElementById('sf-deadman-form');
+    var msgEl = document.getElementById('sf-dm-msg');
+    var submitBtn = document.getElementById('sf-dm-submit');
+    var copyBtn = document.getElementById('sf-dm-copy');
+    if (copyBtn) {{
+      copyBtn.addEventListener('click', function(){{
+        var report = [
+          'StreamFlix Diagnostic Report',
+          'Error Code: ' + code,
+          'Version: ' + VER,
+          'Subpath Prefix: ' + (base || '(root)'),
+          'Route: ' + String((window.location && window.location.pathname) || '') + String((window.location && window.location.hash) || ''),
+          'Bootstrapped: ' + String(Boolean(window.__STREAMFLIX_BOOTSTRAPPED__)),
+          'Timestamp: ' + new Date().toISOString()
+        ].join('\n');
+        if (navigator.clipboard && navigator.clipboard.writeText) {{
+          navigator.clipboard.writeText(report).then(function(){{ copyBtn.textContent = 'Copied!'; setTimeout(function(){{ copyBtn.textContent = 'Copy Report'; }}, 1600); }});
+        }}
+      }});
+    }}
+    if (form) {{
+      form.addEventListener('submit', function(ev){{
+        ev.preventDefault();
+        var u = (document.getElementById('sf-dm-user').value || '').trim();
+        var pw = document.getElementById('sf-dm-pass').value || '';
+        if (!u || !pw) return;
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Verifying Admin…';
+        msgEl.textContent = '';
+        fetch(base + '/StreamFlix/Auth/AdminRecoveryLogin', {{
+          method: 'POST',
+          headers: {{ 'Content-Type': 'application/json', 'Accept': 'application/json' }},
+          body: JSON.stringify({{ username: u, password: pw, appName: 'StreamFlix Recovery', appVersion: VER, deviceName: 'Admin Browser' }})
+        }}).then(function(r){{ return r.json().then(function(d){{ return {{ ok: r.ok, status: r.status, data: d }}; }}); }})
+        .then(function(res){{
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Admin Sign-In → Dashboard';
+          var d = res.data || {{}};
+          if (!res.ok || !d.verified || !d.jellyfinAccessToken) {{
+            var ec = d.errorCode ? (' (' + d.errorCode + ')') : '';
+            msgEl.textContent = (d.message || 'Administrator verification failed.') + ec;
+            return;
+          }}
+          try {{
+            var srvAddr = window.location.origin + base;
+            var creds = {{ Servers: [{{ Id: d.serverId, Name: d.serverName || 'Jellyfin', ManualAddress: srvAddr, LocalAddress: srvAddr, UserId: d.userId, AccessToken: d.jellyfinAccessToken, DateLastAccessed: Date.now() }}] }};
+            localStorage.setItem('jellyfin_credentials', JSON.stringify(creds));
+            localStorage.setItem('streamflix_admin_auth_v1', JSON.stringify({{ userId: d.userId, userName: d.username, accessToken: d.jellyfinAccessToken, serverId: d.serverId, user: d.user || {{ Id: d.userId, Name: d.username, Policy: {{ IsAdministrator: true }} }} }}));
+            localStorage.setItem('streamflix_session_v7', JSON.stringify({{ token: d.sessionToken, authKind: d.authKind || 'jellyfin_admin', username: d.username, userId: d.userId, name: d.username, isAdmin: true, expiresAt: d.expiresAt }}));
+            sessionStorage.setItem('sf_admin_recovery_unlocked', '1');
+          }} catch(eSt){{}}
+          unlockAdminRecoveryDom();
+          var cleanUrl = window.location.pathname + '#/configurationpage?name=StreamFlix&tab=system';
+          window.location.replace(cleanUrl);
+        }}).catch(function(){{
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Admin Sign-In → Dashboard';
+          msgEl.textContent = 'Could not reach /StreamFlix/Auth/AdminRecoveryLogin (SF-SRV-750). Check reverse-proxy subpath rules.';
+        }});
+      }});
+    }}
+  }}
+
+  if (explicitRecovery) {{
+    if (document.readyState === 'loading') {{
+      document.addEventListener('DOMContentLoaded', function(){{ mountAdminDeadmanDialog('SF-BOOT-001'); }});
+    }} else {{
+      mountAdminDeadmanDialog('SF-BOOT-001');
+    }}
+  }} else {{
+    setTimeout(function(){{
+      if (!window.__STREAMFLIX_BOOTSTRAPPED__) {{
+        mountAdminDeadmanDialog('SF-BOOT-001');
+      }}
+    }}, 4500);
+  }}
+}})();";
+    }
+
     [HttpPost("VerifyGoogle")]
     [AllowAnonymous]
     [Produces(MediaTypeNames.Application.Json)]

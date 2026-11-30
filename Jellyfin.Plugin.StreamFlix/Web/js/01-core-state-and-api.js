@@ -1,6 +1,6 @@
 /* ==========================================================================
    STREAMFLIX — Netflix-style UI for Jellyfin: server-verified Google & OIDC SSO,
-   "Who's watching?" profiles, Guest Passes & Seerr (v0.9.10.1)
+   "Who's watching?" profiles, Guest Passes & Seerr (v1.0.0.0)
    ========================================================================== */
 (function () {
     'use strict';
@@ -10,7 +10,7 @@
     }
     window.__STREAMFLIX_BOOTSTRAPPED__ = true;
 
-    var VERSION = '0.9.10.1';
+    var VERSION = '1.0.0.0';
     var TV_PAIR_PENDING_KEY = 'streamflix_pending_tv_pair_v1';
     // Household session issued by the server ({ token, authKind, providerName, email, username, userId, name, picture, isAdmin, guestPassId, lockedProfileId, expiresAt })
     var GOOGLE_KEY = 'streamflix_session_v7';
@@ -228,6 +228,8 @@
         hotSubTab: 'all',
         lastSurpriseId: '',
         activeDetailModal: null,
+        lastDiagnosticError: null,
+        errorCatalogCache: null,
         itemCache: {},
         hubData: {
             userId: null,
@@ -273,12 +275,35 @@
         }
     }
 
+    function pruneTransientStorageCaches() {
+        try {
+            var toRemove = [];
+            for (var i = 0; i < localStorage.length; i++) {
+                var k = localStorage.key(i);
+                if (k && (k.indexOf(HUB_SWR_CACHE_PREFIX) === 0 || k === SHOWCASE_ITEMS_KEY)) {
+                    toRemove.push(k);
+                }
+            }
+            for (var j = 0; j < toRemove.length; j++) {
+                localStorage.removeItem(toRemove[j]);
+            }
+        } catch (ePrune) {}
+    }
+
     function saveJson(key, value) {
         try {
             if (value === null || value === undefined) {
                 localStorage.removeItem(key);
             } else {
-                localStorage.setItem(key, JSON.stringify(value));
+                var encoded = JSON.stringify(value);
+                try {
+                    localStorage.setItem(key, encoded);
+                } catch (eQuota) {
+                    if (String(key || '').indexOf(HUB_SWR_CACHE_PREFIX) !== 0) {
+                        pruneTransientStorageCaches();
+                        localStorage.setItem(key, encoded);
+                    }
+                }
             }
         } catch (e) {}
     }
@@ -1012,6 +1037,36 @@
         return null;
     }
 
+    function resolveDetectedSubpathPrefix() {
+        try {
+            if (typeof document !== 'undefined') {
+                var curtain = document.getElementById('sf-boot-curtain');
+                var attr = curtain && curtain.getAttribute('data-sf-base');
+                if (attr) {
+                    var cleanAttr = String(attr).trim().replace(/\/+$/, '');
+                    if (cleanAttr && cleanAttr !== '/') {
+                        return cleanAttr.charAt(0) === '/' ? cleanAttr : ('/' + cleanAttr);
+                    }
+                }
+            }
+            if (typeof window !== 'undefined' && window.location && window.location.pathname) {
+                var p = String(window.location.pathname);
+                var low = p.toLowerCase();
+                var webIdx = low.indexOf('/web/');
+                if (webIdx === -1 && /\/web$/i.test(p)) {
+                    webIdx = p.length - 4;
+                }
+                if (webIdx > 0) {
+                    var sub = p.slice(0, webIdx).replace(/\/+$/, '');
+                    if (sub && sub !== '/') {
+                        return sub.charAt(0) === '/' ? sub : ('/' + sub);
+                    }
+                }
+            }
+        } catch (e) {}
+        return '';
+    }
+
     function apiBase() {
         var ac = resolveActiveApiClient();
         if (ac && typeof ac.serverAddress === 'function') {
@@ -1020,7 +1075,7 @@
                 return addr.replace(/\/+$/, '');
             }
         }
-        return window.location.origin;
+        return window.location.origin + resolveDetectedSubpathPrefix();
     }
 
     function isSafeSameOriginUrl(urlStr) {
@@ -1371,6 +1426,114 @@
         return status >= 500 ? 'SF-SRV-750' : '';
     }
 
+    var STREAMFLIX_FALLBACK_ERROR_GUIDE = {
+        'SF-BOOT-001': { category: 'Boot', title: 'UI Bundle Blocked or Timed Out', meaning: 'ClientScript did not finish loading within 4.5s (script blocker, strict CSP, or subpath proxy rule).', howToFix: 'Disable script blockers for this domain, verify /StreamFlix/* proxy rules, or use ?sf_admin_recovery=1 with an Admin login.' },
+        'SF-AUTH-101': { category: 'Auth', title: 'Household Sign-In Required', meaning: 'This device has no active StreamFlix household session (or it expired/was revoked).', howToFix: 'Sign in on the StreamFlix gate with Google, OIDC, Jellyfin password, or Scan with Phone.' },
+        'SF-AUTH-102': { category: 'Auth', title: 'Invalid Username or Password', meaning: 'Jellyfin rejected the supplied username or password.', howToFix: 'Verify your Jellyfin username and password, or reset it in Dashboard -> Users.' },
+        'SF-AUTH-103': { category: 'Auth', title: 'Sign-In Temporarily Rate-Limited', meaning: 'Too many failed login attempts came from this IP address.', howToFix: 'Wait up to 5 minutes, and verify X-Forwarded-For is configured on your reverse proxy.' },
+        'SF-AUTH-104': { category: 'Auth', title: 'Google Sign-In Disabled', meaning: 'Google Sign-In is off or missing a Client ID.', howToFix: 'Enable Google Sign-In and set your Client ID in Dashboard -> StreamFlix -> Sign-In & SSO.' },
+        'SF-AUTH-105': { category: 'Auth', title: 'Google Token Verification Failed', meaning: 'Google rejected the OAuth token or Client ID audience.', howToFix: 'Add your exact HTTPS origin and redirect URIs in Google Cloud Console.' },
+        'SF-AUTH-106': { category: 'Auth', title: 'Google Account Not on Allowlist', meaning: 'Your Google email is not in Approved Google Accounts or locked to a profile.', howToFix: 'Ask the server admin to add your email under Sign-In & SSO -> Approved Google Accounts.' },
+        'SF-AUTH-107': { category: 'Auth', title: 'Standard Jellyfin Login Disabled', meaning: 'Password login is disabled in StreamFlix settings.', howToFix: 'Use SSO/Guest Pass or enable Jellyfin Username & Password Login in Sign-In & SSO.' },
+        'SF-AUTH-108': { category: 'Auth', title: 'Admin Fallback Restricted', meaning: 'Admin fallback login is disabled or restricted to local LAN/Tailscale.', howToFix: 'Sign in from LAN/Tailscale or adjust Admin-Only Fallback in Sign-In & SSO.' },
+        'SF-AUTH-109': { category: 'Auth', title: 'Sign-In Gate or Admin Lock Warning', meaning: 'No household login method is enabled yet, or an Admin profile has no PIN/lock.', howToFix: 'Run the Quick Setup Wizard or add a PIN/Account Lock to the Owner profile.' },
+        'SF-AUTH-110': { category: 'Auth', title: 'Active Profile Session Required', meaning: 'The underlying Jellyfin token expired or was revoked.', howToFix: 'Select your profile again on Who\'s watching?.' },
+        'SF-AUTH-111': { category: 'Auth', title: 'Remote WAN Access Disabled', meaning: 'This Jellyfin user has remote connections disabled.', howToFix: 'Connect from LAN or enable remote access for that user in Dashboard -> Users.' },
+        'SF-OIDC-201': { category: 'OIDC', title: 'OpenID Connect Not Configured', meaning: 'Custom OIDC is off or missing Issuer URL / Client ID.', howToFix: 'Configure Issuer URL and Client ID in Sign-In & SSO.' },
+        'SF-OIDC-202': { category: 'OIDC', title: 'OIDC Discovery Unreachable', meaning: 'Jellyfin could not reach your OIDC .well-known discovery URL.', howToFix: 'Check container DNS/HTTPS from the Jellyfin host to your identity provider.' },
+        'SF-OIDC-203': { category: 'OIDC', title: 'OIDC Sign-In State Expired', meaning: 'The 10-minute PKCE sign-in attempt expired.', howToFix: 'Start the OIDC sign-in flow again.' },
+        'SF-OIDC-204': { category: 'OIDC', title: 'OIDC Token Exchange Failed', meaning: 'The identity provider rejected the code or client secret.', howToFix: 'Verify OIDC Client Secret and the /StreamFlix/Oidc/Callback redirect URI.' },
+        'SF-OIDC-205': { category: 'OIDC', title: 'OIDC User Not on Allowlist', meaning: 'Your OIDC email/username/sub is not on Approved OIDC Users.', howToFix: 'Add the identifier to Approved OIDC Users or turn off OIDC allowlist.' },
+        'SF-OIDC-206': { category: 'OIDC', title: 'Relay Secret Expired', meaning: 'The desktop/TV sign-in relay token expired or was already claimed.', howToFix: 'Retry sign-in or refresh the QR code.' },
+        'SF-OIDC-208': { category: 'OIDC', title: 'Reverse Proxy HTTPS Header Missing', meaning: 'Traffic arrived as HTTP without X-Forwarded-Proto: https.', howToFix: 'Pass X-Forwarded-Proto: https in your reverse proxy and configure Known Proxies in Jellyfin.' },
+        'SF-PROF-300': { category: 'Profiles', title: 'Profile Not Found', meaning: 'That profile no longer exists.', howToFix: 'Refresh and pick an active profile.' },
+        'SF-PROF-301': { category: 'Profiles', title: 'Profile Missing Linked Jellyfin User', meaning: 'The profile\'s Jellyfin Server User is missing or unlinked.', howToFix: 'Click Repair Profile Links in Dashboard -> StreamFlix -> System & Backup.' },
+        'SF-PROF-302': { category: 'Profiles', title: 'Jellyfin Direct Session Failed', meaning: 'Jellyfin could not mint a session for the linked user.', howToFix: 'Ensure the user is enabled in Dashboard -> Users.' },
+        'SF-PROF-303': { category: 'Profiles', title: 'Linked Jellyfin User Disabled', meaning: 'The mapped Jellyfin user account is disabled.', howToFix: 'Re-enable the user in Jellyfin Dashboard -> Users.' },
+        'SF-PROF-304': { category: 'Profiles', title: 'Profile Locked to Another Account', meaning: 'This profile is locked to a different email or username.', howToFix: 'Sign in with the matching account to unlock this profile.' },
+        'SF-PROF-305': { category: 'Profiles', title: 'Administrator Account Required', meaning: 'Only an Administrator can link or edit Admin profiles.', howToFix: 'Switch to your Owner / Admin profile first.' },
+        'SF-PROF-306': { category: 'Profiles', title: 'Profile Validation Error', meaning: 'Profile name, PIN (4-8 digits), or bedtime format was invalid.', howToFix: 'Correct the highlighted field and save again.' },
+        'SF-PROF-307': { category: 'Profiles', title: 'Profile Switch Not Permitted', meaning: 'Your current session cannot activate this profile.', howToFix: 'Sign in with an Administrator or the profile\'s linked account.' },
+        'SF-PIN-310': { category: 'Profiles', title: 'Profile PIN Required', meaning: 'This profile requires a PIN.', howToFix: 'Enter the 4-8 digit profile PIN.' },
+        'SF-PIN-311': { category: 'Profiles', title: 'Adult PIN Required', meaning: 'Exiting Kids Mode requires an adult profile PIN.', howToFix: 'Enter any adult profile PIN.' },
+        'SF-PIN-312': { category: 'Profiles', title: 'Incorrect PIN', meaning: 'The entered PIN did not match.', howToFix: 'Try again or reset the PIN as an Administrator in Manage Profiles.' },
+        'SF-PIN-313': { category: 'Profiles', title: 'PIN Pad Temporarily Locked', meaning: 'Too many failed PIN attempts.', howToFix: 'Wait 5 minutes before retrying.' },
+        'SF-SEERR-401': { category: 'Seerr', title: 'Media Requests Not Permitted', meaning: 'Seerr requests are disabled for this profile or the API key failed.', howToFix: 'Check Seerr settings & Test Seerr Connection in Features & Requests.' },
+        'SF-SEERR-402': { category: 'Seerr', title: 'Seerr Server Unreachable', meaning: 'Jellyfin could not connect to your Seerr URL.', howToFix: 'Verify the Seerr URL is reachable from the Jellyfin container/host.' },
+        'SF-SEERR-403': { category: 'Seerr', title: 'Seerr Request Timed Out', meaning: 'Seerr timed out talking to TMDB/Radarr/Sonarr.', howToFix: 'Retry shortly and check Radarr/Sonarr inside Seerr.' },
+        'SF-SEERR-404': { category: 'Seerr', title: 'Seerr Request Rejected', meaning: 'Seerr rejected the media request.', howToFix: 'Check quality profiles & root folders in Seerr.' },
+        'SF-SEERR-405': { category: 'Seerr', title: '7-Day Request Quota Reached', meaning: 'This profile reached its weekly request limit.', howToFix: 'Wait for older requests to roll off or increase quota in Manage Profiles.' },
+        'SF-SEERR-406': { category: 'Seerr', title: 'Too Many Requests Submitted', meaning: 'Request rate limit reached.', howToFix: 'Wait a minute and try again.' },
+        'SF-GUEST-501': { category: 'Guest Pass', title: 'Guest Passes Disabled', meaning: 'Guest Passes are turned off on this server.', howToFix: 'Enable Temporary Guest Passes in Features & Requests.' },
+        'SF-GUEST-502': { category: 'Guest Pass', title: 'Guest Pass Invalid or Expired', meaning: 'The pass expired, hit its device limit, or was revoked.', howToFix: 'Ask the host for a new Guest Pass invite.' },
+        'SF-GUEST-503': { category: 'Guest Pass', title: 'Guest Pass Rate-Limited', meaning: 'Too many invalid Guest Pass attempts.', howToFix: 'Wait 5 minutes and use the exact invite link.' },
+        'SF-GUEST-504': { category: 'Guest Pass', title: 'Restricted on Guest Pass', meaning: 'Guest Passes are locked to one viewer profile.', howToFix: 'Sign in with a full household account.' },
+        'SF-GUEST-505': { category: 'Guest Pass', title: 'Guest Pass Cannot Target Admin', meaning: 'Guest Passes cannot use Admin profiles.', howToFix: 'Select a non-admin viewer profile.' },
+        'SF-ADMIN-601': { category: 'Admin', title: 'Administrator Privileges Required', meaning: 'Only an active Jellyfin Administrator can perform this action.', howToFix: 'Switch to your Owner / Admin profile first.' },
+        'SF-ADMIN-602': { category: 'Admin', title: 'Configuration Validation Failed', meaning: 'A setting value failed validation.', howToFix: 'Check the highlighted setting and save again.' },
+        'SF-WP-620': { category: 'Watch Together', title: 'Watch Together Error', meaning: 'Could not update the Watch Together room.', howToFix: 'Try creating or rejoining the room.' },
+        'SF-WP-621': { category: 'Watch Together', title: 'Watch Together Host Locked', meaning: 'Playback controls are locked to the room host.', howToFix: 'Ask the room host to unlock guest controls.' },
+        'SF-WP-622': { category: 'Watch Together', title: 'Watch Together Room Closed', meaning: 'That room code ended or was not found.', howToFix: 'Ask the host for an active room link.' },
+        'SF-HUB-701': { category: 'System', title: 'Home Hub Bootstrap Failed', meaning: 'Could not load initial library rows from Jellyfin.', howToFix: 'Run the 10-Point Health Check in System & Backup.' },
+        'SF-REQ-740': { category: 'System', title: 'Malformed Request Payload', meaning: 'A request field was missing or invalid.', howToFix: 'Hard-refresh the page to load the latest UI bundle.' },
+        'SF-REQ-743': { category: 'System', title: 'Access Denied (HTTP 403)', meaning: 'Your profile/session does not have permission for this action.', howToFix: 'Check profile library/parental settings.' },
+        'SF-REQ-744': { category: 'System', title: 'Not Found (HTTP 404)', meaning: 'Media item removed or /StreamFlix/* route blocked by proxy.', howToFix: 'Verify /StreamFlix/* proxy forwarding or rescan libraries.' },
+        'SF-REQ-749': { category: 'System', title: 'Rate Limit Reached (HTTP 429)', meaning: 'Too many requests in a short window.', howToFix: 'Wait a moment and retry.' },
+        'SF-SRV-750': { category: 'System', title: 'Server Error (HTTP 500)', meaning: 'An unexpected server or upstream proxy error occurred.', howToFix: 'Copy the diagnostic report and check Jellyfin Dashboard -> Logs.' }
+    };
+
+    function extractStreamFlixErrorCode(text) {
+        var m = /\b(SF-[A-Z]+-\d{2,3})\b/.exec(String(text || ''));
+        return m ? m[1] : '';
+    }
+
+    function lookupErrorCodeMeta(code) {
+        var clean = String(code || '').trim().toUpperCase();
+        if (!clean) {
+            return null;
+        }
+        if (Array.isArray(state.errorCatalogCache)) {
+            for (var i = 0; i < state.errorCatalogCache.length; i++) {
+                var entry = state.errorCatalogCache[i];
+                if (entry && String(entry.code || '').toUpperCase() === clean) {
+                    return entry;
+                }
+            }
+        }
+        var fb = STREAMFLIX_FALLBACK_ERROR_GUIDE[clean];
+        return fb ? { code: clean, category: fb.category, title: fb.title, meaning: fb.meaning, howToFix: fb.howToFix } : null;
+    }
+
+    function sanitizeDiagnosticText(raw) {
+        return String(raw || '')
+            .replace(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/g, '[redacted-email]')
+            .replace(/(token|api_key|secret|stateId|pollSecret)=[^&\s]+/gi, '$1=[redacted]')
+            .slice(0, 280);
+    }
+
+    function buildDiagnosticReportMarkdown(opts) {
+        opts = opts || {};
+        var last = state.lastDiagnosticError || {};
+        var code = opts.code || extractStreamFlixErrorCode(opts.message) || last.code || 'SF-DIAG-INFO';
+        var meta = lookupErrorCodeMeta(code);
+        var cleanRoute = String(opts.route || last.route || ((window.location && window.location.hash) || '#/home')).split('?')[0];
+        var sub = resolveDetectedSubpathPrefix() || '/ (root)';
+        var lines = [
+            '### StreamFlix Diagnostic Report',
+            '- **Error Code:** `' + code + '`' + (meta ? (' — ' + meta.title) : ''),
+            '- **StreamFlix Version:** `' + ((state.config && state.config.version) || VERSION) + '`',
+            '- **HTTP Status / Endpoint:** `' + (opts.status || last.status || 'n/a') + '` · `' + sanitizeDiagnosticText(cleanRoute) + '`',
+            '- **Subpath / Layout:** `' + sub + '` · `' + (isJellyfinMediaPlayerApp() ? 'Desktop (JMP)' : 'Web Browser') + '`',
+            '- **Phase:** `' + (state.appPhase || 'UNKNOWN') + '`',
+            '- **Message:** ' + sanitizeDiagnosticText(opts.message || last.message || 'Manual diagnostic snapshot'),
+            '- **Timestamp (UTC):** `' + new Date().toISOString() + '`'
+        ];
+        if (meta && meta.howToFix) {
+            lines.push('- **Suggested Fix:** ' + meta.howToFix);
+        }
+        return lines.join('\n');
+    }
+
     function isPromptOnlyErrorCode(symbolicCode) {
         var c = String(symbolicCode || '').toLowerCase();
         return c === 'google_required' || c === 'pin_required' || c === 'adult_pin_required';
@@ -1412,6 +1575,15 @@
                     err.code = symCode;
                     err.errorCode = sfCode;
                     err.data = parsed;
+                    if (!isPromptOnlyErrorCode(symCode)) {
+                        state.lastDiagnosticError = {
+                            code: sfCode || ('HTTP-' + res.status),
+                            status: res.status,
+                            route: String(path || '').split('?')[0],
+                            message: sanitizeDiagnosticText(displayMsg),
+                            at: Date.now()
+                        };
+                    }
                     if (isStreamFlixApi && err.code === 'google_required') {
                         handleHouseholdSessionLost();
                     }

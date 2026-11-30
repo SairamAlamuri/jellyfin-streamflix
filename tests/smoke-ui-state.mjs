@@ -1670,6 +1670,20 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
         assert.match(combinedJs, /function closeEmbeddedStreamFlixSettingsModal\b/, 'Embedded Plugin Settings modal must expose centralized teardown helper');
         assert.match(combinedJs, /playItemImmediately\(ep,\s*null,\s*null\)/, 'OSD episode transition must invoke seamless in-place playback without stale stream indices');
         console.log('[PASS] v0.9.9 Visual Presets, Rich Detail Badges, Decluttered Editorial Modal, Compact Account Menu, Settings Appearance Card, Skip Intro Pill & Audio Mini-Player verified');
+
+        // 7. v1.0.0-dev checks: Subpath detection, Zero-Flash curtain dismissal, Server-Synced Profile Prefs, Error Code Reference & 60s Setup Wizard
+        const configHtmlV1 = fs.readFileSync(path.join(cssDir, '../../Configuration/configPage.html'), 'utf8');
+        assert.match(configHtmlV1, /id="StreamFlixSetupWizardModal"/, 'Admin console must include 60-Second Guided Setup Wizard modal');
+        assert.match(configHtmlV1, /data-cfg-tab="errors"/, 'Admin console must expose dedicated Error Codes reference tab');
+        assert.match(configHtmlV1, /id="StreamFlixRepairProfilesBtn"/, 'System & Backup must expose 1-click Repair Profile Links button');
+        assert.match(configHtmlV1, /id="StreamFlixExportIncludeSecrets"/, 'System & Backup must expose optional Include Secrets migration toggle');
+        assert.match(combinedJs, /function resolveDetectedSubpathPrefix\b/, 'Client must include Jellyfin subpath BaseUrl resolver');
+        assert.match(combinedJs, /function dismissStreamFlixBootCurtain\b/, 'Client must dismiss zero-flash #sf-boot-curtain on mount');
+        assert.match(combinedJs, /function syncProfileUiPreferencesToServer\b/, 'Client must sync per-profile UI preferences to server');
+        assert.match(combinedJs, /function openErrorCodeReferenceModal\b/, 'Client must include searchable Error Code Reference modal');
+        assert.match(combinedJs, /function buildDiagnosticReportMarkdown\b/, 'Client must build sanitized diagnostic Markdown reports');
+        assert.equal(doc99.documentElement.getAttribute('data-sf-ready'), '1', 'Bootstrap must set data-sf-ready="1" to lift zero-flash cloak');
+        console.log('[PASS] v1.0 Zero-Flash Cloak, Subpath Resolver, Server-Synced Profile Prefs, Error Code Guide & 60s Setup Wizard verified');
     }
 }
 

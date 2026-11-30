@@ -9,6 +9,30 @@
     "imageUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/main/Jellyfin.Plugin.StreamFlix/thumb.png",
     "versions": [
       {
+        "version": "1.0.0.0",
+        "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- v1.0.0-rc.1 (1.0.0.0 — StreamFlix 1.0-dev Pre-Release): Zero-Flash boot curtain & Brotli/Gzip pre-compressed bundles, Admin-Only fail-open dead-man's recovery (?sf_admin_recovery=1), full Jellyfin BaseUrl subpath support, Guided 60-Second First-Run Setup Wizard, server-side synced per-profile UI themes & row/nav layouts, 10-point System Health & Proxy Doctor with 1-click Profile Link Repair, Schema v2 1-click JSON Export/Import (with optional includeSecrets), structured SF-* error codes with 1-click sanitized Copy Report & searchable Error Codes reference tab, and UI polish.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/dev/dist/Jellyfin.Plugin.StreamFlix_1.0.0.0_12.0.0.zip",
+        "checksum": "fcdfac30f1ba43886ae1cb8d56da6bb5",
+        "timestamp": "2026-11-30T04:25:13Z"
+      },
+      {
+        "version": "1.0.0.0",
+        "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- v1.0.0-rc.1 (1.0.0.0 — StreamFlix 1.0-dev Pre-Release): Zero-Flash boot curtain & Brotli/Gzip pre-compressed bundles, Admin-Only fail-open dead-man's recovery (?sf_admin_recovery=1), full Jellyfin BaseUrl subpath support, Guided 60-Second First-Run Setup Wizard, server-side synced per-profile UI themes & row/nav layouts, 10-point System Health & Proxy Doctor with 1-click Profile Link Repair, Schema v2 1-click JSON Export/Import (with optional includeSecrets), structured SF-* error codes with 1-click sanitized Copy Report & searchable Error Codes reference tab, and UI polish.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/dev/dist/Jellyfin.Plugin.StreamFlix_1.0.0.0_10.11.0.zip",
+        "checksum": "ad65f6b9dcfd3f4f37ca395431d339c7",
+        "timestamp": "2026-11-30T04:25:13Z"
+      },
+      {
+        "version": "1.0.0.0",
+        "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- v1.0.0-rc.1 (1.0.0.0 — StreamFlix 1.0-dev Pre-Release): Zero-Flash boot curtain & Brotli/Gzip pre-compressed bundles, Admin-Only fail-open dead-man's recovery (?sf_admin_recovery=1), full Jellyfin BaseUrl subpath support, Guided 60-Second First-Run Setup Wizard, server-side synced per-profile UI themes & row/nav layouts, 10-point System Health & Proxy Doctor with 1-click Profile Link Repair, Schema v2 1-click JSON Export/Import (with optional includeSecrets), structured SF-* error codes with 1-click sanitized Copy Report & searchable Error Codes reference tab, and UI polish.",
+        "targetAbi": "10.9.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/dev/dist/Jellyfin.Plugin.StreamFlix_1.0.0.0_10.9.0.zip",
+        "checksum": "b7bed9010dffb66e0c6857348577152b",
+        "timestamp": "2026-11-30T04:25:13Z"
+      },
+      {
         "version": "0.9.10.1",
         "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- v0.9.10.1 Release Candidate (Dev Test Channel): Add Scan-to-Sign-In Smart TV / Google TV QR pairing (/StreamFlix/Auth/TvPair), Exact-Credits Next Episode & Movie Up Next recommendation card powered by MediaSegments / Intro Skipper, and transparent SurfaceView hooks for native ExoPlayer TV clients.",
         "targetAbi": "12.0.0.0",

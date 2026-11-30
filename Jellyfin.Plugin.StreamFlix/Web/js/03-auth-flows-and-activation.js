@@ -1575,20 +1575,31 @@
             return { client: null, loggedIn: false, userId: '', accessToken: '', isAdmin: false };
         }
         var srv = client._serverInfo || {};
-        var rawUid = srv.UserId || (typeof client.__origGetCurrentUserId === 'function' ? client.__origGetCurrentUserId() : '');
-        var rawTok = srv.AccessToken || (typeof client.__origAccessToken === 'function' ? client.__origAccessToken() : '');
+        var rawUid = srv.UserId
+            || (typeof client.__origGetCurrentUserId === 'function' ? client.__origGetCurrentUserId() : '')
+            || (typeof client.getCurrentUserId === 'function' ? client.getCurrentUserId() : '');
+        var rawTok = srv.AccessToken
+            || (typeof client.__origAccessToken === 'function' ? client.__origAccessToken() : '')
+            || (typeof client.accessToken === 'function' ? client.accessToken() : '');
         var loggedIn = typeof client.__origIsLoggedIn === 'function'
             ? Boolean(client.__origIsLoggedIn())
-            : Boolean(client._loggedIn);
+            : (typeof client._loggedIn === 'boolean' ? Boolean(client._loggedIn) : Boolean(rawUid && rawTok));
         var u = client._currentUser;
         var pol = u && (u.Policy || u.policy);
-        var uIsAdmin = Boolean(pol && (pol.IsAdministrator === true || pol.isAdministrator === true));
+        var uIsAdmin = false;
+        if (u) {
+            uIsAdmin = Boolean(pol && (pol.IsAdministrator === true || pol.isAdministrator === true) && normalizeGuid(u.Id || u.id) === normalizeGuid(rawUid));
+        } else if (loggedIn && rawUid && rawTok && state.config && Array.isArray(state.config.serverUsers)) {
+            uIsAdmin = state.config.serverUsers.some(function (su) {
+                return Boolean(su && su.isAdmin && normalizeGuid(su.id) === normalizeGuid(rawUid));
+            });
+        }
         return {
             client: client,
             loggedIn: loggedIn,
             userId: rawUid || '',
             accessToken: rawTok || '',
-            isAdmin: Boolean(loggedIn && u && uIsAdmin && normalizeGuid(u.Id || u.id) === normalizeGuid(rawUid))
+            isAdmin: Boolean(loggedIn && rawTok && uIsAdmin)
         };
     }
 

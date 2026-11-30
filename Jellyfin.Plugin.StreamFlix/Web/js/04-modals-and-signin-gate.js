@@ -195,6 +195,138 @@
         }, prefersReducedMotion() ? 0 : 280);
     }
 
+    function openErrorCodeReferenceModal(initialCode) {
+        var loadCatalog = Array.isArray(state.errorCatalogCache) && state.errorCatalogCache.length > 0
+            ? Promise.resolve(state.errorCatalogCache)
+            : apiFetch('/StreamFlix/ErrorCatalog').then(function (res) {
+                if (res && Array.isArray(res.codes) && res.codes.length > 0) {
+                    state.errorCatalogCache = res.codes;
+                    return res.codes;
+                }
+                return null;
+            }).catch(function () { return null; });
+
+        var fallbackList = Object.keys(STREAMFLIX_FALLBACK_ERROR_GUIDE).map(function (k) {
+            var v = STREAMFLIX_FALLBACK_ERROR_GUIDE[k];
+            return { code: k, category: v.category, title: v.title, meaning: v.meaning, howToFix: v.howToFix };
+        });
+
+        var startQuery = String(initialCode || '').trim();
+        var m = openModal(''
+            + '<div class="bfx-cs-head">'
+            + '  <div class="bfx-cs-head-ico">' + icon('shield') + '</div>'
+            + '  <div class="bfx-cs-head-copy">'
+            + '    <h2>Diagnostics &amp; Error Code Guide</h2>'
+            + '    <p class="streamflix-modal-text">Search any <code>SF-*</code> error code to see what caused it and how to fix it, or copy a sanitized report (no passwords, tokens, or emails) to share.</p>'
+            + '  </div>'
+            + '</div>'
+            + '<div class="bfx-err-ref-toolbar">'
+            + '  <input type="search" id="bfx-err-ref-search" class="streamflix-login-input" placeholder="Search code or keyword (e.g. SF-OIDC-202, PIN, Seerr, 403)…" value="' + escapeHtml(startQuery) + '" autocomplete="off" />'
+            + '  <button type="button" class="streamflix-btn-primary bfx-err-copy-latest-btn" id="bfx-err-copy-latest">Copy Diagnostic Report</button>'
+            + '</div>'
+            + '<div class="bfx-err-cat-pills" id="bfx-err-cat-pills"></div>'
+            + '<div class="bfx-err-ref-list" id="bfx-err-ref-list"></div>'
+            + '<div class="streamflix-modal-actions streamflix-modal-actions-end">'
+            + '  <button type="button" class="streamflix-ghost-btn" data-err-close="1">Close</button>'
+            + '</div>', { className: 'bfx-err-ref-modal' });
+
+        var searchIn = m.modal.querySelector('#bfx-err-ref-search');
+        var listEl = m.modal.querySelector('#bfx-err-ref-list');
+        var pillsEl = m.modal.querySelector('#bfx-err-cat-pills');
+        var copyLatestBtn = m.modal.querySelector('#bfx-err-copy-latest');
+        var closeBtn = m.modal.querySelector('[data-err-close="1"]');
+        var activeCat = 'All';
+        var entries = fallbackList;
+
+        function renderList() {
+            var q = String((searchIn && searchIn.value) || '').trim().toLowerCase();
+            var filtered = entries.filter(function (item) {
+                if (activeCat !== 'All' && item.category !== activeCat) {
+                    return false;
+                }
+                if (!q) {
+                    return true;
+                }
+                var hay = [item.code, item.category, item.title, item.meaning, item.howToFix].join(' ').toLowerCase();
+                return hay.indexOf(q) !== -1;
+            });
+            if (!filtered.length) {
+                listEl.innerHTML = '<div class="streamflix-modal-text" style="padding:18px 4px;text-align:center;">No matching error codes found.</div>';
+                return;
+            }
+            listEl.innerHTML = filtered.map(function (it) {
+                var isHi = startQuery && String(it.code || '').toUpperCase() === startQuery.toUpperCase();
+                return ''
+                    + '<div class="bfx-err-ref-card' + (isHi ? ' is-highlighted' : '') + '">'
+                    + '  <div class="bfx-err-ref-top">'
+                    + '    <div class="bfx-err-ref-badges">'
+                    + '      <code class="bfx-err-code-pill">' + escapeHtml(it.code) + '</code>'
+                    + '      <span class="bfx-err-cat-tag">' + escapeHtml(it.category) + '</span>'
+                    + '      <strong class="bfx-err-ref-title">' + escapeHtml(it.title) + '</strong>'
+                    + '    </div>'
+                    + '    <button type="button" class="streamflix-ghost-btn bfx-err-card-copy" data-copy-err-code="' + escapeHtml(it.code) + '">Copy Report</button>'
+                    + '  </div>'
+                    + '  <div class="bfx-err-ref-meaning">' + escapeHtml(it.meaning) + '</div>'
+                    + '  <div class="bfx-err-ref-fix"><strong>Fix:</strong> ' + escapeHtml(it.howToFix) + '</div>'
+                    + '</div>';
+            }).join('');
+
+            Array.prototype.forEach.call(listEl.querySelectorAll('[data-copy-err-code]'), function (btn) {
+                btn.addEventListener('click', function () {
+                    var c = btn.getAttribute('data-copy-err-code');
+                    var md = buildDiagnosticReportMarkdown({ code: c });
+                    copyTextToClipboard(md, 'Copied ' + c + ' diagnostic report.');
+                });
+            });
+        }
+
+        function renderCatPills() {
+            var cats = ['All'];
+            entries.forEach(function (e) {
+                if (e.category && cats.indexOf(e.category) === -1) {
+                    cats.push(e.category);
+                }
+            });
+            pillsEl.innerHTML = cats.map(function (cat) {
+                return '<button type="button" class="bfx-density-pill' + (cat === activeCat ? ' is-active' : '') + '" data-err-cat="' + escapeHtml(cat) + '">' + escapeHtml(cat) + '</button>';
+            }).join('');
+            Array.prototype.forEach.call(pillsEl.querySelectorAll('[data-err-cat]'), function (b) {
+                b.addEventListener('click', function () {
+                    activeCat = b.getAttribute('data-err-cat') || 'All';
+                    if (activeCat !== 'All' && searchIn && searchIn.value.toUpperCase() === startQuery.toUpperCase()) {
+                        searchIn.value = '';
+                    }
+                    renderCatPills();
+                    renderList();
+                });
+            });
+        }
+
+        if (searchIn) {
+            searchIn.addEventListener('input', renderList);
+        }
+        if (copyLatestBtn) {
+            copyLatestBtn.addEventListener('click', function () {
+                var md = buildDiagnosticReportMarkdown({ code: startQuery || undefined });
+                copyTextToClipboard(md, 'Diagnostic report copied to clipboard.');
+            });
+        }
+        if (closeBtn) {
+            closeBtn.addEventListener('click', function () { m.close(false); });
+        }
+
+        renderCatPills();
+        renderList();
+        loadCatalog.then(function (remote) {
+            if (Array.isArray(remote) && remote.length > 0 && !m.isClosed()) {
+                entries = remote;
+                renderCatPills();
+                renderList();
+            }
+        });
+        return m;
+    }
+
     function showToast(message, type, timeoutMs) {
         if (!message || !document.body) {
             return;
@@ -208,8 +340,20 @@
         }
         var toast = document.createElement('div');
         toast.className = 'streamflix-toast streamflix-toast-' + (type || 'info');
-        var icon = type === 'error' ? '!' : (type === 'success' ? '✓' : 'i');
-        toast.innerHTML = '<span class="streamflix-toast-icon">' + icon + '</span><span class="streamflix-toast-msg">' + escapeHtml(message) + '</span>';
+        var toastGlyph = type === 'error' ? '!' : (type === 'success' ? '✓' : 'i');
+        var detectedCode = type === 'error'
+            ? (extractStreamFlixErrorCode(message)
+                || (state.lastDiagnosticError && (Date.now() - state.lastDiagnosticError.at < 2000) ? extractStreamFlixErrorCode(state.lastDiagnosticError.code) : ''))
+            : '';
+        var errActionsHtml = (type === 'error' && detectedCode)
+            ? ('<span class="streamflix-toast-err-actions">'
+                + '<button type="button" class="streamflix-toast-mini-btn" data-toast-act="copy">Copy Report</button>'
+                + '<button type="button" class="streamflix-toast-mini-btn" data-toast-act="guide">Why?</button>'
+                + '</span>')
+            : '';
+        toast.innerHTML = '<span class="streamflix-toast-icon">' + toastGlyph + '</span>'
+            + '<span class="streamflix-toast-msg">' + escapeHtml(message) + '</span>'
+            + errActionsHtml;
         host.appendChild(toast);
         while (host.children.length > 3) {
             host.removeChild(host.firstChild);
@@ -225,8 +369,28 @@
                 }
             }, 240);
         };
+        var copyAct = toast.querySelector('[data-toast-act="copy"]');
+        if (copyAct) {
+            copyAct.addEventListener('click', function (ev) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                var md = buildDiagnosticReportMarkdown({ code: detectedCode, message: message });
+                copyTextToClipboard(md);
+                copyAct.textContent = 'Copied!';
+                setTimeout(removeToast, 900);
+            });
+        }
+        var guideAct = toast.querySelector('[data-toast-act="guide"]');
+        if (guideAct) {
+            guideAct.addEventListener('click', function (ev) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                removeToast();
+                openErrorCodeReferenceModal(detectedCode);
+            });
+        }
         toast.addEventListener('click', removeToast);
-        setTimeout(removeToast, timeoutMs || (type === 'error' ? 5200 : 3200));
+        setTimeout(removeToast, timeoutMs || (type === 'error' ? (detectedCode ? 7500 : 5200) : 3200));
     }
 
     function showActionToast(message, actionLabel, onAction, timeoutMs) {
@@ -751,8 +915,27 @@
 
         function showFormError(msg) {
             if (errBox) {
-                errBox.textContent = msg || 'Sign-in failed.';
+                var fCode = extractStreamFlixErrorCode(msg);
+                errBox.innerHTML = '<span>' + escapeHtml(msg || 'Sign-in failed.') + '</span>'
+                    + (fCode
+                        ? ('<span class="streamflix-err-inline-tools">'
+                            + '<button type="button" class="streamflix-link-btn" data-form-err-copy="' + escapeHtml(fCode) + '">Copy Report</button>'
+                            + '<button type="button" class="streamflix-link-btn" data-form-err-guide="' + escapeHtml(fCode) + '">Error Guide</button>'
+                            + '</span>')
+                        : '');
                 errBox.style.display = 'flex';
+                var cpB = errBox.querySelector('[data-form-err-copy]');
+                if (cpB) {
+                    cpB.addEventListener('click', function () {
+                        copyTextToClipboard(buildDiagnosticReportMarkdown({ code: fCode, message: msg }), 'Diagnostic report copied.');
+                    });
+                }
+                var gdB = errBox.querySelector('[data-form-err-guide]');
+                if (gdB) {
+                    gdB.addEventListener('click', function () {
+                        openErrorCodeReferenceModal(fCode);
+                    });
+                }
             }
             if (card) {
                 card.classList.remove('streamflix-shake');
@@ -958,6 +1141,7 @@
             : '';
 
         var effectiveStatus = statusText || (waitingExternalBrowser ? 'Complete sign-in in your browser — this app will unlock automatically…' : '');
+        var gateErrCode = errorText ? extractStreamFlixErrorCode(errorText) : '';
         var alertsHtml = ''
             + (effectiveStatus
                 ? '<div class="streamflix-auth-alert"><span class="streamflix-inline-spinner"></span><span>' + escapeHtml(effectiveStatus) + '</span>'
@@ -965,7 +1149,11 @@
                     + '</div>'
                 : '')
             + (errorText
-                ? '<div class="streamflix-auth-alert streamflix-auth-alert-error">' + escapeHtml(errorText) + '</div>'
+                ? ('<div class="streamflix-auth-alert streamflix-auth-alert-error"><span>' + escapeHtml(errorText) + '</span>'
+                    + '<span class="streamflix-err-inline-tools">'
+                    + '<button type="button" class="streamflix-link-btn" id="streamflix-gate-copy-report">Copy Report</button>'
+                    + '<button type="button" class="streamflix-link-btn" id="streamflix-gate-err-guide">' + (gateErrCode ? escapeHtml(gateErrCode) + ' Guide' : 'Error Guide') + '</button>'
+                    + '</span></div>')
                 : '');
 
         var ssoButtonsHtml = '<div class="streamflix-sso-stack">'
@@ -1177,6 +1365,19 @@
                 if (typeof cancelPendingDesktopAuthFlows === 'function') {
                     cancelPendingDesktopAuthFlows();
                 }
+            });
+        }
+
+        var gateCopyRepBtn = root.querySelector('#streamflix-gate-copy-report');
+        if (gateCopyRepBtn) {
+            gateCopyRepBtn.addEventListener('click', function () {
+                copyTextToClipboard(buildDiagnosticReportMarkdown({ code: gateErrCode || undefined, message: errorText }), 'Diagnostic report copied.');
+            });
+        }
+        var gateErrGuideBtn = root.querySelector('#streamflix-gate-err-guide');
+        if (gateErrGuideBtn) {
+            gateErrGuideBtn.addEventListener('click', function () {
+                openErrorCodeReferenceModal(gateErrCode || '');
             });
         }
 

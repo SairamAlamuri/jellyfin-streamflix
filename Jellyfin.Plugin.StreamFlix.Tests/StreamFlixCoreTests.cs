@@ -903,4 +903,64 @@ public class StreamFlixCoreTests
         Assert.Equal("complete", claimed.Status);
         Assert.Equal("valid_tok", claimed.Handoff?.SessionToken);
     }
+
+    [Fact]
+    public void SubpathInjection_ZeroFlashCloak_BootGuard_AndBrotliAssets_WorkEndToEnd()
+    {
+        Assert.Equal("/jellyfin", StreamFlixStartupFilter.ResolveSubpathPrefix("/jellyfin/", "/web/index.html", null));
+        Assert.Equal("/media/jf", StreamFlixStartupFilter.ResolveSubpathPrefix(null, "/media/jf/web/index.html", null));
+        Assert.Equal("/cinema", StreamFlixStartupFilter.ResolveSubpathPrefix(null, "/web/index.html", "/cinema, /other"));
+        Assert.Equal(string.Empty, StreamFlixStartupFilter.ResolveSubpathPrefix(null, "/web/index.html", "../evil"));
+
+        var rawHtml = "<!DOCTYPE html><html><head><title>Jellyfin</title></head><body><div id=\"app\"></div></body></html>";
+        var injected = StreamFlixStartupFilter.InjectBundleIfNeeded(rawHtml, "/jellyfin");
+        Assert.Contains("id=\"sf-boot-cloak\"", injected);
+        Assert.Contains("data-sf-base=\"/jellyfin\"", injected);
+        Assert.Contains("href=\"/jellyfin/StreamFlix/ClientStyles?v=", injected);
+        Assert.Contains("src=\"/jellyfin/StreamFlix/BootGuard?v=", injected);
+        Assert.Contains("src=\"/jellyfin/StreamFlix/ClientScript?v=", injected);
+
+        // Idempotent when re-injected with same subpath, and cleanly replaces when subpath changes
+        var reinjectedSame = StreamFlixStartupFilter.InjectBundleIfNeeded(injected, "/jellyfin");
+        Assert.Equal(injected, reinjectedSame);
+        var reinjectedRoot = StreamFlixStartupFilter.InjectBundleIfNeeded(injected, string.Empty);
+        Assert.Contains("href=\"/StreamFlix/ClientStyles?v=", reinjectedRoot);
+        Assert.DoesNotContain("/jellyfin/StreamFlix/", reinjectedRoot);
+
+        // Pre-compressed Brotli & Gzip bundles must be smaller than raw UTF-8 bytes
+        var jsBundle = Plugin.GetEmbeddedScriptBundle();
+        var cssBundle = Plugin.GetEmbeddedStylesheetBundle();
+        Assert.True(jsBundle.Bytes.Length > 100_000);
+        Assert.True(jsBundle.BrotliBytes.Length > 0 && jsBundle.BrotliBytes.Length < jsBundle.Bytes.Length / 2);
+        Assert.True(jsBundle.GzipBytes.Length > 0 && jsBundle.GzipBytes.Length < jsBundle.Bytes.Length / 2);
+        Assert.True(cssBundle.BrotliBytes.Length > 0 && cssBundle.BrotliBytes.Length < cssBundle.Bytes.Length);
+    }
+
+    [Fact]
+    public void ErrorCodeCatalog_AndV1ProfilePrefs_HaveCompleteMetadataAndSafeDefaults()
+    {
+        var catalog = StreamFlixErrorCodes.GetCatalog();
+        Assert.True(catalog.Count >= 40);
+        Assert.Contains(catalog, c => c.Code == StreamFlixErrorCodes.BootBundleBlocked && !string.IsNullOrWhiteSpace(c.HowToFix));
+        Assert.Contains(catalog, c => c.Code == StreamFlixErrorCodes.OidcProxyHeaderMismatch && !string.IsNullOrWhiteSpace(c.Meaning));
+        Assert.Equal(StreamFlixErrorCodes.BootBundleBlocked, StreamFlixErrorCodes.Resolve("boot_blocked", 500, "/StreamFlix/BootGuard"));
+
+        var freshCfg = new PluginConfiguration();
+        Assert.False(freshCfg.SetupWizardCompleted);
+        Assert.False(Plugin.HasMeaningfulUserConfig(freshCfg));
+
+        var wizCfg = new PluginConfiguration { SetupWizardCompleted = true };
+        Assert.True(Plugin.HasMeaningfulUserConfig(wizCfg));
+
+        var prof = new StreamFlixProfileConfig
+        {
+            Id = "p1",
+            Name = "Viewer",
+            UiPrefsCustomized = true,
+            VisualPresetOverride = "oled",
+            CardDensityOverride = "large",
+            CustomHomeRowOrder = new List<string> { "top10", "resume", "mymedia" },
+        };
+        Assert.Equal(new[] { "top10", "resume", "mymedia" }, StreamFlixController.NormalizeHomeRowIds(prof.CustomHomeRowOrder));
+    }
 }

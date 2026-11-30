@@ -5,9 +5,14 @@
         }
         try {
             var u = new URL(rawUrl, window.location.origin);
-            var pathLower = (u.pathname || '').toLowerCase();
-            var isItems = pathLower === '/items' || (/^\/users\/[^/]+\/items$/i).test(u.pathname);
-            var isLatest = pathLower === '/items/latest' || (/^\/users\/[^/]+\/items\/latest$/i).test(u.pathname);
+            var subPrefix = (typeof resolveDetectedSubpathPrefix === 'function' ? resolveDetectedSubpathPrefix() : '').toLowerCase();
+            var rawPath = u.pathname || '';
+            var relPath = (subPrefix && rawPath.toLowerCase().indexOf(subPrefix + '/') === 0)
+                ? rawPath.slice(subPrefix.length)
+                : rawPath;
+            var pathLower = relPath.toLowerCase();
+            var isItems = pathLower === '/items' || (/^\/users\/[^/]+\/items$/i).test(relPath);
+            var isLatest = pathLower === '/items/latest' || (/^\/users\/[^/]+\/items\/latest$/i).test(relPath);
             var isNextUp = pathLower === '/shows/nextup';
             var isRecs = pathLower === '/movies/recommendations';
 

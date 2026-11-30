@@ -186,6 +186,19 @@
             + '        <span class="bfx-switch' + (hubOn ? ' on' : '') + '"><i></i></span>'
             + '      </button>'
             + '    </div>'
+            + '    <div class="bfx-prefs-feature-card" data-bfx-err-guide-card="1" role="button" tabindex="0">'
+            + '      <div class="bfx-prefs-feature-ico">' + icon('shield') + '</div>'
+            + '      <div class="bfx-prefs-feature-copy">'
+            + '        <div class="bfx-prefs-feature-title-row">'
+            + '          <span class="bfx-prefs-feature-title">Diagnostics &amp; Error Code Guide</span>'
+            + '        </div>'
+            + '        <div class="bfx-prefs-feature-desc">Look up SF-* error codes or copy a sanitized support report</div>'
+            + '      </div>'
+            + '      <div class="bfx-prefs-row-trail">'
+            + '        <span class="bfx-prefs-status-pill">Reference</span>'
+            + '        <span class="bfx-prefs-row-chev" aria-hidden="true">' + icon('chevronRight') + '</span>'
+            + '      </div>'
+            + '    </div>'
             + '  </div>'
             + '</div>';
     }
@@ -203,6 +216,29 @@
                 }
             });
         };
+
+        Array.prototype.forEach.call(container.querySelectorAll('[data-bfx-err-guide-card="1"]'), function (errCard) {
+            if (errCard.getAttribute('data-bfx-bound') === '1') {
+                return;
+            }
+            errCard.setAttribute('data-bfx-bound', '1');
+            var openGuide = function (ev) {
+                if (ev) {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                }
+                if (typeof openErrorCodeReferenceModal === 'function') {
+                    var lastCode = (state.lastDiagnosticError && extractStreamFlixErrorCode(state.lastDiagnosticError.code)) || '';
+                    openErrorCodeReferenceModal(lastCode);
+                }
+            };
+            errCard.addEventListener('click', openGuide);
+            errCard.addEventListener('keydown', function (ev) {
+                if (ev.key === 'Enter' || ev.key === ' ') {
+                    openGuide(ev);
+                }
+            });
+        });
 
         Array.prototype.forEach.call(container.querySelectorAll('[data-bfx-hub-card="1"]'), function (card) {
             if (card.getAttribute('data-bfx-bound') === '1') {
@@ -667,7 +703,7 @@
                             || (state.config && state.config.bypassLoginGateOnLan && state.config.isLocalLan ? ('Home Network · ' + (active.jellyfinUsername || active.name)) : '')
                             || ('Linked Jellyfin user: ' + (active.jellyfinUsername || active.name))));
 
-                var effVis = typeof getEffectiveVisualPrefs === 'function' ? getEffectiveVisualPrefs() : { preset: 'netflix' };
+                var effVis = typeof getEffectiveVisualPrefs === 'function' ? getEffectiveVisualPrefs() : { preset: 'netflix', density: 'standard' };
                 var sig = [
                     'menu',
                     active.id,
@@ -680,6 +716,7 @@
                     Boolean(isGuest),
                     Boolean(state.cinemaHubEnabled !== false),
                     effVis.preset || 'netflix',
+                    effVis.density || 'standard',
                     brandName,
                     accountSubLabel
                 ].join('|');

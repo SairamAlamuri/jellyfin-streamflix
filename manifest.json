@@ -9,6 +9,30 @@
     "imageUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/main/Jellyfin.Plugin.StreamFlix/thumb.png",
     "versions": [
       {
+        "version": "1.0.0.3",
+        "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- v1.0.6-rc.1 (1.0.0.3 — StreamFlix 1.0-dev Pre-Release): Unify the Hero Billboard slide progress bar with live trailer playback (zero reset on trailer start/end, hover-synced pause, configurable 4s–15s snippet length, smooth cosine audio fade-in/out, and per-profile + server-wide Hero trailer audio off controls), add dynamic live-updating 'Because You Watched' rows, add per-series audio & subtitle track memory in the OSD player, expand the dark cinema theme across all non-dashboard pages (excluding Dashboard), add loop-safe stale service-worker auto-refresh & offline reconnect pill, add an interactive Backup & Restore preview/scope assistant, and include all v0.9.10.1 bug fixes (#24, #25, #26).",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/dev/dist/Jellyfin.Plugin.StreamFlix_1.0.0.3_12.0.0.zip",
+        "checksum": "52c9e04cc708a2284ce00ad8634fa66f",
+        "timestamp": "2026-11-30T18:00:03Z"
+      },
+      {
+        "version": "1.0.0.3",
+        "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- v1.0.6-rc.1 (1.0.0.3 — StreamFlix 1.0-dev Pre-Release): Unify the Hero Billboard slide progress bar with live trailer playback (zero reset on trailer start/end, hover-synced pause, configurable 4s–15s snippet length, smooth cosine audio fade-in/out, and per-profile + server-wide Hero trailer audio off controls), add dynamic live-updating 'Because You Watched' rows, add per-series audio & subtitle track memory in the OSD player, expand the dark cinema theme across all non-dashboard pages (excluding Dashboard), add loop-safe stale service-worker auto-refresh & offline reconnect pill, add an interactive Backup & Restore preview/scope assistant, and include all v0.9.10.1 bug fixes (#24, #25, #26).",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/dev/dist/Jellyfin.Plugin.StreamFlix_1.0.0.3_10.11.0.zip",
+        "checksum": "7769747feb92614d7af07af685d0bf21",
+        "timestamp": "2026-11-30T18:00:03Z"
+      },
+      {
+        "version": "1.0.0.3",
+        "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- v1.0.6-rc.1 (1.0.0.3 — StreamFlix 1.0-dev Pre-Release): Unify the Hero Billboard slide progress bar with live trailer playback (zero reset on trailer start/end, hover-synced pause, configurable 4s–15s snippet length, smooth cosine audio fade-in/out, and per-profile + server-wide Hero trailer audio off controls), add dynamic live-updating 'Because You Watched' rows, add per-series audio & subtitle track memory in the OSD player, expand the dark cinema theme across all non-dashboard pages (excluding Dashboard), add loop-safe stale service-worker auto-refresh & offline reconnect pill, add an interactive Backup & Restore preview/scope assistant, and include all v0.9.10.1 bug fixes (#24, #25, #26).",
+        "targetAbi": "10.9.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/dev/dist/Jellyfin.Plugin.StreamFlix_1.0.0.3_10.9.0.zip",
+        "checksum": "6678a3a70eec986cfc454e4292da1734",
+        "timestamp": "2026-11-30T18:00:03Z"
+      },
+      {
         "version": "1.0.0.2",
         "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- v1.0.5-rc.2 (1.0.0.2 — StreamFlix 1.0-dev Pre-Release): Harden authentication (same-origin CSRF guard SF-AUTH-112, session length & 256-bit key bounds, VerifyGoogle rate/timeout/first-claim lock, password length DoS bounds, self-destructing relay/QR poll counters, strict auth HTML CSP headers, and dual-token sign-out revocation), fix direct Google Cast launch across actionSheet[data-id=\"Google Cast\"] & keepMounted #app-remote-play-menu without stranding Play On, add 2 whole-interface UI sizes (Standard & Large), and add 14 UI languages + Auto detection.",
         "targetAbi": "12.0.0.0",

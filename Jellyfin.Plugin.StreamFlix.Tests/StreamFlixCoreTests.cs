@@ -1036,4 +1036,27 @@ public class StreamFlixCoreTests
         Assert.Equal("zh", StreamFlixController.NormalizeUiLanguage("zh-CN"));
         Assert.Equal("auto", StreamFlixController.NormalizeUiLanguage("xx-UNKNOWN"));
     }
+
+    [Fact]
+    public void HeroTrailerAudio_BecauseRow_AndYouTubeRelaySecurity_Enforced()
+    {
+        var defCfg = new PluginConfiguration();
+        Assert.Equal(6, defCfg.HeroTrailerPreviewSeconds);
+        Assert.True(defCfg.AllowHeroTrailerAudio);
+        Assert.False(Plugin.HasMeaningfulUserConfig(defCfg));
+
+        var silentHeroCfg = new PluginConfiguration { AllowHeroTrailerAudio = false };
+        Assert.True(Plugin.HasMeaningfulUserConfig(silentHeroCfg));
+
+        var customPreviewCfg = new PluginConfiguration { HeroTrailerPreviewSeconds = 10 };
+        Assert.True(Plugin.HasMeaningfulUserConfig(customPreviewCfg));
+
+        var rows = StreamFlixController.NormalizeHomeRowIds(new[] { "resume", "because", "personal", "top10", "unknown_row" });
+        Assert.Equal(new[] { "resume", "because", "personal", "top10" }, rows);
+
+        var silentRelayHtml = StreamFlixController.BuildYouTubeEmbedRelayHtml("dQw4w9WgXcQ", autoplay: true, mute: false, controls: false, loop: false, startSeconds: 10, allowAudio: false);
+        Assert.Contains("mute=1", silentRelayHtml);
+        Assert.Contains("var allowAudio = false;", silentRelayHtml);
+        Assert.Contains("if (ev.source !== window.parent) return;", silentRelayHtml);
+    }
 }

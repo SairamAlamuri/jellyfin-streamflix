@@ -295,6 +295,10 @@ public class SaveAdminConfigRequest
 
     public bool EnableHeroTrailerPreview { get; set; } = true;
 
+    public int? HeroTrailerPreviewSeconds { get; set; }
+
+    public bool? AllowHeroTrailerAudio { get; set; }
+
     public bool EnableRichDetailBadges { get; set; } = true;
 
     public bool EnableSkipIntro { get; set; } = true;
@@ -354,6 +358,8 @@ public class ImportConfigBackupRequest
 {
     public int? BackupSchema { get; set; }
 
+    public string? ImportScope { get; set; }
+
     public string? CustomBrandName { get; set; }
 
     public string? CustomAccentColor { get; set; }
@@ -397,6 +403,10 @@ public class ImportConfigBackupRequest
     public List<string>? NavLibraryIds { get; set; }
 
     public bool? EnableHeroTrailerPreview { get; set; }
+
+    public int? HeroTrailerPreviewSeconds { get; set; }
+
+    public bool? AllowHeroTrailerAudio { get; set; }
 
     public bool? EnableRichDetailBadges { get; set; }
 

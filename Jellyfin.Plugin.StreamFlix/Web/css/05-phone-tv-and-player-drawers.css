@@ -1110,8 +1110,63 @@ html.layout-tv body.streamflix-nf-player .videoOsdBottom .buttons .streamflix-os
     flex-direction: column;
     gap: 3px;
     overflow-y: auto;
-    max-height: 310px;
+    max-height: 278px;
     padding-right: 4px;
+}
+.bfx-tracks-memory-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-top: 12px;
+    padding-top: 11px;
+    border-top: 1px solid rgba(255, 255, 255, 0.09);
+    flex-shrink: 0;
+}
+.bfx-tracks-mem-toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 11px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    color: rgba(255, 255, 255, 0.72);
+    font: inherit;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+.bfx-tracks-mem-toggle:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #ffffff;
+}
+.bfx-tracks-mem-toggle.is-on {
+    background: rgba(70, 211, 105, 0.13);
+    border-color: rgba(70, 211, 105, 0.42);
+    color: #e6f9ec;
+}
+.bfx-tracks-mem-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.35);
+    flex-shrink: 0;
+}
+.bfx-tracks-mem-toggle.is-on .bfx-tracks-mem-dot {
+    background: #46d369;
+    box-shadow: 0 0 8px rgba(70, 211, 105, 0.65);
+}
+.bfx-tracks-mem-saved {
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.08);
+    color: rgba(255, 255, 255, 0.78);
 }
 .bfx-track-opt {
     display: flex;

@@ -108,7 +108,8 @@
                 '#streamflix-osd-paused',
                 '#streamflix-osd-flash',
                 '#bfx-audio-miniplayer',
-                '#bfx-audio-engine'
+                '#bfx-audio-engine',
+                '#bfx-net-status-pill'
             ].forEach(function (sel) {
                 var el = document.querySelector(sel);
                 if (el && el.parentNode) {
@@ -131,13 +132,191 @@
         } catch (eTd) {}
     }
 
+    var swSkewCheckRan = false;
+    var netStatusHideTimer = null;
+    var netRetryTimer = null;
+    var netOfflineActive = false;
+    var netListenersBound = false;
+
+    function renderNetworkConnectivityPill(mode) {
+        if (!document.body || state.pluginDisabled || isAdminConfigRoute()) {
+            return;
+        }
+        if (netStatusHideTimer) {
+            clearTimeout(netStatusHideTimer);
+            netStatusHideTimer = null;
+        }
+        var pill = document.getElementById('bfx-net-status-pill');
+        if (!mode) {
+            if (pill && pill.parentNode) {
+                pill.parentNode.removeChild(pill);
+            }
+            return;
+        }
+        if (!pill) {
+            pill = document.createElement('div');
+            pill.id = 'bfx-net-status-pill';
+            pill.setAttribute('role', 'status');
+            pill.setAttribute('aria-live', 'polite');
+            document.body.appendChild(pill);
+        }
+        if (mode === 'offline') {
+            pill.className = 'bfx-net-pill is-offline';
+            pill.innerHTML = '<span class="bfx-net-dot"></span><span>Connection lost — reconnecting…</span>';
+        } else if (mode === 'online') {
+            pill.className = 'bfx-net-pill is-online';
+            pill.innerHTML = '<span class="bfx-net-dot"></span><span>Back online</span>';
+            netStatusHideTimer = setTimeout(function () {
+                netStatusHideTimer = null;
+                renderNetworkConnectivityPill('');
+            }, 1800);
+        } else if (mode === 'update') {
+            pill.className = 'bfx-net-pill is-update';
+            pill.innerHTML = '<span class="bfx-net-dot"></span><span>StreamFlix updated — reloading…</span>';
+        }
+    }
+
+    function setNetworkOfflineState(isOffline) {
+        if (isOffline) {
+            if (!netOfflineActive) {
+                netOfflineActive = true;
+                renderNetworkConnectivityPill('offline');
+            }
+            if (!netRetryTimer) {
+                netRetryTimer = setTimeout(function () {
+                    netRetryTimer = null;
+                    if (netOfflineActive && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+                        fetchPublicConfig();
+                    }
+                }, 6000);
+            }
+            return;
+        }
+        if (netRetryTimer) {
+            clearTimeout(netRetryTimer);
+            netRetryTimer = null;
+        }
+        if (netOfflineActive) {
+            netOfflineActive = false;
+            renderNetworkConnectivityPill('online');
+            if (state.activeProfile && typeof loadCinemaHubData === 'function') {
+                loadCinemaHubData(false);
+            }
+        }
+    }
+
+    function bindNetworkConnectivityListenersOnce() {
+        if (netListenersBound || typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+            return;
+        }
+        netListenersBound = true;
+        window.addEventListener('offline', function () {
+            setNetworkOfflineState(true);
+        });
+        window.addEventListener('online', function () {
+            fetchPublicConfig();
+        });
+    }
+
+    function flushStaleServiceWorkerAndBundleCaches(targetAssetVer) {
+        var jobs = [];
+        try {
+            if (typeof navigator !== 'undefined' && navigator.serviceWorker && typeof navigator.serviceWorker.getRegistrations === 'function') {
+                jobs.push(navigator.serviceWorker.getRegistrations().then(function (regs) {
+                    return Promise.all((regs || []).map(function (reg) {
+                        try { return reg.update(); } catch (eUp) { return null; }
+                    }));
+                }).catch(function () {}));
+            }
+        } catch (eSw) {}
+        try {
+            if (typeof window !== 'undefined' && window.caches && typeof window.caches.keys === 'function') {
+                jobs.push(window.caches.keys().then(function (cacheNames) {
+                    return Promise.all((cacheNames || []).map(function (cName) {
+                        return window.caches.open(cName).then(function (cache) {
+                            return cache.keys().then(function (reqs) {
+                                return Promise.all((reqs || []).map(function (req) {
+                                    var u = String((req && req.url) || '');
+                                    if (u.indexOf('/StreamFlix/ClientScript') !== -1
+                                        || u.indexOf('/StreamFlix/ClientStyles') !== -1
+                                        || u.indexOf('/StreamFlix/BootGuard') !== -1
+                                        || /\/web\/index\.html(\?|$)/i.test(u)) {
+                                        return cache.delete(req);
+                                    }
+                                    return false;
+                                }));
+                            });
+                        }).catch(function () {});
+                    }));
+                }).catch(function () {}));
+            }
+        } catch (eCa) {}
+        var fetchFn = nativeFetch || (typeof window !== 'undefined' && window.fetch);
+        if (typeof fetchFn === 'function') {
+            var q = encodeURIComponent(targetAssetVer || VERSION);
+            jobs.push(fetchFn(apiBase() + '/StreamFlix/ClientScript?v=' + q, { cache: 'reload' }).catch(function () {}));
+            jobs.push(fetchFn(apiBase() + '/StreamFlix/ClientStyles?v=' + q, { cache: 'reload' }).catch(function () {}));
+        }
+        return Promise.all(jobs);
+    }
+
+    function checkServiceWorkerVersionSkew(serverCfg) {
+        if (!serverCfg || typeof serverCfg !== 'object') {
+            return;
+        }
+        var srvVer = String(serverCfg.version || '').trim();
+        var srvAsset = String(serverCfg.assetVersion || '').trim();
+        if (!state.initialAssetVersion && srvAsset) {
+            state.initialAssetVersion = srvAsset;
+        }
+        var versionMismatch = Boolean(srvVer && srvVer !== '0.0.0' && srvVer !== VERSION);
+        var liveAssetChanged = Boolean(state.initialAssetVersion && srvAsset && srvAsset !== state.initialAssetVersion);
+        if (!versionMismatch && !liveAssetChanged) {
+            return;
+        }
+        var skewKey = srvVer + '|' + srvAsset;
+        try {
+            if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('streamflix_sw_bust_v1') === skewKey) {
+                return;
+            }
+            if (typeof sessionStorage !== 'undefined') {
+                sessionStorage.setItem('streamflix_sw_bust_v1', skewKey);
+            }
+        } catch (eSs) {
+            if (swSkewCheckRan) {
+                return;
+            }
+        }
+        swSkewCheckRan = true;
+        flushStaleServiceWorkerAndBundleCaches(srvAsset || srvVer).then(function () {
+            if (isAdminConfigRoute()) {
+                return;
+            }
+            if (isVideoPlayerActive()) {
+                state.pendingVersionReload = true;
+                return;
+            }
+            renderNetworkConnectivityPill('update');
+            setTimeout(function () {
+                try {
+                    if (window.location && typeof window.location.reload === 'function') {
+                        window.location.reload();
+                    }
+                } catch (eRel) {}
+            }, 180);
+        });
+    }
+
     function fetchPublicConfig() {
+        bindNetworkConnectivityListenersOnce();
         if (configFetchInFlight) {
             return configFetchInFlight;
         }
         lastConfigFetchAt = Date.now();
         configFetchInFlight = apiFetch('/StreamFlix/PublicConfig').then(function (cfg) {
+            setNetworkOfflineState(false);
             applyConfigFromServerResponse(cfg);
+            checkServiceWorkerVersionSkew(cfg);
             return state.config;
         }).catch(function (err) {
             state.configAttempted = true;
@@ -145,6 +324,8 @@
                 state.pluginDisabled = true;
                 try { localStorage.removeItem(CACHED_CONFIG_KEY); } catch (eRm) {}
                 teardownStreamFlixUi();
+            } else if (!err || !err.status) {
+                setNetworkOfflineState(true);
             }
             if (!state.config) {
                 state.config = DEFAULT_CONFIG;
@@ -236,6 +417,15 @@
         }
 
         ensureHeaderWidgets();
+        if (state.pendingVersionReload && !isVideoPlayerActive() && !isAdminConfigRoute()) {
+            state.pendingVersionReload = false;
+            try {
+                if (window.location && typeof window.location.reload === 'function') {
+                    window.location.reload();
+                    return;
+                }
+            } catch (eDefRel) {}
+        }
 
         if (state.embeddedAdminModalOpen) {
             transitionAppPhase(APP_PHASES.EMBEDDED_ADMIN);
@@ -455,6 +645,15 @@
             }
             transitionAppPhase(isVideoPlayerActive() ? APP_PHASES.VIDEO_PLAYER : APP_PHASES.HUB_BROWSE);
             ensureHeaderWidgets();
+        if (state.pendingVersionReload && !isVideoPlayerActive() && !isAdminConfigRoute()) {
+            state.pendingVersionReload = false;
+            try {
+                if (window.location && typeof window.location.reload === 'function') {
+                    window.location.reload();
+                    return;
+                }
+            } catch (eDefRel) {}
+        }
             enhanceItemDetailPage();
             enhanceLibraryListPages();
             enhanceUserPreferencesPages();
@@ -825,6 +1024,15 @@
                 syncDeviceLayoutClasses();
                 if (state.activeProfile && state.config && state.config.enableStreamFlixUi !== false) {
                     ensureHeaderWidgets();
+        if (state.pendingVersionReload && !isVideoPlayerActive() && !isAdminConfigRoute()) {
+            state.pendingVersionReload = false;
+            try {
+                if (window.location && typeof window.location.reload === 'function') {
+                    window.location.reload();
+                    return;
+                }
+            } catch (eDefRel) {}
+        }
                 }
                 syncHeroBleed();
                 Array.prototype.forEach.call(document.querySelectorAll('#streamflix-cinema-hub .streamflix-carousel-wrap'), updatePaddleState);

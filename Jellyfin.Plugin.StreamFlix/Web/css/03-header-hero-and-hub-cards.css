@@ -834,7 +834,8 @@ video.bfx-modal-trailer-video {
     background: #fff;
     transform: scaleX(0);
     transform-origin: left center;
-    transition: transform 0.2s linear;
+    transition: transform 0.11s linear;
+    will-change: transform;
 }
 .streamflix-hero-dot.done .streamflix-hero-dot-fill { transform: scaleX(1); background: rgba(255, 255, 255, 0.6); }
 #streamflix-hero-billboard.is-paused .streamflix-hero-dot.active .streamflix-hero-dot-fill { opacity: 0.6; }

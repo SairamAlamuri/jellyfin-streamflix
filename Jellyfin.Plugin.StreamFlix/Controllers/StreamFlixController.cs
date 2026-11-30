@@ -298,6 +298,20 @@ public partial class StreamFlixController : ControllerBase
             }
 
             config.EnableHeroTrailerPreview = request.EnableHeroTrailerPreview;
+            if (request.HeroTrailerPreviewSeconds.HasValue)
+            {
+                config.HeroTrailerPreviewSeconds = Math.Clamp(request.HeroTrailerPreviewSeconds.Value, 3, 30);
+            }
+            else if (config.HeroTrailerPreviewSeconds <= 0)
+            {
+                config.HeroTrailerPreviewSeconds = 6;
+            }
+
+            if (request.AllowHeroTrailerAudio.HasValue)
+            {
+                config.AllowHeroTrailerAudio = request.AllowHeroTrailerAudio.Value;
+            }
+
             config.EnableRichDetailBadges = request.EnableRichDetailBadges;
             config.EnableSkipIntro = request.EnableSkipIntro;
             config.VisualPreset = NormalizeVisualPreset(request.VisualPreset);
@@ -823,6 +837,8 @@ public partial class StreamFlixController : ControllerBase
             heroContentType = NormalizeHeroContentType(config.HeroContentType),
             heroLibraryIds = heroLibrariesSnapshot,
             enableHeroTrailerPreview = config.EnableHeroTrailerPreview,
+            heroTrailerPreviewSeconds = Math.Clamp(config.HeroTrailerPreviewSeconds <= 0 ? 6 : config.HeroTrailerPreviewSeconds, 3, 30),
+            allowHeroTrailerAudio = config.AllowHeroTrailerAudio,
             enableRichDetailBadges = config.EnableRichDetailBadges,
             enableSkipIntro = config.EnableSkipIntro,
             visualPreset = NormalizeVisualPreset(config.VisualPreset),
@@ -943,6 +959,7 @@ public partial class StreamFlixController : ControllerBase
             "resumebook",
             "activerecordings",
             "personal",
+            "because",
             "top10",
             "mylist",
             "acclaimed",
@@ -1003,6 +1020,8 @@ public partial class StreamFlixController : ControllerBase
             heroContentType = NormalizeHeroContentType(config.HeroContentType),
             heroLibraryIds = (config.HeroLibraryIds ?? new List<string>()).ToList(),
             enableHeroTrailerPreview = config.EnableHeroTrailerPreview,
+            heroTrailerPreviewSeconds = Math.Clamp(config.HeroTrailerPreviewSeconds <= 0 ? 6 : config.HeroTrailerPreviewSeconds, 3, 30),
+            allowHeroTrailerAudio = config.AllowHeroTrailerAudio,
             enableRichDetailBadges = config.EnableRichDetailBadges,
             enableSkipIntro = config.EnableSkipIntro,
             visualPreset = NormalizeVisualPreset(config.VisualPreset),

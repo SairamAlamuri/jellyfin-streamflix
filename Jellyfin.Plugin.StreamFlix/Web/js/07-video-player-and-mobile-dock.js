@@ -582,6 +582,266 @@
         return [];
     }
 
+    var ISO_LANG_ALIASES = {
+        eng: 'en', english: 'en',
+        jpn: 'ja', jap: 'ja', japanese: 'ja',
+        spa: 'es', spanish: 'es',
+        fre: 'fr', fra: 'fr', french: 'fr',
+        ger: 'de', deu: 'de', german: 'de',
+        por: 'pt', portuguese: 'pt', pob: 'pt',
+        ita: 'it', italian: 'it',
+        rus: 'ru', russian: 'ru',
+        kor: 'ko', korean: 'ko',
+        chi: 'zh', zho: 'zh', cmn: 'zh', chinese: 'zh',
+        ara: 'ar', arabic: 'ar',
+        tur: 'tr', turkish: 'tr',
+        pol: 'pl', polish: 'pl',
+        dut: 'nl', nld: 'nl', dutch: 'nl'
+    };
+
+    function canonicalizeStreamLang(raw) {
+        var s = String(raw || '').trim().toLowerCase();
+        if (!s || s === 'und' || s === 'unknown') {
+            return '';
+        }
+        var base = s.split(/[-_]/)[0];
+        return ISO_LANG_ALIASES[s] || ISO_LANG_ALIASES[base] || base;
+    }
+
+    function normalizeTrackTitleSignature(st) {
+        if (!st) {
+            return '';
+        }
+        var t = String(st.Title || st.DisplayTitle || '').trim().toLowerCase();
+        return t.replace(/\b(episode|ep\.?)\s*\d+\b/gi, '').replace(/\s+/g, ' ').trim().slice(0, 80);
+    }
+
+    function isCommentaryStream(st) {
+        if (!st) {
+            return false;
+        }
+        var hay = String((st.Title || '') + ' ' + (st.DisplayTitle || '')).toLowerCase();
+        return /\b(commentary|director|cast\s+track)\b/.test(hay);
+    }
+
+    function loadProfileSeriesTrackStore() {
+        var pid = (state.activeProfile && state.activeProfile.id) ? String(state.activeProfile.id) : 'default';
+        var raw = loadJson(SERIES_TRACK_PREF_PREFIX + pid, null);
+        if (!raw || typeof raw !== 'object') {
+            return { enabled: true, bySeries: {} };
+        }
+        return {
+            enabled: raw.enabled !== false,
+            bySeries: (raw.bySeries && typeof raw.bySeries === 'object') ? raw.bySeries : {}
+        };
+    }
+
+    function saveProfileSeriesTrackStore(store) {
+        var pid = (state.activeProfile && state.activeProfile.id) ? String(state.activeProfile.id) : 'default';
+        var bySeries = (store && store.bySeries && typeof store.bySeries === 'object') ? store.bySeries : {};
+        var keys = Object.keys(bySeries);
+        if (keys.length > 200) {
+            keys.sort(function (a, b) {
+                return ((bySeries[b] && bySeries[b].updatedAt) || 0) - ((bySeries[a] && bySeries[a].updatedAt) || 0);
+            });
+            var trimmed = {};
+            for (var i = 0; i < 200; i++) {
+                trimmed[keys[i]] = bySeries[keys[i]];
+            }
+            bySeries = trimmed;
+        }
+        saveJson(SERIES_TRACK_PREF_PREFIX + pid, {
+            enabled: !(store && store.enabled === false),
+            bySeries: bySeries
+        });
+    }
+
+    function recordSeriesTrackPreference(kind, selectedIdx) {
+        var it = osdState.info;
+        if (!it || !it.SeriesId) {
+            return;
+        }
+        var store = loadProfileSeriesTrackStore();
+        if (!store.enabled) {
+            return;
+        }
+        var sKey = normalizeGuid(it.SeriesId);
+        if (!sKey) {
+            return;
+        }
+        var streams = getOsdMediaStreams();
+        var rec = store.bySeries[sKey] && typeof store.bySeries[sKey] === 'object'
+            ? store.bySeries[sKey]
+            : {};
+        if (kind === 'audio') {
+            var chosenAudio = streams.filter(function (st) { return st && st.Type === 'Audio' && st.Index === selectedIdx; })[0];
+            if (!chosenAudio) {
+                return;
+            }
+            rec.audio = {
+                lang: canonicalizeStreamLang(chosenAudio.Language),
+                rawLang: String(chosenAudio.Language || '').trim().toLowerCase(),
+                codec: String(chosenAudio.Codec || '').trim().toLowerCase(),
+                channels: Number(chosenAudio.Channels) || 0,
+                isCommentary: isCommentaryStream(chosenAudio),
+                titleSig: normalizeTrackTitleSignature(chosenAudio)
+            };
+        } else if (kind === 'subtitle') {
+            if (selectedIdx === -1) {
+                rec.sub = { off: true };
+            } else {
+                var chosenSub = streams.filter(function (st) { return st && st.Type === 'Subtitle' && st.Index === selectedIdx; })[0];
+                if (!chosenSub) {
+                    return;
+                }
+                rec.sub = {
+                    off: false,
+                    lang: canonicalizeStreamLang(chosenSub.Language),
+                    rawLang: String(chosenSub.Language || '').trim().toLowerCase(),
+                    codec: String(chosenSub.Codec || '').trim().toLowerCase(),
+                    isForced: Boolean(chosenSub.IsForced),
+                    isSdh: Boolean(chosenSub.IsHearingImpaired) || /\b(sdh|cc|hearing)\b/i.test(String(chosenSub.DisplayTitle || chosenSub.Title || '')),
+                    isSignsSongs: /\b(signs|songs)\b/i.test(String(chosenSub.DisplayTitle || chosenSub.Title || '')),
+                    isCommentary: isCommentaryStream(chosenSub),
+                    titleSig: normalizeTrackTitleSignature(chosenSub)
+                };
+            }
+        }
+        rec.updatedAt = Date.now();
+        store.bySeries[sKey] = rec;
+        saveProfileSeriesTrackStore(store);
+    }
+
+    function pickBestMatchingAudioIndex(audios, pref) {
+        if (!pref || !Array.isArray(audios) || !audios.length) {
+            return null;
+        }
+        var best = null;
+        var bestScore = -999;
+        for (var i = 0; i < audios.length; i++) {
+            var a = audios[i];
+            if (!a) { continue; }
+            var score = 0;
+            var aLang = canonicalizeStreamLang(a.Language);
+            if (pref.lang && aLang) {
+                if (aLang === pref.lang) {
+                    score += 100;
+                } else {
+                    continue;
+                }
+            } else if (!pref.lang && !aLang && pref.titleSig && normalizeTrackTitleSignature(a) === pref.titleSig) {
+                score += 85;
+            } else {
+                continue;
+            }
+            if (Boolean(pref.isCommentary) !== isCommentaryStream(a)) {
+                score -= 60;
+            }
+            if (pref.titleSig && normalizeTrackTitleSignature(a) === pref.titleSig) {
+                score += 24;
+            }
+            if (pref.channels && Number(a.Channels) === pref.channels) {
+                score += 12;
+            }
+            if (pref.codec && String(a.Codec || '').toLowerCase() === pref.codec) {
+                score += 6;
+            }
+            if (score > bestScore) {
+                bestScore = score;
+                best = a;
+            }
+        }
+        return (best && bestScore >= 75) ? best.Index : null;
+    }
+
+    function pickBestMatchingSubtitleIndex(subs, pref) {
+        if (!pref) {
+            return null;
+        }
+        if (pref.off) {
+            return -1;
+        }
+        if (!Array.isArray(subs) || !subs.length) {
+            return null;
+        }
+        var best = null;
+        var bestScore = -999;
+        for (var i = 0; i < subs.length; i++) {
+            var sb = subs[i];
+            if (!sb) { continue; }
+            var score = 0;
+            var sLang = canonicalizeStreamLang(sb.Language);
+            if (pref.lang && sLang) {
+                if (sLang === pref.lang) {
+                    score += 100;
+                } else {
+                    continue;
+                }
+            } else if (!pref.lang && !sLang && pref.titleSig && normalizeTrackTitleSignature(sb) === pref.titleSig) {
+                score += 85;
+            } else {
+                continue;
+            }
+            var sbForced = Boolean(sb.IsForced);
+            var sbSigns = /\b(signs|songs)\b/i.test(String(sb.DisplayTitle || sb.Title || ''));
+            var sbSdh = Boolean(sb.IsHearingImpaired) || /\b(sdh|cc|hearing)\b/i.test(String(sb.DisplayTitle || sb.Title || ''));
+            if (Boolean(pref.isForced) === sbForced) {
+                score += 32;
+            } else {
+                score -= 42;
+            }
+            if (Boolean(pref.isSignsSongs) === sbSigns) {
+                score += 22;
+            } else {
+                score -= 28;
+            }
+            if (Boolean(pref.isSdh) === sbSdh) {
+                score += 14;
+            }
+            if (Boolean(pref.isCommentary) !== isCommentaryStream(sb)) {
+                score -= 55;
+            }
+            if (pref.titleSig && normalizeTrackTitleSignature(sb) === pref.titleSig) {
+                score += 20;
+            }
+            if (pref.codec && String(sb.Codec || '').toLowerCase() === pref.codec) {
+                score += 6;
+            }
+            if (score > bestScore) {
+                bestScore = score;
+                best = sb;
+            }
+        }
+        return (best && bestScore >= 70) ? best.Index : null;
+    }
+
+    function maybeApplyRememberedSeriesTracks(item, audios, subs) {
+        if (!item || !item.SeriesId) {
+            return;
+        }
+        var store = loadProfileSeriesTrackStore();
+        if (!store.enabled) {
+            return;
+        }
+        var sKey = normalizeGuid(item.SeriesId);
+        var rec = sKey ? store.bySeries[sKey] : null;
+        if (!rec || typeof rec !== 'object') {
+            return;
+        }
+        if (rec.audio) {
+            var targetAudioIdx = pickBestMatchingAudioIndex(audios, rec.audio);
+            if (targetAudioIdx !== null && targetAudioIdx !== osdState.audioIndex) {
+                applyOsdTrackSelection('audio', targetAudioIdx, true);
+            }
+        }
+        if (rec.sub) {
+            var targetSubIdx = pickBestMatchingSubtitleIndex(subs, rec.sub);
+            if (targetSubIdx !== null && targetSubIdx !== osdState.subtitleIndex) {
+                applyOsdTrackSelection('subtitle', targetSubIdx, true);
+            }
+        }
+    }
+
     function syncOsdActiveTracksFromInfo(item) {
         if (!item || !item.Id) {
             return;
@@ -607,6 +867,7 @@
             var defSub = subs.filter(function (sb) { return sb.IsDefault || sb.IsForced; })[0];
             osdState.subtitleIndex = defSub ? defSub.Index : -1;
         }
+        maybeApplyRememberedSeriesTracks(item, audios, subs);
     }
 
     function isCurrentOsdEpisode() {
@@ -1041,7 +1302,7 @@
         });
     }
 
-    function applyOsdTrackSelection(kind, idx) {
+    function applyOsdTrackSelection(kind, idx, isAutoApply) {
         var safeIdx = parseInt(idx, 10);
         if (isNaN(safeIdx) || safeIdx < -1 || safeIdx > 999) {
             return;
@@ -1050,6 +1311,9 @@
             osdState.audioIndex = safeIdx;
         } else {
             osdState.subtitleIndex = safeIdx;
+        }
+        if (!isAutoApply) {
+            recordSeriesTrackPreference(kind, safeIdx);
         }
         var appliedViaPm = false;
         // 1. Direct Jellyfin playbackManager if exposed in global scope
@@ -1185,6 +1449,22 @@
                         + '</button>';
                 }).join('');
 
+            var hasSeriesCtx = Boolean(osdState.info && osdState.info.SeriesId);
+            var seriesStore = hasSeriesCtx ? loadProfileSeriesTrackStore() : null;
+            var memOn = Boolean(seriesStore && seriesStore.enabled);
+            var sKey = hasSeriesCtx ? normalizeGuid(osdState.info.SeriesId) : '';
+            var hasSavedForSeries = Boolean(memOn && sKey && seriesStore.bySeries && seriesStore.bySeries[sKey]);
+            var seriesLabel = (osdState.info && osdState.info.SeriesName) ? osdState.info.SeriesName : 'this series';
+            var seriesMemoryBarHtml = hasSeriesCtx
+                ? ('<div class="bfx-tracks-memory-bar">'
+                    + '<button type="button" class="bfx-tracks-mem-toggle' + (memOn ? ' is-on' : '') + '" id="bfx-tracks-mem-toggle">'
+                    + '<span class="bfx-tracks-mem-dot"></span>'
+                    + '<span>Remember Audio &amp; Subtitles per Series</span>'
+                    + '</button>'
+                    + (hasSavedForSeries ? '<span class="bfx-tracks-mem-saved" title="Saved for ' + escapeHtml(seriesLabel) + '">Saved</span>' : '')
+                    + '</div>')
+                : '';
+
             wrap.innerHTML = ''
                 + '<div class="bfx-tracks-scrim" data-tracks-dismiss="1"></div>'
                 + '<div class="bfx-tracks-card">'
@@ -1198,9 +1478,27 @@
                 + '      <div class="bfx-tracks-list">' + subListHtml + '</div>'
                 + '    </div>'
                 + '  </div>'
+                + seriesMemoryBarHtml
                 + '</div>';
 
             wrap.querySelector('[data-tracks-dismiss]').addEventListener('click', closeOsdTracksPopover);
+            var memToggleBtn = wrap.querySelector('#bfx-tracks-mem-toggle');
+            if (memToggleBtn) {
+                memToggleBtn.addEventListener('click', function () {
+                    var curStore = loadProfileSeriesTrackStore();
+                    curStore.enabled = !curStore.enabled;
+                    saveProfileSeriesTrackStore(curStore);
+                    if (curStore.enabled && osdState.info && osdState.info.SeriesId) {
+                        if (osdState.audioIndex != null) {
+                            recordSeriesTrackPreference('audio', osdState.audioIndex);
+                        }
+                        if (osdState.subtitleIndex != null) {
+                            recordSeriesTrackPreference('subtitle', osdState.subtitleIndex);
+                        }
+                    }
+                    renderPopoverColumns();
+                });
+            }
             Array.prototype.forEach.call(wrap.querySelectorAll('[data-audio-idx]'), function (btn) {
                 btn.addEventListener('click', function () {
                     var idx = parseInt(btn.getAttribute('data-audio-idx'), 10);
@@ -1750,6 +2048,7 @@
         if (!document.body.classList.contains('streamflix-nf-player') && !osdState.video && !osdState.docBound) {
             return;
         }
+        var watchedLongEnough = Boolean(osdState.attachedAt && (Date.now() - osdState.attachedAt) > 3500);
         document.body.classList.remove('streamflix-nf-player', 'streamflix-osd-paused-on', 'bfx-unified-tracks', 'bfx-skip-pill-enabled');
         unbindOsdVideo();
         if (osdState.docBound) {
@@ -1788,6 +2087,13 @@
         osdState.audioIndex = null;
         osdState.subtitleIndex = null;
         osdState.tracksItemId = '';
+        if (watchedLongEnough && typeof loadPersonalRows === 'function') {
+            setTimeout(function () {
+                if (!isVideoPlayerActive() && typeof loadPersonalRows === 'function') {
+                    loadPersonalRows(true);
+                }
+            }, 900);
+        }
         osdState.lastSwitchedEpisodeId = '';
         osdState.episodesCache = {};
         osdState.nextEpisode = null;

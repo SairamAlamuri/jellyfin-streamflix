@@ -157,6 +157,8 @@ public partial class StreamFlixController
             heroContentType = NormalizeHeroContentType(config.HeroContentType),
             heroLibraryIds = (config.HeroLibraryIds ?? new List<string>()).ToList(),
             enableHeroTrailerPreview = config.EnableHeroTrailerPreview,
+            heroTrailerPreviewSeconds = Math.Clamp(config.HeroTrailerPreviewSeconds <= 0 ? 6 : config.HeroTrailerPreviewSeconds, 3, 30),
+            allowHeroTrailerAudio = config.AllowHeroTrailerAudio,
             enableRichDetailBadges = config.EnableRichDetailBadges,
             enableSkipIntro = config.EnableSkipIntro,
             visualPreset = NormalizeVisualPreset(config.VisualPreset),
@@ -206,6 +208,7 @@ public partial class StreamFlixController
             return StatusCode(403, new { code = "admin_required", message = "Only an active Jellyfin administrator profile can import StreamFlix backups." });
         }
 
+        var isLayoutOnly = string.Equals((request.ImportScope ?? string.Empty).Trim(), "layout", StringComparison.OrdinalIgnoreCase);
         var importedProfilesCount = 0;
         List<string>? guestPassIdsToDisconnect = null;
         await SyncLock.WaitAsync().ConfigureAwait(false);
@@ -213,7 +216,7 @@ public partial class StreamFlixController
         {
             var wasGuestPassesEnabled = config.EnableGuestPasses;
 
-            if (request.EnableStreamFlixUi.HasValue)
+            if (!isLayoutOnly && request.EnableStreamFlixUi.HasValue)
             {
                 config.EnableStreamFlixUi = request.EnableStreamFlixUi.Value;
             }
@@ -229,57 +232,60 @@ public partial class StreamFlixController
                 config.CustomAccentColor = SanitizeHexColor(request.CustomAccentColor);
             }
 
-            if (request.EnableGoogleSignIn.HasValue)
+            if (!isLayoutOnly)
             {
-                config.EnableGoogleSignIn = request.EnableGoogleSignIn.Value;
-            }
-
-            if (request.AllowStandardJellyfinLogin.HasValue)
-            {
-                config.AllowStandardJellyfinLogin = request.AllowStandardJellyfinLogin.Value;
-            }
-
-            if (request.AllowAdminFallbackLogin.HasValue)
-            {
-                config.AllowAdminFallbackLogin = request.AllowAdminFallbackLogin.Value;
-            }
-
-            if (request.AdminFallbackLanOnly.HasValue)
-            {
-                config.AdminFallbackLanOnly = request.AdminFallbackLanOnly.Value;
-            }
-
-            if (request.BypassLoginGateOnLan.HasValue)
-            {
-                config.BypassLoginGateOnLan = request.BypassLoginGateOnLan.Value;
-            }
-
-            if (request.TreatTailscaleAsLocalLan.HasValue)
-            {
-                config.TreatTailscaleAsLocalLan = request.TreatTailscaleAsLocalLan.Value;
-            }
-
-            if (request.AutoProvisionJellyfinUsers.HasValue)
-            {
-                config.AutoProvisionJellyfinUsers = request.AutoProvisionJellyfinUsers.Value;
-            }
-
-            if (request.ApprovedGoogleAccounts != null)
-            {
-                config.ApprovedGoogleAccounts = request.ApprovedGoogleAccounts
-                    .Select(e => (e ?? string.Empty).Trim().ToLowerInvariant())
-                    .Where(e => EmailRegex.IsMatch(e))
-                    .Distinct(StringComparer.OrdinalIgnoreCase)
-                    .ToList();
-                if (config.ApprovedGoogleAccounts.Count > 0)
+                if (request.EnableGoogleSignIn.HasValue)
                 {
-                    config.FirstGoogleAccountClaimed = true;
+                    config.EnableGoogleSignIn = request.EnableGoogleSignIn.Value;
                 }
-            }
 
-            if (request.SessionLifetimeDays.HasValue)
-            {
-                config.SessionLifetimeDays = Math.Clamp(request.SessionLifetimeDays.Value, 1, 365);
+                if (request.AllowStandardJellyfinLogin.HasValue)
+                {
+                    config.AllowStandardJellyfinLogin = request.AllowStandardJellyfinLogin.Value;
+                }
+
+                if (request.AllowAdminFallbackLogin.HasValue)
+                {
+                    config.AllowAdminFallbackLogin = request.AllowAdminFallbackLogin.Value;
+                }
+
+                if (request.AdminFallbackLanOnly.HasValue)
+                {
+                    config.AdminFallbackLanOnly = request.AdminFallbackLanOnly.Value;
+                }
+
+                if (request.BypassLoginGateOnLan.HasValue)
+                {
+                    config.BypassLoginGateOnLan = request.BypassLoginGateOnLan.Value;
+                }
+
+                if (request.TreatTailscaleAsLocalLan.HasValue)
+                {
+                    config.TreatTailscaleAsLocalLan = request.TreatTailscaleAsLocalLan.Value;
+                }
+
+                if (request.AutoProvisionJellyfinUsers.HasValue)
+                {
+                    config.AutoProvisionJellyfinUsers = request.AutoProvisionJellyfinUsers.Value;
+                }
+
+                if (request.ApprovedGoogleAccounts != null)
+                {
+                    config.ApprovedGoogleAccounts = request.ApprovedGoogleAccounts
+                        .Select(e => (e ?? string.Empty).Trim().ToLowerInvariant())
+                        .Where(e => EmailRegex.IsMatch(e))
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .ToList();
+                    if (config.ApprovedGoogleAccounts.Count > 0)
+                    {
+                        config.FirstGoogleAccountClaimed = true;
+                    }
+                }
+
+                if (request.SessionLifetimeDays.HasValue)
+                {
+                    config.SessionLifetimeDays = Math.Clamp(request.SessionLifetimeDays.Value, 1, 365);
+                }
             }
 
             if (request.Top10SelectionMode != null)
@@ -341,6 +347,16 @@ public partial class StreamFlixController
                 config.MigratedHeroYouTubeTrailers = true;
             }
 
+            if (request.HeroTrailerPreviewSeconds.HasValue)
+            {
+                config.HeroTrailerPreviewSeconds = Math.Clamp(request.HeroTrailerPreviewSeconds.Value, 3, 30);
+            }
+
+            if (request.AllowHeroTrailerAudio.HasValue)
+            {
+                config.AllowHeroTrailerAudio = request.AllowHeroTrailerAudio.Value;
+            }
+
             if (request.EnableRichDetailBadges.HasValue)
             {
                 config.EnableRichDetailBadges = request.EnableRichDetailBadges.Value;
@@ -381,6 +397,8 @@ public partial class StreamFlixController
                 config.HomeHiddenRows = NormalizeHomeRowIds(request.HomeHiddenRows);
             }
 
+            if (!isLayoutOnly)
+            {
             if (request.EnableCustomOidc.HasValue)
             {
                 config.EnableCustomOidc = request.EnableCustomOidc.Value;
@@ -606,6 +624,7 @@ public partial class StreamFlixController
                     .Where(id => !string.IsNullOrEmpty(id) && eligibleIds.Contains(id))
                     .Distinct(StringComparer.OrdinalIgnoreCase)
                     .ToList();
+            }
             }
 
             Plugin.Instance?.SaveConfiguration();

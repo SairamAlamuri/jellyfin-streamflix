@@ -362,6 +362,8 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
             || !cfg.EnableWatchTogether
             || cfg.EnableLiveTv
             || !cfg.EnableHeroTrailerPreview
+            || !cfg.AllowHeroTrailerAudio
+            || (cfg.HeroTrailerPreviewSeconds > 0 && cfg.HeroTrailerPreviewSeconds != 6)
             || !cfg.EnableRichDetailBadges
             || !cfg.EnableSkipIntro
             || !string.Equals(Controllers.StreamFlixController.NormalizeVisualPreset(cfg.VisualPreset), "netflix", StringComparison.Ordinal)
@@ -554,6 +556,8 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
                 HeroSelectionMode = Val(root, nameof(PluginConfiguration.HeroSelectionMode)) ?? "recent",
                 HeroContentType = Val(root, nameof(PluginConfiguration.HeroContentType)) ?? "all",
                 EnableHeroTrailerPreview = BoolVal(root, nameof(PluginConfiguration.EnableHeroTrailerPreview), true),
+                HeroTrailerPreviewSeconds = Math.Clamp(IntVal(root, nameof(PluginConfiguration.HeroTrailerPreviewSeconds), 6), 3, 30),
+                AllowHeroTrailerAudio = BoolVal(root, nameof(PluginConfiguration.AllowHeroTrailerAudio), true),
                 EnableRichDetailBadges = BoolVal(root, nameof(PluginConfiguration.EnableRichDetailBadges), true),
                 EnableSkipIntro = BoolVal(root, nameof(PluginConfiguration.EnableSkipIntro), true),
                 VisualPreset = Controllers.StreamFlixController.NormalizeVisualPreset(Val(root, nameof(PluginConfiguration.VisualPreset))),

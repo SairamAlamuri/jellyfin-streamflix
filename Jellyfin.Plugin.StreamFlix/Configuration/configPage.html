@@ -203,6 +203,8 @@
             .bfx-wiz-choice { display:flex; flex-direction:column; align-items:flex-start; gap:3px; padding:11px 13px; border-radius:10px; border:1px solid rgba(255,255,255,.14); background:rgba(255,255,255,.04); color:#fff; cursor:pointer; text-align:left; font:inherit; }
             .bfx-wiz-choice.is-selected { border-color:#E50914; background:rgba(229,9,20,.15); }
             .bfx-wiz-choice small { font-size:.78em; opacity:.68; line-height:1.35; }
+            #StreamFlixConfigPage .bfx-backup-drop { border:1.5px dashed rgba(255,255,255,.18); background:rgba(255,255,255,.025); border-radius:12px; padding:14px 16px; margin-top:12px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; cursor:pointer; transition:border-color .16s, background .16s; }
+            #StreamFlixConfigPage .bfx-backup-drop:hover, #StreamFlixConfigPage .bfx-backup-drop.is-dragover { border-color:#E50914; background:rgba(229,9,20,.08); }
             @media (max-width: 560px) { .bfx-wiz-choice-grid { grid-template-columns:1fr; } }
             @keyframes bfxShimmer { 0% { background-position:200% 0; } 100% { background-position:-200% 0; } }
             @media (prefers-reduced-motion: reduce) { #StreamFlixConfigPage .bfx-skeleton { animation:none; } }
@@ -221,6 +223,7 @@
                         </div>
                         <div class="bfx-row">
                             <button type="button" class="bfx-btn" id="StreamFlixOpenWizardBtn">✦ Quick Setup Wizard</button>
+                            <button type="button" class="bfx-btn" data-jump-tab="system" id="StreamFlixQuickBackupBtn">⇅ Backup &amp; Restore</button>
                             <a class="bfx-btn" href="#/home" id="StreamFlixBackHomeBtn">← Back to Home</a>
                             <button type="button" class="bfx-btn bfx-btn-red" id="StreamFlixOpenPickerBtn">Who's watching?</button>
                         </div>
@@ -443,7 +446,7 @@
 
                                 <details class="bfx-details" id="HomeRowsCollapseDetails" style="margin-top:14px;">
                                     <summary>
-                                        <span>Home Page Row Order &amp; Visibility (12 sections)</span>
+                                        <span>Home Page Row Order &amp; Visibility (13 sections)</span>
                                         <span class="bfx-pill" id="HomeRowsCustomPill">Default Order</span>
                                     </summary>
                                     <div class="bfx-row" style="justify-content:space-between; align-items:center; margin-bottom:8px;">
@@ -485,9 +488,30 @@
                                 <div class="checkboxContainer checkboxContainer-withDescription" style="margin:6px 0 0;">
                                     <label class="emby-checkbox-label">
                                         <input id="EnableHeroTrailerPreview" name="EnableHeroTrailerPreview" type="checkbox" is="emby-checkbox" checked />
-                                        <span>Autoplay muted ~3s YouTube trailer previews on Hero Billboard</span>
+                                        <span>Autoplay YouTube &amp; local trailer previews on Hero Billboard</span>
                                     </label>
-                                    <div class="fieldDescription checkboxFieldDescription">Smoothly crossfades into a brief YouTube trailer teaser on the featured Hero slide, plus a full-length <strong>Trailer</strong> button inside Detail Modals.</div>
+                                    <div class="fieldDescription checkboxFieldDescription">Smoothly crossfades into a trailer snippet factored directly into the Hero slide progress bar, plus a full-length <strong>Trailer</strong> button inside Detail Modals.</div>
+                                </div>
+
+                                <div id="HeroTrailerOptionsBox" style="margin:10px 0 4px; padding:12px 14px; border-radius:10px; background:rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.08);">
+                                    <div class="bfx-grid-2" style="align-items:center;">
+                                        <div class="selectContainer" style="margin:0;">
+                                            <label class="selectLabel" for="HeroTrailerPreviewSeconds">Trailer preview duration</label>
+                                            <select id="HeroTrailerPreviewSeconds" name="HeroTrailerPreviewSeconds" is="emby-select" class="emby-select-withcolor emby-select">
+                                                <option value="4">4 seconds (Quick Teaser)</option>
+                                                <option value="6" selected>6 seconds (Recommended)</option>
+                                                <option value="10">10 seconds (Extended)</option>
+                                                <option value="15">15 seconds (Full Snippet)</option>
+                                            </select>
+                                        </div>
+                                        <div class="checkboxContainer checkboxContainer-withDescription" style="margin:0;">
+                                            <label class="emby-checkbox-label">
+                                                <input id="AllowHeroTrailerAudio" name="AllowHeroTrailerAudio" type="checkbox" is="emby-checkbox" checked />
+                                                <span>Allow Hero trailer audio (unmute button &amp; smooth fade)</span>
+                                            </label>
+                                            <div class="fieldDescription checkboxFieldDescription">Turn off to keep Hero previews strictly silent server-wide. Viewers can also turn audio off anytime.</div>
+                                        </div>
+                                    </div>
                                 </div>
 
                                 <div class="checkboxContainer checkboxContainer-withDescription" style="margin:8px 0 0;">
@@ -996,21 +1020,28 @@
                             <div class="bfx-oauth-results hide" id="StreamFlixHealthCheckPanel" role="status" aria-live="polite" style="margin:12px 0 0;"></div>
                         </div>
 
-                        <div class="bfx-subbox">
-                            <div class="bfx-row" style="justify-content:space-between; align-items:center; gap:12px;">
+                        <div class="bfx-subbox" id="StreamFlixBackupSubbox">
+                            <div class="bfx-row" style="justify-content:space-between; align-items:flex-start; gap:12px;">
                                 <div style="flex:1; min-width:220px;">
-                                    <div class="bfx-subbox-title" style="margin:0 0 4px;">1-Click Portable JSON Export &amp; Restore</div>
-                                    <div class="fieldDescription" style="margin:0;">Export or restore settings, server-synced per-profile themes/layouts, and Household Profiles across servers.</div>
-                                    <label style="display:inline-flex; align-items:center; gap:7px; margin-top:8px; font-size:.83em; cursor:pointer; opacity:.85;">
+                                    <div class="bfx-subbox-title" style="margin:0 0 4px;">Portable Configuration Backup &amp; Restore</div>
+                                    <div class="fieldDescription" style="margin:0;">Download a clean JSON backup of your StreamFlix setup (profiles, themes, navigation &amp; Home layout), or restore one in a click — either everything or appearance/layout only.</div>
+                                    <label style="display:inline-flex; align-items:center; gap:7px; margin-top:9px; font-size:.83em; cursor:pointer; opacity:.88;">
                                         <input type="checkbox" id="StreamFlixExportIncludeSecrets" style="accent-color:#E50914;" />
-                                        <span>Include OAuth / OIDC / Seerr secrets in export (for full hardware migration)</span>
+                                        <span>Include OAuth / OIDC / Seerr secrets in export (only check for private server migration)</span>
                                     </label>
                                 </div>
                                 <div class="bfx-row">
-                                    <button type="button" class="bfx-btn" id="StreamFlixExportBackupBtn">⬇ Export JSON</button>
-                                    <button type="button" class="bfx-btn" id="StreamFlixImportBackupBtn">⬆ Import JSON</button>
+                                    <button type="button" class="bfx-btn bfx-btn-red" id="StreamFlixExportBackupBtn">⬇ Download Backup (.json)</button>
+                                    <button type="button" class="bfx-btn" id="StreamFlixImportBackupBtn">⬆ Restore from File…</button>
                                     <input type="file" id="StreamFlixImportFileInput" accept=".json,application/json" class="hide" />
                                 </div>
+                            </div>
+                            <div class="bfx-backup-drop" id="StreamFlixBackupDropZone" role="button" tabindex="0" aria-label="Drop a StreamFlix backup JSON file here or click to choose">
+                                <div>
+                                    <div style="font-weight:700; font-size:.9em;">Drop a <code>.json</code> backup file here — or click to browse</div>
+                                    <div class="fieldDescription" style="margin:2px 0 0;">You'll see a preview summary and can choose <strong>Full Restore</strong> or <strong>Appearance &amp; Layout Only</strong> before anything changes.</div>
+                                </div>
+                                <span class="bfx-pill">Safe Preview</span>
                             </div>
                         </div>
                     </div>
@@ -1078,6 +1109,29 @@
                 <div class="bfx-uri"><code id="StreamFlixQrPassCode"></code><button type="button" class="bfx-btn bfx-btn-sm" data-copy="StreamFlixQrPassCode">Copy Code</button></div>
                 <div class="bfx-confirm-actions">
                     <button type="button" class="bfx-btn bfx-btn-red" id="StreamFlixQrCloseBtn">Done</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="bfx-confirm-backdrop hide" id="StreamFlixImportPreviewModal" role="dialog" aria-modal="true" aria-labelledby="StreamFlixImportModalTitle">
+            <div class="bfx-confirm-dialog" style="max-width:540px;">
+                <h4 id="StreamFlixImportModalTitle">Restore StreamFlix Backup</h4>
+                <p id="StreamFlixImportModalSub" style="margin-bottom:12px;"></p>
+                <div id="StreamFlixImportPreviewSummary" style="background:rgba(0,0,0,.32); border:1px solid rgba(255,255,255,.1); border-radius:10px; padding:12px 14px; margin-bottom:14px; font-size:.88em; line-height:1.5;"></div>
+                <div class="inputLabel" style="margin-bottom:6px; font-size:.76em; font-weight:800; text-transform:uppercase; letter-spacing:.06em; opacity:.72;">What would you like to restore?</div>
+                <div class="bfx-wiz-choice-grid" id="StreamFlixImportScopeChoices">
+                    <button type="button" class="bfx-wiz-choice is-selected" data-import-scope="all">
+                        <strong>Full Restore (Recommended)</strong>
+                        <small>Restores settings, layouts, and household profiles while preserving existing server secrets.</small>
+                    </button>
+                    <button type="button" class="bfx-wiz-choice" data-import-scope="layout">
+                        <strong>Appearance &amp; Layout Only</strong>
+                        <small>Applies theme, UI size, Hero settings, nav bar, and Home rows without changing profiles or sign-in.</small>
+                    </button>
+                </div>
+                <div class="bfx-confirm-actions">
+                    <button type="button" class="bfx-btn" id="StreamFlixImportCancelBtn">Cancel</button>
+                    <button type="button" class="bfx-btn bfx-btn-red" id="StreamFlixImportConfirmBtn">Restore Now</button>
                 </div>
             </div>
         </div>
@@ -1352,9 +1406,9 @@
                     el.addEventListener('click', function () {
                         var targetTab = el.getAttribute('data-jump-tab');
                         setConfigTab(targetTab);
-                        var tabsEl = $('#StreamFlixConfigTabs');
-                        if (tabsEl && typeof tabsEl.scrollIntoView === 'function') {
-                            try { tabsEl.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
+                        var scrollTarget = el.id === 'StreamFlixQuickBackupBtn' ? ($('#StreamFlixBackupSubbox') || $('#StreamFlixConfigTabs')) : $('#StreamFlixConfigTabs');
+                        if (scrollTarget && typeof scrollTarget.scrollIntoView === 'function') {
+                            try { scrollTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } catch (e) {}
                         }
                     });
                 });
@@ -1719,6 +1773,10 @@
                     $('#GuestPassesConfigBody').classList.toggle('hide', !enableGuestPasses);
 
                     $('#HeroAdvancedBody').classList.toggle('hide', !showHeroAdv);
+                    var heroTrailerOpts = $('#HeroTrailerOptionsBox');
+                    if (heroTrailerOpts) {
+                        heroTrailerOpts.classList.toggle('hide', !$('#EnableHeroTrailerPreview').checked);
+                    }
 
                     $('#SeerrConfigBody').classList.toggle('hide', !enableSeerr);
                     $('#StreamFlixTestSeerrBtn').classList.toggle('hide', !enableSeerr);
@@ -1747,13 +1805,14 @@
                     var enableWatchTogether = $('#EnableWatchTogether').checked;
                     var enableLiveTv = $('#EnableLiveTv').checked;
                     var enableHeroTrailer = $('#EnableHeroTrailerPreview').checked;
+                    var allowHeroAudio = $('#AllowHeroTrailerAudio') ? $('#AllowHeroTrailerAudio').checked : true;
                     var enableRichBadges = $('#EnableRichDetailBadges').checked;
                     var enableSkipIntro = $('#EnableSkipIntro').checked;
                     var accounts = parseEmails($('#ApprovedGoogleEmails').value);
 
                     setPill('WatchTogetherStatusPill', enableWatchTogether ? 'ok' : '', enableWatchTogether ? 'Enabled' : 'Off');
                     setPill('LiveTvStatusPill', enableLiveTv ? 'ok' : '', enableLiveTv ? 'Enabled' : 'Off');
-                    setPill('HeroTrailerStatusPill', enableHeroTrailer ? 'ok' : '', enableHeroTrailer ? 'Trailers Active' : 'Trailers Off');
+                    setPill('HeroTrailerStatusPill', enableHeroTrailer ? 'ok' : '', enableHeroTrailer ? (allowHeroAudio ? 'Trailers + Audio' : 'Trailers (Silent)') : 'Trailers Off');
                     setPill('DetailBadgesStatusPill', (enableRichBadges || enableSkipIntro) ? 'ok' : '', (enableRichBadges && enableSkipIntro) ? 'All Active' : (enableRichBadges ? 'Badges Only' : (enableSkipIntro ? 'Skip Pill Only' : 'Minimal')));
 
                     var enableSeerr = $('#EnableSeerr').checked;
@@ -2922,13 +2981,60 @@
                     });
                 });
 
-                $('#StreamFlixImportBackupBtn').addEventListener('click', function () {
-                    $('#StreamFlixImportFileInput').value = '';
-                    $('#StreamFlixImportFileInput').click();
-                });
-                $('#StreamFlixImportFileInput').addEventListener('change', function () {
-                    var file = $('#StreamFlixImportFileInput').files && $('#StreamFlixImportFileInput').files[0];
+                var pendingImportPayload = null;
+                var pendingImportScope = 'all';
+
+                function closeImportPreviewModal() {
+                    pendingImportPayload = null;
+                    var m = $('#StreamFlixImportPreviewModal');
+                    if (m) {
+                        m.classList.add('hide');
+                        if (m.parentNode !== page) {
+                            page.appendChild(m);
+                        }
+                    }
+                }
+
+                function openImportPreviewModal(fileName, parsed) {
+                    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+                        toast('Selected file is not a valid StreamFlix configuration object.');
+                        return;
+                    }
+                    pendingImportPayload = parsed;
+                    pendingImportScope = 'all';
+                    var profList = Array.isArray(parsed.profiles) ? parsed.profiles : [];
+                    var exportedWhen = parsed.exportedAtUtc ? new Date(parsed.exportedAtUtc).toLocaleString() : 'Unknown date';
+                    var presetName = String(parsed.visualPreset || 'netflix');
+                    var scaleName = String(parsed.uiScale || 'standard') === 'large' ? 'Large' : 'Standard';
+                    var langName = String(parsed.uiLanguage || 'auto').toUpperCase();
+                    var profChips = profList.length
+                        ? profList.slice(0, 8).map(function (p) {
+                            return '<span class="bfx-badge" style="margin:2px 4px 2px 0;">' + esc((p.avatarEmoji ? p.avatarEmoji + ' ' : '') + (p.name || 'Profile')) + '</span>';
+                        }).join('') + (profList.length > 8 ? '<span class="bfx-badge muted">+' + (profList.length - 8) + ' more</span>' : '')
+                        : '<span style="opacity:.65;">None included in file (existing profiles kept)</span>';
+
+                    $('#StreamFlixImportModalSub').textContent = 'File: ' + fileName + (parsed.pluginVersion ? (' · v' + parsed.pluginVersion) : '');
+                    $('#StreamFlixImportPreviewSummary').innerHTML = ''
+                        + '<div><strong>Exported:</strong> ' + esc(exportedWhen) + (parsed.includesSecrets ? ' <span class="bfx-badge amber">Includes Secrets</span>' : ' <span class="bfx-badge green">Sanitized (No Secrets)</span>') + '</div>'
+                        + '<div style="margin-top:4px;"><strong>Appearance:</strong> Theme <code>' + esc(presetName) + '</code> · UI Size <code>' + esc(scaleName) + '</code> · Language <code>' + esc(langName) + '</code></div>'
+                        + '<div style="margin-top:6px;"><strong>Profiles (' + profList.length + '):</strong> ' + profChips + '</div>';
+
+                    var modalEl = $('#StreamFlixImportPreviewModal');
+                    Array.prototype.forEach.call(modalEl.querySelectorAll('[data-import-scope]'), function (btn) {
+                        btn.classList.toggle('is-selected', btn.getAttribute('data-import-scope') === 'all');
+                    });
+                    if (modalEl.parentNode !== document.body) {
+                        document.body.appendChild(modalEl);
+                    }
+                    modalEl.classList.remove('hide');
+                }
+
+                function handleBackupFileSelected(file) {
                     if (!file) {
+                        return;
+                    }
+                    if (file.size > 5 * 1024 * 1024) {
+                        toast('Backup file is too large (max 5 MB).');
                         return;
                     }
                     var reader = new FileReader();
@@ -2940,33 +3046,93 @@
                             toast('Selected file is not valid JSON (SF-REQ-740).');
                             return;
                         }
-                        var pCount = (parsed && Array.isArray(parsed.profiles)) ? parsed.profiles.length : 0;
-                        confirmAction(
-                            'Import settings' + (pCount ? (' and ' + pCount + ' profile(s)') : '') + ' from "' + file.name + '"? Existing OAuth/OIDC/Seerr secrets on this server are preserved.',
-                            'Import StreamFlix Backup?',
-                            'Import Backup'
-                        ).then(function (ok) {
-                            if (!ok) {
-                                return;
-                            }
-                            Dashboard.showLoadingMsg();
-                            streamflixApi('POST', 'AdminConfig/Import', parsed).then(function (res) {
-                                Dashboard.hideLoadingMsg();
-                                if (res && res.adminConfig) {
-                                    applyAdminConfig(res.adminConfig);
-                                }
-                                loadProfiles();
-                                if (typeof window.__STREAMFLIX_REFRESH_CONFIG__ === 'function') {
-                                    window.__STREAMFLIX_REFRESH_CONFIG__();
-                                }
-                                toast('Backup imported successfully.');
-                            }).catch(function (err) {
-                                Dashboard.hideLoadingMsg();
-                                toast((err && err.message) || 'Backup import failed.');
-                            });
-                        });
+                        openImportPreviewModal(file.name, parsed);
                     };
                     reader.readAsText(file);
+                }
+
+                Array.prototype.forEach.call($('#StreamFlixImportScopeChoices').querySelectorAll('[data-import-scope]'), function (sBtn) {
+                    sBtn.addEventListener('click', function () {
+                        pendingImportScope = sBtn.getAttribute('data-import-scope') === 'layout' ? 'layout' : 'all';
+                        Array.prototype.forEach.call($('#StreamFlixImportScopeChoices').querySelectorAll('[data-import-scope]'), function (b) {
+                            b.classList.toggle('is-selected', b === sBtn);
+                        });
+                    });
+                });
+                $('#StreamFlixImportCancelBtn').addEventListener('click', closeImportPreviewModal);
+                $('#StreamFlixImportConfirmBtn').addEventListener('click', function () {
+                    if (!pendingImportPayload) {
+                        closeImportPreviewModal();
+                        return;
+                    }
+                    var payloadToSend = {};
+                    Object.keys(pendingImportPayload).forEach(function (k) {
+                        if (k !== '__proto__' && k !== 'constructor' && k !== 'prototype') {
+                            payloadToSend[k] = pendingImportPayload[k];
+                        }
+                    });
+                    payloadToSend.importScope = pendingImportScope;
+                    var scopeLabel = pendingImportScope === 'layout' ? 'Appearance & Home layout' : 'Full configuration backup';
+                    closeImportPreviewModal();
+                    Dashboard.showLoadingMsg();
+                    streamflixApi('POST', 'AdminConfig/Import', payloadToSend).then(function (res) {
+                        Dashboard.hideLoadingMsg();
+                        if (res && res.adminConfig) {
+                            applyAdminConfig(res.adminConfig);
+                        }
+                        loadProfiles();
+                        if (typeof window.__STREAMFLIX_REFRESH_CONFIG__ === 'function') {
+                            window.__STREAMFLIX_REFRESH_CONFIG__();
+                        }
+                        toast(scopeLabel + ' restored successfully.');
+                    }).catch(function (err) {
+                        Dashboard.hideLoadingMsg();
+                        toast((err && err.message) || 'Backup import failed.');
+                    });
+                });
+
+                $('#StreamFlixImportBackupBtn').addEventListener('click', function () {
+                    $('#StreamFlixImportFileInput').value = '';
+                    $('#StreamFlixImportFileInput').click();
+                });
+                var dropZone = $('#StreamFlixBackupDropZone');
+                if (dropZone) {
+                    dropZone.addEventListener('click', function () {
+                        $('#StreamFlixImportFileInput').value = '';
+                        $('#StreamFlixImportFileInput').click();
+                    });
+                    dropZone.addEventListener('keydown', function (ev) {
+                        if (ev.key === 'Enter' || ev.key === ' ') {
+                            ev.preventDefault();
+                            $('#StreamFlixImportFileInput').value = '';
+                            $('#StreamFlixImportFileInput').click();
+                        }
+                    });
+                    ['dragenter', 'dragover'].forEach(function (evName) {
+                        dropZone.addEventListener(evName, function (ev) {
+                            ev.preventDefault();
+                            ev.stopPropagation();
+                            dropZone.classList.add('is-dragover');
+                        });
+                    });
+                    ['dragleave', 'drop'].forEach(function (evName) {
+                        dropZone.addEventListener(evName, function (ev) {
+                            ev.preventDefault();
+                            ev.stopPropagation();
+                            dropZone.classList.remove('is-dragover');
+                        });
+                    });
+                    dropZone.addEventListener('drop', function (ev) {
+                        var dt = ev.dataTransfer;
+                        var droppedFile = dt && dt.files && dt.files[0];
+                        if (droppedFile) {
+                            handleBackupFileSelected(droppedFile);
+                        }
+                    });
+                }
+                $('#StreamFlixImportFileInput').addEventListener('change', function () {
+                    var file = $('#StreamFlixImportFileInput').files && $('#StreamFlixImportFileInput').files[0];
+                    handleBackupFileSelected(file);
                 });
 
                 $('#CustomBrandName').addEventListener('input', function () {
@@ -2987,6 +3153,7 @@
                     '#EnableWatchTogether',
                     '#EnableLiveTv',
                     '#EnableHeroTrailerPreview',
+                    '#AllowHeroTrailerAudio',
                     '#EnableRichDetailBadges',
                     '#EnableSkipIntro',
                     '#ShowLibrariesInNav',
@@ -3021,7 +3188,8 @@
                     { id: 'resume', label: 'Continue Watching' },
                     { id: 'nextup', label: 'Next Up' },
                     { id: 'livetv', label: 'Live TV · On Now (when Live TV enabled)' },
-                    { id: 'personal', label: 'Top Picks & Because You Watched' },
+                    { id: 'personal', label: 'Top Picks for You' },
+                    { id: 'because', label: 'Because You Watched (Dynamic)' },
                     { id: 'top10', label: 'Top 10 Today' },
                     { id: 'mylist', label: 'My List' },
                     { id: 'acclaimed', label: 'Critically Acclaimed' },
@@ -3171,6 +3339,21 @@
                     $('#EnableWatchTogether').checked = cfg.enableWatchTogether !== false;
                     $('#EnableLiveTv').checked = Boolean(cfg.enableLiveTv);
                     $('#EnableHeroTrailerPreview').checked = cfg.enableHeroTrailerPreview !== false;
+                    var previewDurVal = Number(cfg.heroTrailerPreviewSeconds) || 6;
+                    var previewSel = $('#HeroTrailerPreviewSeconds');
+                    if (previewSel) {
+                        var hasOpt = Array.prototype.some.call(previewSel.options, function (o) { return Number(o.value) === previewDurVal; });
+                        if (!hasOpt) {
+                            var customOpt = document.createElement('option');
+                            customOpt.value = String(previewDurVal);
+                            customOpt.textContent = previewDurVal + ' seconds';
+                            previewSel.appendChild(customOpt);
+                        }
+                        previewSel.value = String(previewDurVal);
+                    }
+                    if ($('#AllowHeroTrailerAudio')) {
+                        $('#AllowHeroTrailerAudio').checked = cfg.allowHeroTrailerAudio !== false;
+                    }
                     $('#EnableRichDetailBadges').checked = cfg.enableRichDetailBadges !== false;
                     $('#EnableSkipIntro').checked = cfg.enableSkipIntro !== false;
                     $('#VisualPreset').value = cfg.visualPreset || 'netflix';
@@ -3632,6 +3815,8 @@
                         heroContentType: $('#HeroContentType').value || 'all',
                         heroLibraryIds: getCheckedHeroLibraryIds(),
                         enableHeroTrailerPreview: $('#EnableHeroTrailerPreview').checked,
+                        heroTrailerPreviewSeconds: Math.max(3, Math.min(30, parseInt($('#HeroTrailerPreviewSeconds').value, 10) || 6)),
+                        allowHeroTrailerAudio: $('#AllowHeroTrailerAudio').checked,
                         enableRichDetailBadges: $('#EnableRichDetailBadges').checked,
                         enableSkipIntro: $('#EnableSkipIntro').checked,
                         visualPreset: $('#VisualPreset').value || 'netflix',
@@ -3780,6 +3965,7 @@
                     }
                     closeConfirmModal(false);
                     closeQrModal();
+                    closeImportPreviewModal();
                     if (wizardModalOpen) {
                         closeSetupWizard(false);
                     }
@@ -3836,6 +4022,8 @@
                         heroContentType: $('#HeroContentType').value || 'all',
                         heroLibraryIds: getCheckedHeroLibraryIds(),
                         enableHeroTrailerPreview: $('#EnableHeroTrailerPreview').checked,
+                        heroTrailerPreviewSeconds: Math.max(3, Math.min(30, parseInt($('#HeroTrailerPreviewSeconds').value, 10) || 6)),
+                        allowHeroTrailerAudio: $('#AllowHeroTrailerAudio').checked,
                         enableRichDetailBadges: $('#EnableRichDetailBadges').checked,
                         enableSkipIntro: $('#EnableSkipIntro').checked,
                         visualPreset: $('#VisualPreset').value || 'netflix',

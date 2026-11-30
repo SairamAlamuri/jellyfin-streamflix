@@ -10,7 +10,7 @@
     }
     window.__STREAMFLIX_BOOTSTRAPPED__ = true;
 
-    var VERSION = '1.0.0.0';
+    var VERSION = '1.0.0.3';
     var TV_PAIR_PENDING_KEY = 'streamflix_pending_tv_pair_v1';
     // Household session issued by the server ({ token, authKind, providerName, email, username, userId, name, picture, isAdmin, guestPassId, lockedProfileId, expiresAt })
     var GOOGLE_KEY = 'streamflix_session_v7';
@@ -27,6 +27,8 @@
     var NAV_PROFILE_PREF_PREFIX = 'streamflix_nav_prefs_v1_';
     var HOME_ROW_PREF_PREFIX = 'streamflix_home_rows_v1_';
     var VISUAL_PREF_PREFIX = 'streamflix_visual_prefs_v1_';
+    var HERO_AUDIO_PREF_PREFIX = 'streamflix_hero_audio_v1_';
+    var SERIES_TRACK_PREF_PREFIX = 'streamflix_series_tracks_v1_';
     var RECENT_SEARCHES_PREFIX = 'streamflix_recent_searches_v1_';
     var HUB_SWR_CACHE_PREFIX = 'streamflix_hub_swr_v2_';
     var NOTIF_SEEN_PREFIX = 'streamflix_notif_seen_v1_';
@@ -125,6 +127,8 @@
         heroContentType: 'all',
         heroLibraryIds: [],
         enableHeroTrailerPreview: true,
+        heroTrailerPreviewSeconds: 6,
+        allowHeroTrailerAudio: true,
         enableRichDetailBadges: true,
         enableSkipIntro: true,
         visualPreset: 'netflix',
@@ -1712,6 +1716,7 @@
             row_recent_in: 'Recently Added in {name}', row_new_movies: 'New Movies', row_new_shows: 'New Shows',
             row_livetv_now: 'Live TV · On Now', row_top_picks: 'Top Picks for {name}',
             row_watch_again: 'Watch It Again', row_acclaimed: 'Critically Acclaimed', row_gems: 'Hidden Gems',
+            row_because_watched: 'Because you watched',
             row_top10_today: 'Top 10 in {brand} Today', row_top10_kids: 'Top 10 Kids Favorites Today',
             row_top10_rated: 'Top 10 Highest Rated', row_top10_recent: 'Top 10 Recently Added',
             whos_watching: 'Who\'s watching?', manage_profiles: 'Manage Profiles', done: 'Done',
@@ -1739,6 +1744,7 @@
             row_recent_in: 'Recién añadidos en {name}', row_new_movies: 'Películas nuevas', row_new_shows: 'Series nuevas',
             row_livetv_now: 'TV en vivo · Ahora', row_top_picks: 'Selección para {name}',
             row_watch_again: 'Volver a ver', row_acclaimed: 'Aclamadas por la crítica', row_gems: 'Joyas ocultas',
+            row_because_watched: 'Porque viste',
             row_top10_today: 'Top 10 en {brand} hoy', row_top10_kids: 'Top 10 infantil de hoy',
             row_top10_rated: 'Top 10 mejor valorados', row_top10_recent: 'Top 10 recién añadidos',
             whos_watching: '¿Quién está viendo?', manage_profiles: 'Administrar perfiles', done: 'Listo',
@@ -1766,6 +1772,7 @@
             row_recent_in: 'Ajoutés récemment dans {name}', row_new_movies: 'Nouveaux films', row_new_shows: 'Nouvelles séries',
             row_livetv_now: 'TV en direct · En cours', row_top_picks: 'Sélection pour {name}',
             row_watch_again: 'À revoir', row_acclaimed: 'Acclamés par la critique', row_gems: 'Pépites cachées',
+            row_because_watched: 'Parce que vous avez regardé',
             row_top10_today: 'Top 10 sur {brand} aujourd\'hui', row_top10_kids: 'Top 10 Jeunesse aujourd\'hui',
             row_top10_rated: 'Top 10 les mieux notés', row_top10_recent: 'Top 10 récents',
             whos_watching: 'Qui regarde ?', manage_profiles: 'Gérer les profils', done: 'Terminé',
@@ -1793,6 +1800,7 @@
             row_recent_in: 'Kürzlich hinzugefügt in {name}', row_new_movies: 'Neue Filme', row_new_shows: 'Neue Serien',
             row_livetv_now: 'Live-TV · Jetzt', row_top_picks: 'Top-Auswahl für {name}',
             row_watch_again: 'Nochmal ansehen', row_acclaimed: 'Von Kritikern gefeiert', row_gems: 'Geheimtipps',
+            row_because_watched: 'Weil du Folgendes angesehen hast:',
             row_top10_today: 'Top 10 in {brand} heute', row_top10_kids: 'Top 10 Kinder heute',
             row_top10_rated: 'Top 10 am besten bewertet', row_top10_recent: 'Top 10 neu hinzugefügt',
             whos_watching: 'Wer schaut gerade?', manage_profiles: 'Profile verwalten', done: 'Fertig',
@@ -1820,6 +1828,7 @@
             row_recent_in: 'Adicionados recentemente em {name}', row_new_movies: 'Filmes novos', row_new_shows: 'Séries novas',
             row_livetv_now: 'TV ao vivo · Agora', row_top_picks: 'Escolhas para {name}',
             row_watch_again: 'Assistir novamente', row_acclaimed: 'Aclamados pela crítica', row_gems: 'Pérolas escondidas',
+            row_because_watched: 'Porque você assistiu a',
             row_top10_today: 'Top 10 no {brand} hoje', row_top10_kids: 'Top 10 Infantil hoje',
             row_top10_rated: 'Top 10 mais bem avaliados', row_top10_recent: 'Top 10 recém-adicionados',
             whos_watching: 'Quem está assistindo?', manage_profiles: 'Gerenciar perfis', done: 'Concluído',
@@ -1847,6 +1856,7 @@
             row_recent_in: 'Aggiunti di recente in {name}', row_new_movies: 'Nuovi film', row_new_shows: 'Nuove serie',
             row_livetv_now: 'TV dal vivo · Ora', row_top_picks: 'Scelti per {name}',
             row_watch_again: 'Guarda di nuovo', row_acclaimed: 'Acclamati dalla critica', row_gems: 'Perle nascoste',
+            row_because_watched: 'Perché hai guardato',
             row_top10_today: 'Top 10 su {brand} oggi', row_top10_kids: 'Top 10 Bambini oggi',
             row_top10_rated: 'Top 10 più votati', row_top10_recent: 'Top 10 recenti',
             whos_watching: 'Chi sta guardando?', manage_profiles: 'Gestisci profili', done: 'Fatto',
@@ -1874,6 +1884,7 @@
             row_recent_in: 'Onlangs toegevoegd in {name}', row_new_movies: 'Nieuwe films', row_new_shows: 'Nieuwe series',
             row_livetv_now: 'Live-tv · Nu op tv', row_top_picks: 'Aanraders voor {name}',
             row_watch_again: 'Opnieuw kijken', row_acclaimed: 'Veelgeprezen', row_gems: 'Verborgen parels',
+            row_because_watched: 'Omdat je keek naar',
             row_top10_today: 'Top 10 op {brand} vandaag', row_top10_kids: 'Top 10 Kids vandaag',
             row_top10_rated: 'Top 10 hoogst gewaardeerd', row_top10_recent: 'Top 10 nieuw toegevoegd',
             whos_watching: 'Wie kijkt er?', manage_profiles: 'Profielen beheren', done: 'Klaar',
@@ -1901,6 +1912,7 @@
             row_recent_in: 'Ostatnio dodane w {name}', row_new_movies: 'Nowe filmy', row_new_shows: 'Nowe seriale',
             row_livetv_now: 'TV na żywo · Teraz', row_top_picks: 'Wybrane dla {name}',
             row_watch_again: 'Obejrzyj ponownie', row_acclaimed: 'Docenione przez krytyków', row_gems: 'Ukryte perełki',
+            row_because_watched: 'Ponieważ obejrzałeś',
             row_top10_today: 'Top 10 w {brand} dzisiaj', row_top10_kids: 'Top 10 dla dzieci dzisiaj',
             row_top10_rated: 'Top 10 najwyżej oceniane', row_top10_recent: 'Top 10 ostatnio dodane',
             whos_watching: 'Kto ogląda?', manage_profiles: 'Zarządzaj profilami', done: 'Gotowe',
@@ -1928,6 +1940,7 @@
             row_recent_in: 'Недавно добавлено в {name}', row_new_movies: 'Новые фильмы', row_new_shows: 'Новые сериалы',
             row_livetv_now: 'ТВ-эфир · Сейчас', row_top_picks: 'Подборка для {name}',
             row_watch_again: 'Посмотреть снова', row_acclaimed: 'Признанные критиками', row_gems: 'Скрытые шедевры',
+            row_because_watched: 'Потому что вы смотрели',
             row_top10_today: 'Топ-10 в {brand} сегодня', row_top10_kids: 'Топ-10 для детей сегодня',
             row_top10_rated: 'Топ-10 по рейтингу', row_top10_recent: 'Топ-10 новинок',
             whos_watching: 'Кто смотрит?', manage_profiles: 'Управление профилями', done: 'Готово',
@@ -1955,6 +1968,7 @@
             row_recent_in: '{name} içinde Yeni Eklenenler', row_new_movies: 'Yeni Filmler', row_new_shows: 'Yeni Diziler',
             row_livetv_now: 'Canlı TV · Şimdi Yayında', row_top_picks: '{name} için Seçtiklerimiz',
             row_watch_again: 'Yeniden İzle', row_acclaimed: 'Beğeni Toplayanlar', row_gems: 'Gizli Hazineler',
+            row_because_watched: 'Şunu izlediğiniz için:',
             row_top10_today: 'Bugün {brand} Top 10', row_top10_kids: 'Bugün Çocuk Top 10',
             row_top10_rated: 'En Yüksek Puanlı Top 10', row_top10_recent: 'Yeni Eklenen Top 10',
             whos_watching: 'Kim izliyor?', manage_profiles: 'Profilleri Yönet', done: 'Bitti',
@@ -1982,6 +1996,7 @@
             row_recent_in: '{name}の新着', row_new_movies: '新着映画', row_new_shows: '新着シリーズ',
             row_livetv_now: 'ライブTV · 放送中', row_top_picks: '{name}へのおすすめ',
             row_watch_again: 'もう一度観る', row_acclaimed: '高評価の名作', row_gems: '隠れた名作',
+            row_because_watched: '視聴履歴に基づくおすすめ:',
             row_top10_today: '今日の{brand}トップ10', row_top10_kids: '今日のキッズトップ10',
             row_top10_rated: '高評価トップ10', row_top10_recent: '新着トップ10',
             whos_watching: 'どなたが観ますか？', manage_profiles: 'プロフィールの管理', done: '完了',
@@ -2009,6 +2024,7 @@
             row_recent_in: '{name} 최신 등록', row_new_movies: '새로 올라온 영화', row_new_shows: '새로 올라온 시리즈',
             row_livetv_now: '실시간 TV · 현재 방송 중', row_top_picks: '{name} 님을 위한 추천',
             row_watch_again: '다시 보기', row_acclaimed: '평단의 찬사를 받은 작품', row_gems: '숨은 명작',
+            row_because_watched: '시청하신 콘텐츠 기반 추천:',
             row_top10_today: '오늘 {brand}의 TOP 10', row_top10_kids: '오늘 키즈 TOP 10',
             row_top10_rated: '최고 평점 TOP 10', row_top10_recent: '최신 등록 TOP 10',
             whos_watching: '시청할 프로필을 선택하세요', manage_profiles: '프로필 관리', done: '완료',
@@ -2036,6 +2052,7 @@
             row_recent_in: '{name} 最近添加', row_new_movies: '最新电影', row_new_shows: '最新剧集',
             row_livetv_now: '直播电视 · 正在播出', row_top_picks: '为 {name} 精选',
             row_watch_again: '再次观看', row_acclaimed: '高分佳作', row_gems: '冷门佳片',
+            row_because_watched: '因为您观看过',
             row_top10_today: '今日 {brand} 热门前 10', row_top10_kids: '今日少儿热门前 10',
             row_top10_rated: '最高评分前 10', row_top10_recent: '最新添加前 10',
             whos_watching: '谁在观看？', manage_profiles: '管理资料', done: '完成',
@@ -2063,6 +2080,7 @@
             row_recent_in: 'أضيف مؤخراً في {name}', row_new_movies: 'أفلام جديدة', row_new_shows: 'مسلسلات جديدة',
             row_livetv_now: 'بث مباشر · يعرض الآن', row_top_picks: 'مختارات لـ {name}',
             row_watch_again: 'شاهد مجدداً', row_acclaimed: 'نالت إعجاب النقاد', row_gems: 'جواهر مخفية',
+            row_because_watched: 'لأنك شاهدت',
             row_top10_today: 'أفضل 10 في {brand} اليوم', row_top10_kids: 'أفضل 10 للأطفال اليوم',
             row_top10_rated: 'أفضل 10 الأعلى تقييماً', row_top10_recent: 'أفضل 10 المضافة حديثاً',
             whos_watching: 'من يشاهد؟', manage_profiles: 'إدارة الملفات', done: 'تم',

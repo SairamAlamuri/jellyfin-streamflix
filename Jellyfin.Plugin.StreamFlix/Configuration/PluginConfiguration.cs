@@ -184,6 +184,8 @@ public class PluginConfiguration : BasePluginConfiguration
         HeroContentType = "all";
         HeroLibraryIds = new List<string>();
         EnableHeroTrailerPreview = true;
+        HeroTrailerPreviewSeconds = 6;
+        AllowHeroTrailerAudio = true;
         EnableRichDetailBadges = true;
         EnableSkipIntro = true;
         VisualPreset = "netflix";
@@ -343,6 +345,16 @@ public class PluginConfiguration : BasePluginConfiguration
     /// Gets or sets a value indicating whether muted official YouTube trailer previews play on the Home Hero Billboard after resting on a slide.
     /// </summary>
     public bool EnableHeroTrailerPreview { get; set; }
+
+    /// <summary>
+    /// Gets or sets how many seconds a Hero Billboard trailer preview plays before smoothly crossfading back to artwork (3–30s, default 6s).
+    /// </summary>
+    public int HeroTrailerPreviewSeconds { get; set; } = 6;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether viewers are allowed to unmute Hero Billboard trailer previews (when <c>false</c>, Hero previews stay strictly muted).
+    /// </summary>
+    public bool AllowHeroTrailerAudio { get; set; } = true;
 
     /// <summary>
     /// Gets or sets a value indicating whether rich technical quality badges (4K, HDR10, Dolby Vision, Atmos, 5.1/7.1, Critic score, Studio chips) are shown in Title Detail Modals.

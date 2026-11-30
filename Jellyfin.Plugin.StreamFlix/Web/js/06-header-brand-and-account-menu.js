@@ -4,12 +4,16 @@
        ---------------------------------------------------------------------- */
     function isAdminConfigRoute() {
         // Keep in sync with isAdminRouteHash() so native admin pages
-        // (Dashboard, plugin config, Metadata Manager) render without StreamFlix chrome.
+        // (Dashboard, plugin config, Metadata Manager, and classic dashboard subpages) render untouched without StreamFlix chrome.
         var h = (window.location.hash || '').toLowerCase();
-        return h.indexOf('configurationpage') !== -1
+        if (h.indexOf('configurationpage') !== -1
             || h.indexOf('dashboard') !== -1
             || h.indexOf('#/metadata') === 0
-            || h.indexOf('#!/metadata') === 0;
+            || h.indexOf('#!/metadata') === 0
+            || /^#!?\/(useredit|userprofiles|usernew|userlibraryaccess|userparentalcontrol|userpassword|librarydisplay|encodingsettings|playbackconfiguration|streaming|devices|apikeys|log|networking|scheduledtasks|notificationsettings|dlna)\b/.test(h)) {
+            return true;
+        }
+        return Boolean(document.body && document.body.classList && document.body.classList.contains('dashboardDocument'));
     }
 
     function setCinemaHubEnabled(nextEnabled, silent) {

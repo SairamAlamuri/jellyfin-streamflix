@@ -968,8 +968,8 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
     assert.ok(v93.fetchedUrls.some((u) => u.includes('/StreamFlix/Trailers/Resolve?itemId=')), 'Hero Billboard must resolve YouTube trailer via /StreamFlix/Trailers/Resolve');
     const heroEl = v93.hub.querySelector('#streamflix-hero-billboard') || v93.win.document.getElementById('streamflix-hero-billboard');
     const heroBgStack = heroEl && heroEl.querySelector('.streamflix-hero-bg-stack');
-    assert.ok(heroBgStack && heroBgStack.children.some((w) => w.className.includes('bfx-hero-yt-wrap') && w.children.some((f) => String(f.src || '').includes('/StreamFlix/Trailers/Embed/zSWdZVtXT7E?autoplay=1&mute=1&controls=0&start=10'))), 'Hero Billboard must mount Error-153-safe YouTube relay iframe with start offset');
-    assert.match(combinedJs, /HERO_PREVIEW_MAX_PLAY_MS\s*=\s*3000/, 'Hero Billboard trailer preview must cap active playback at 3 seconds (3000ms)');
+    assert.ok(heroBgStack && heroBgStack.children.some((w) => w.className.includes('bfx-hero-yt-wrap') && w.children.some((f) => String(f.src || '').includes('/StreamFlix/Trailers/Embed/zSWdZVtXT7E?autoplay=1&mute=1&controls=0&hero=1&start=10'))), 'Hero Billboard must mount Error-153-safe YouTube relay iframe with hero=1 & start offset');
+    assert.match(combinedJs, /function getHeroTrailerPreviewDurationMs\b/, 'Hero Billboard trailer preview must support configurable duration factored into slide timeline');
 
     const moviesIdx = v93.hub.innerHTML.indexOf('data-row-id="movies"');
     const top10Idx = v93.hub.innerHTML.indexOf('data-row-id="top10"');
@@ -1714,7 +1714,20 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
         assert.match(css08, /body\.bfx-settings-subpage\s+label\.checkboxContainer\.emby-checkbox-label/, 'CSS must prevent checkbox overlap when <label> is itself .checkboxContainer (#25)');
         assert.match(css08, /body\.bfx-settings-subpage\s+\.userPreferencesPage\s+form\s+\.MuiFilledInput-root/, 'CSS must theme Jellyfin React/MUI Display settings controls (#26)');
         assert.equal(doc99.documentElement.getAttribute('data-sf-ready'), '1', 'Bootstrap must set data-sf-ready="1" to lift zero-flash cloak');
-        console.log('[PASS] v1.0 Zero-Flash Cloak, Subpath Resolver, Server-Synced Profile Prefs, Error Code Guide, Direct Cast & Top 10 Paddle Guards verified');
+
+        // 8. v1.0.6-rc.1 checks: Unified Monotonic Hero Progress Bar, Smooth Audio Fade + Off Option, Dynamic Because You Watched, Per-Series Track Memory, Non-Dashboard Theme & SW Skew Refresh
+        assert.match(combinedJs, /function onHeroTrailerStartedForSlide\b/, 'Hero billboard must transition smoothly into video phase without resetting progress');
+        assert.match(combinedJs, /function fadeHeroTrailerVolume\b/, 'Hero trailer must ramp audio volume smoothly via cosine ease-in-out');
+        assert.match(combinedJs, /function isHeroTrailerAudioAllowed\b/, 'Hero trailer must enforce server-wide allowHeroTrailerAudio off toggle');
+        assert.doesNotMatch(combinedJs, /stopHeroVideoPreview\(true\);\s*restartHeroTimer\(\);/, 'Ending a Hero trailer preview must NEVER call restartHeroTimer() and reset progress to 0');
+        assert.match(combinedJs, /function recordSeriesTrackPreference\b/, 'OSD track switcher must persist per-series audio & subtitle preferences');
+        assert.match(combinedJs, /function maybeApplyRememberedSeriesTracks\b/, 'OSD track switcher must auto-apply remembered audio & subtitle streams on subsequent episodes');
+        assert.match(combinedJs, /function checkServiceWorkerVersionSkew\b/, 'Client must detect stale service-worker bundle skew and refresh safely');
+        assert.match(css08, /body\.bfx-active:not\(\.bfx-admin-route\):not\(\.dashboardDocument\)/, 'Non-dashboard dark cinema theme must strictly exclude Dashboard routes');
+        assert.match(configHtmlV1, /id="HeroTrailerPreviewSeconds"/, 'Admin console must expose Hero Trailer Preview Duration selector');
+        assert.match(configHtmlV1, /id="AllowHeroTrailerAudio"/, 'Admin console must expose Allow Hero Trailer Audio toggle');
+        assert.match(configHtmlV1, /id="StreamFlixImportPreviewModal"/, 'Admin console must expose interactive Import Preview & Scope modal');
+        console.log('[PASS] v1.0 Zero-Flash Cloak, Unified Hero Progress Bar, Audio Fade, Dynamic Because You Watched, Series Track Memory, Non-Dashboard Theme & Backup Preview verified');
     }
 }
 

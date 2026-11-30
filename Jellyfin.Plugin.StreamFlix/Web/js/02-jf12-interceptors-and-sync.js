@@ -1330,6 +1330,11 @@
 
         var prevEnableHeroTrailer = prevCfg.enableHeroTrailerPreview !== false;
         var nextEnableHeroTrailer = cfg.enableHeroTrailerPreview !== false;
+        var nextHeroTrailerPreviewSeconds = cfg.heroTrailerPreviewSeconds !== undefined && cfg.heroTrailerPreviewSeconds !== null
+            ? Math.max(3, Math.min(30, Number(cfg.heroTrailerPreviewSeconds) || 6))
+            : 6;
+        var prevAllowHeroTrailerAudio = prevCfg.allowHeroTrailerAudio !== false;
+        var nextAllowHeroTrailerAudio = cfg.allowHeroTrailerAudio !== false;
         var nextEnableRichBadges = cfg.enableRichDetailBadges !== false;
         var nextEnableSkipIntro = cfg.enableSkipIntro !== false;
         var rawPreset = String(cfg.visualPreset || 'netflix').trim().toLowerCase();
@@ -1356,6 +1361,8 @@
             || prevCfg.heroContentType !== nextHeroType
             || prevHeroLibsSig !== nextHeroLibsSig
             || prevEnableHeroTrailer !== nextEnableHeroTrailer
+            || prevCfg.heroTrailerPreviewSeconds !== nextHeroTrailerPreviewSeconds
+            || prevAllowHeroTrailerAudio !== nextAllowHeroTrailerAudio
             || prevHomeRowsSig !== nextHomeRowsSig
             || prevNavSig !== nextNavSig
             || prevCfg.uiLanguage !== nextUiLanguage;
@@ -1411,6 +1418,8 @@
             heroContentType: nextHeroType,
             heroLibraryIds: nextHeroLibs,
             enableHeroTrailerPreview: nextEnableHeroTrailer,
+            heroTrailerPreviewSeconds: nextHeroTrailerPreviewSeconds,
+            allowHeroTrailerAudio: nextAllowHeroTrailerAudio,
             enableRichDetailBadges: nextEnableRichBadges,
             enableSkipIntro: nextEnableSkipIntro,
             visualPreset: nextVisualPreset,

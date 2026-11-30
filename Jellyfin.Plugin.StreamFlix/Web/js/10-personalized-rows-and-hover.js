@@ -39,20 +39,64 @@
         var pAgain = fetchUserItems(uid, 'Recursive=true&IncludeItemTypes=Movie,Series&Filters=IsPlayed&SortBy=DatePlayed&SortOrder=Descending&Limit=18&Fields=' + fields);
 
         Promise.all([pPlayed, pAgain]).then(function (res) {
-            var played = (res[0] && res[0].Items) || [];
-            var again = (res[1] && res[1].Items) || [];
-            var seen = {};
+            var kFilter = typeof filterItemsForKidsMode === 'function' ? filterItemsForKidsMode : function (arr) { return arr || []; };
+            var played = kFilter((res[0] && res[0].Items) || []);
+            var again = kFilter((res[1] && res[1].Items) || []);
+            var d = state.hubData || {};
+            var resumePool = kFilter(Array.isArray(d.resumeItems) ? d.resumeItems : []);
+            var favPool = kFilter(Array.isArray(d.favoriteItems) ? d.favoriteItems : []);
+            var localCatalog = kFilter(dedupeMediaItems([].concat(d.allMovies || [], d.allSeries || [])));
+
+            var seenSeedIds = {};
+            var excludedRecIds = {};
             var seeds = [];
-            played.forEach(function (it) {
-                var id = it.Type === 'Episode' ? it.SeriesId : it.Id;
-                var name = it.Type === 'Episode' ? it.SeriesName : it.Name;
-                if (id && name && !seen[id]) {
-                    seen[id] = true;
-                    seeds.push({ id: id, name: name });
+            var pushSeedFromItem = function (it) {
+                if (!it) {
+                    return;
+                }
+                var rawId = it.Type === 'Episode' ? (it.SeriesId || it.Id) : it.Id;
+                var normSeed = normalizeGuid(rawId);
+                var name = it.Type === 'Episode' ? (it.SeriesName || it.Name) : it.Name;
+                if (!rawId || !normSeed || !name || seenSeedIds[normSeed]) {
+                    return;
+                }
+                seenSeedIds[normSeed] = true;
+                excludedRecIds[normSeed] = true;
+                var genres = Array.isArray(it.Genres) ? it.Genres.slice() : [];
+                if (!genres.length) {
+                    for (var cIdx = 0; cIdx < localCatalog.length; cIdx++) {
+                        if (normalizeGuid(localCatalog[cIdx].Id) === normSeed && Array.isArray(localCatalog[cIdx].Genres)) {
+                            genres = localCatalog[cIdx].Genres.slice();
+                            break;
+                        }
+                    }
+                }
+                seeds.push({ id: rawId, normId: normSeed, name: name, genres: genres, type: it.Type === 'Episode' ? 'Series' : (it.Type || '') });
+            };
+
+            // Dynamic seed order: 1) most recently engaged Continue Watching (>8% or >=4 min in) + recent Played titles, 2) My List fallback
+            var activeResumes = resumePool.filter(function (it) {
+                var pct = (it && it.UserData && Number(it.UserData.PlayedPercentage)) || 0;
+                var posTicks = (it && it.UserData && Number(it.UserData.PlaybackPositionTicks)) || 0;
+                return pct >= 8 || posTicks >= 2400000000;
+            });
+            var combinedRecent = [].concat(played.slice(0, 4), activeResumes.slice(0, 4)).sort(function (a, b) {
+                var ta = (a && a.UserData && a.UserData.LastPlayedDate) ? Date.parse(a.UserData.LastPlayedDate) : 0;
+                var tb = (b && b.UserData && b.UserData.LastPlayedDate) ? Date.parse(b.UserData.LastPlayedDate) : 0;
+                return (tb || 0) - (ta || 0);
+            });
+            combinedRecent.forEach(pushSeedFromItem);
+            played.forEach(pushSeedFromItem);
+            activeResumes.forEach(pushSeedFromItem);
+            if (seeds.length < 2) {
+                favPool.forEach(pushSeedFromItem);
+            }
+            again.forEach(function (it) {
+                if (it && it.Id) {
+                    excludedRecIds[normalizeGuid(it.Id)] = true;
                 }
             });
-            again.forEach(function (it) { seen[it.Id] = true; });
-            seeds = seeds.slice(0, 2);
+            seeds = seeds.slice(0, 3);
 
             var tally = {};
             var add = function (list, weight) {
@@ -63,19 +107,52 @@
                 });
             };
             add(played, 1);
+            add(activeResumes, 2);
             add(again, 2);
-            add(state.hubData.favoriteItems, 2);
+            add(favPool, 2);
             var topGenre = Object.keys(tally).sort(function (a, b) { return tally[b] - tally[a]; })[0] || '';
 
+            var buildLocalSimilarFallback = function (seed) {
+                if (!seed || !Array.isArray(seed.genres) || !seed.genres.length || !localCatalog.length) {
+                    return [];
+                }
+                var gMap = {};
+                seed.genres.forEach(function (g) { gMap[String(g || '').toLowerCase()] = true; });
+                return localCatalog.filter(function (cand) {
+                    if (!cand || !cand.Id) { return false; }
+                    var cNorm = normalizeGuid(cand.Id);
+                    if (cNorm === seed.normId || excludedRecIds[cNorm] || (cand.UserData && cand.UserData.Played)) {
+                        return false;
+                    }
+                    return Array.isArray(cand.Genres) && cand.Genres.some(function (cg) { return gMap[String(cg || '').toLowerCase()]; });
+                }).map(function (cand) {
+                    var shared = 0;
+                    (cand.Genres || []).forEach(function (cg) {
+                        if (gMap[String(cg || '').toLowerCase()]) { shared++; }
+                    });
+                    var sameTypeBonus = (seed.type && cand.Type === seed.type) ? 0.6 : 0;
+                    var score = shared * 3 + sameTypeBonus + (Math.min(10, Number(cand.CommunityRating) || 6.5) * 0.35);
+                    return { item: cand, score: score };
+                }).sort(function (a, b) {
+                    return b.score - a.score;
+                }).slice(0, 18).map(function (x) { return x.item; });
+            };
+
             var pBecause = seeds.map(function (seed) {
-                return apiFetch('/Items/' + encodeURIComponent(seed.id) + '/Similar?userId=' + uid + '&Limit=20&Fields=' + fields)
+                return apiFetch('/Items/' + encodeURIComponent(seed.id) + '/Similar?userId=' + uid + '&Limit=24&Fields=' + fields)
                     .then(function (r) {
-                        var items = ((r && r.Items) || []).filter(function (x) {
-                            return x && x.Id && !seen[x.Id] && !(x.UserData && x.UserData.Played);
+                        var apiItems = kFilter((r && r.Items) || []).filter(function (x) {
+                            var xn = x && x.Id ? normalizeGuid(x.Id) : '';
+                            return xn && xn !== seed.normId && !excludedRecIds[xn] && !(x.UserData && x.UserData.Played);
                         });
-                        return { seed: seed, items: items };
+                        if (apiItems.length < 6) {
+                            apiItems = dedupeMediaItems(apiItems.concat(buildLocalSimilarFallback(seed)));
+                        }
+                        return { seed: seed, items: apiItems };
                     })
-                    .catch(function () { return { seed: seed, items: [] }; });
+                    .catch(function () {
+                        return { seed: seed, items: buildLocalSimilarFallback(seed) };
+                    });
             });
             var pTop = topGenre
                 ? fetchUserItems(uid, 'Recursive=true&IncludeItemTypes=Movie,Series&Genres=' + encodeURIComponent(topGenre) + '&Filters=IsUnplayed&SortBy=CommunityRating&SortOrder=Descending&Limit=24&Fields=' + fields)
@@ -84,11 +161,14 @@
             return Promise.all([Promise.all(pBecause), pTop]).then(function (r2) {
                 var used = {};
                 var because = r2[0].map(function (b) {
-                    var items = b.items.filter(function (x) { return !used[x.Id]; }).slice(0, 18);
-                    items.forEach(function (x) { used[x.Id] = true; });
+                    var items = b.items.filter(function (x) {
+                        var xn = normalizeGuid(x.Id);
+                        return xn && !used[xn];
+                    }).slice(0, 18);
+                    items.forEach(function (x) { used[normalizeGuid(x.Id)] = true; });
                     return { seed: b.seed, items: items };
-                }).filter(function (b) { return b.items.length >= 4; });
-                var top = ((r2[1] && r2[1].Items) || []).filter(function (x) { return x && x.Id; });
+                }).filter(function (b) { return b.items.length >= 3; }).slice(0, 2);
+                var top = kFilter((r2[1] && r2[1].Items) || []).filter(function (x) { return x && x.Id; });
                 entry.data = {
                     topGenre: topGenre,
                     topPicks: top.length >= 4 ? top.slice(0, 18) : [],

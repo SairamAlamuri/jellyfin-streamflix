@@ -17,6 +17,7 @@
         flashTimer: null,
         docBound: false,
         sessionId: '',
+        sessionSupportsRemote: false,
         playState: null,
         audioIndex: null,
         subtitleIndex: null,
@@ -116,6 +117,38 @@
         }
     }
 
+    function isSafeJellyfinSessionId(sid) {
+        var s = String(sid || '').trim();
+        return Boolean(s && s.length <= 128 && /^[a-zA-Z0-9_-]+$/.test(s));
+    }
+
+    function pickControllableSessionFromList(list, fallbackSession, preferredUserId) {
+        var sessions = Array.isArray(list) ? list : [];
+        var normUid = preferredUserId ? normalizeGuid(preferredUserId) : '';
+        var bestWithNp = null;
+        var bestControllable = null;
+        for (var i = 0; i < sessions.length; i++) {
+            var s = sessions[i];
+            if (!s || !isSafeJellyfinSessionId(s.Id) || !s.SupportsRemoteControl) {
+                continue;
+            }
+            if (normUid && s.UserId && normalizeGuid(s.UserId) !== normUid) {
+                continue;
+            }
+            if (s.NowPlayingItem && !bestWithNp) {
+                bestWithNp = s;
+            }
+            if (!bestControllable) {
+                bestControllable = s;
+            }
+        }
+        var safeFallback = (fallbackSession && isSafeJellyfinSessionId(fallbackSession.Id)
+            && (!normUid || !fallbackSession.UserId || normalizeGuid(fallbackSession.UserId) === normUid))
+            ? fallbackSession
+            : null;
+        return bestWithNp || bestControllable || safeFallback;
+    }
+
     // Ask the server what this device is playing so the title, episode and synopsis are exact
     function refreshOsdInfo(force) {
         var key = String(document.title || '');
@@ -137,11 +170,12 @@
         apiFetch('/Sessions?deviceId=' + encodeURIComponent(deviceId)).then(function (sessions) {
             var list = Array.isArray(sessions) ? sessions : [];
             var np = null;
+            var npSession = null;
             var wantedEpId = osdState.lastSwitchedEpisodeId ? normalizeGuid(osdState.lastSwitchedEpisodeId) : '';
             if (wantedEpId) {
                 for (var w = 0; w < list.length; w++) {
                     if (list[w] && list[w].NowPlayingItem && normalizeGuid(list[w].NowPlayingItem.Id) === wantedEpId) {
-                        osdState.sessionId = list[w].Id || '';
+                        npSession = list[w];
                         osdState.playState = list[w].PlayState || null;
                         np = list[w].NowPlayingItem;
                         osdState.lastSwitchedEpisodeId = '';
@@ -152,13 +186,16 @@
             if (!np) {
                 for (var i = 0; i < list.length; i++) {
                     if (list[i] && list[i].NowPlayingItem) {
-                        osdState.sessionId = list[i].Id || '';
+                        npSession = list[i];
                         osdState.playState = list[i].PlayState || null;
                         np = list[i].NowPlayingItem;
                         break;
                     }
                 }
             }
+            var cmdSession = pickControllableSessionFromList(list, npSession, auth.userId);
+            osdState.sessionId = (cmdSession && cmdSession.Id) || '';
+            osdState.sessionSupportsRemote = Boolean(cmdSession && cmdSession.SupportsRemoteControl);
             if (!np || !np.Id) {
                 return null;
             }
@@ -925,11 +962,14 @@
     }
 
     function applyOsdTrackSelection(kind, idx) {
-        var streams = getOsdMediaStreams();
+        var safeIdx = parseInt(idx, 10);
+        if (isNaN(safeIdx) || safeIdx < -1 || safeIdx > 999) {
+            return;
+        }
         if (kind === 'audio') {
-            osdState.audioIndex = idx;
+            osdState.audioIndex = safeIdx;
         } else {
-            osdState.subtitleIndex = idx;
+            osdState.subtitleIndex = safeIdx;
         }
         var appliedViaPm = false;
         // 1. Direct Jellyfin playbackManager if exposed in global scope
@@ -937,50 +977,20 @@
             var pm = window.StreamFlixPlaybackManager || window.playbackManager;
             if (pm) {
                 if (kind === 'audio' && typeof pm.setAudioStreamIndex === 'function') {
-                    pm.setAudioStreamIndex(idx);
+                    pm.setAudioStreamIndex(safeIdx);
                     appliedViaPm = true;
                 } else if (kind === 'subtitle' && typeof pm.setSubtitleStreamIndex === 'function') {
-                    pm.setSubtitleStreamIndex(idx);
+                    pm.setSubtitleStreamIndex(safeIdx);
                     appliedViaPm = true;
                 }
             }
         } catch (ePm) {}
 
-        // 2. Sync browser HTML5 textTracks / audioTracks when available
-        try {
-            var v = osdState.video;
-            if (v && kind === 'subtitle' && v.textTracks && v.textTracks.length) {
-                var chosenSub = streams.filter(function (st) { return st && st.Type === 'Subtitle' && st.Index === idx; })[0];
-                var wantedLabel = chosenSub ? String(chosenSub.DisplayTitle || chosenSub.Title || '').trim().toLowerCase() : '';
-                var wantedLang = chosenSub ? String(chosenSub.Language || '').toLowerCase() : '';
-                var matchedIdx = -1;
-                if (idx !== -1 && wantedLabel) {
-                    for (var tl = 0; tl < v.textTracks.length; tl++) {
-                        var lbl = String(v.textTracks[tl].label || '').trim().toLowerCase();
-                        if (lbl && (lbl === wantedLabel || wantedLabel.indexOf(lbl) !== -1 || lbl.indexOf(wantedLabel) !== -1)) {
-                            matchedIdx = tl;
-                            break;
-                        }
-                    }
-                }
-                if (idx !== -1 && matchedIdx === -1 && wantedLang) {
-                    for (var tLang = 0; tLang < v.textTracks.length; tLang++) {
-                        if (String(v.textTracks[tLang].language || '').toLowerCase().indexOf(wantedLang.slice(0, 2)) === 0) {
-                            matchedIdx = tLang;
-                            break;
-                        }
-                    }
-                }
-                for (var t = 0; t < v.textTracks.length; t++) {
-                    v.textTracks[t].mode = (idx !== -1 && t === matchedIdx) ? 'showing' : 'disabled';
-                }
-            }
-        } catch (eTt) {}
-
-        // 3. Fallback: Jellyfin Session Command API when playbackManager was not directly invoked
+        // 2. Jellyfin Session Command API — always target the device session with SupportsRemoteControl: true
+        //    (so browsers that split NowPlayingItem and WebSocket across "Jellyfin Web" vs "Jellyfin%20Web" sessions receive the command)
         if (!appliedViaPm) {
             var sendSessionTrackCmd = function (sid) {
-                if (!sid) {
+                if (!isSafeJellyfinSessionId(sid)) {
                     return;
                 }
                 var cmdName = kind === 'audio' ? 'SetAudioStreamIndex' : 'SetSubtitleStreamIndex';
@@ -989,17 +999,44 @@
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({
                         Name: cmdName,
-                        Arguments: { Index: String(idx) }
+                        Arguments: { Index: String(safeIdx) }
                     })
                 }).catch(function () {});
             };
-            if (osdState.sessionId) {
+            if (osdState.sessionId && osdState.sessionSupportsRemote) {
                 sendSessionTrackCmd(osdState.sessionId);
             } else {
-                refreshOsdInfo(true);
-                setTimeout(function () {
+                var auth = getJellyfinAuthContext();
+                var devId = '';
+                try {
+                    devId = window.ApiClient && typeof window.ApiClient.deviceId === 'function' ? window.ApiClient.deviceId() : '';
+                } catch (eDev) {}
+                if (devId) {
+                    apiFetch('/Sessions?deviceId=' + encodeURIComponent(devId)).then(function (sessions) {
+                        var list = Array.isArray(sessions) ? sessions : [];
+                        var fallback = null;
+                        for (var k = 0; k < list.length; k++) {
+                            if (list[k] && list[k].NowPlayingItem) {
+                                fallback = list[k];
+                                break;
+                            }
+                        }
+                        var targetSess = pickControllableSessionFromList(list, fallback || list[0] || null, auth.userId);
+                        if (targetSess && targetSess.Id) {
+                            osdState.sessionId = targetSess.Id;
+                            osdState.sessionSupportsRemote = Boolean(targetSess.SupportsRemoteControl);
+                            sendSessionTrackCmd(targetSess.Id);
+                        } else if (osdState.sessionId) {
+                            sendSessionTrackCmd(osdState.sessionId);
+                        }
+                    }).catch(function () {
+                        if (osdState.sessionId) {
+                            sendSessionTrackCmd(osdState.sessionId);
+                        }
+                    });
+                } else if (osdState.sessionId) {
                     sendSessionTrackCmd(osdState.sessionId);
-                }, 450);
+                }
             }
         }
     }
@@ -1644,6 +1681,7 @@
         osdState.infoFor = '';
         osdState.infoTries = 0;
         osdState.sessionId = '';
+        osdState.sessionSupportsRemote = false;
         osdState.playState = null;
         osdState.audioIndex = null;
         osdState.subtitleIndex = null;

@@ -1656,6 +1656,14 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
         assert.equal(doc99.getElementById('bfx-audio-engine'), null, 'Household sign-out must remove #bfx-audio-engine');
         assert.equal(body99.classList.contains('streamflix-modal-open'), false, 'Household sign-out must clear streamflix-modal-open class');
         console.log('[PASS] v0.9.9 Visual Presets, Rich Detail Badges, Decluttered Editorial Modal, Compact Account Menu, Settings Appearance Card, Skip Intro Pill & Audio Mini-Player verified');
+
+        // 6. v0.9.10.1 bugfix checks (#24 OSD SupportsRemoteControl session targeting, #25 checkboxContainer label overlap, #26 MUI Display settings theming)
+        const css08 = fs.readFileSync(path.join(cssDir, '08-user-settings-and-mobile-dock.css'), 'utf8');
+        assert.match(combinedJs, /function pickControllableSessionFromList\b/, 'OSD track switcher must resolve SupportsRemoteControl session (#24)');
+        assert.match(combinedJs, /function isSafeJellyfinSessionId\b/, 'OSD track switcher must validate session IDs and scope to active user (#24)');
+        assert.match(css08, /body\.bfx-settings-subpage\s+label\.checkboxContainer\.emby-checkbox-label/, 'CSS must prevent checkbox overlap when <label> is itself .checkboxContainer (#25)');
+        assert.match(css08, /body\.bfx-settings-subpage\s+\.userPreferencesPage\s+form\s+\.MuiFilledInput-root/, 'CSS must theme Jellyfin React/MUI Display settings controls (#26)');
+        console.log('[PASS] v0.9.10.1 bugfixes (#24 OSD track session targeting, #25 checkbox label clearance, #26 MUI Display preferences theme) verified');
     }
 }
 

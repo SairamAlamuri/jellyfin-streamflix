@@ -1,7 +1,7 @@
 ---
 name: "StreamFlix"
 guid: "7cc1a505-91f6-4661-b4f9-7eee8be33b19"
-version: "0.9.10.0"
+version: "0.9.10.1"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
 owner: "StreamFlix"
@@ -19,4 +19,4 @@ imageUrl: "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/
 artifacts:
   - "Jellyfin.Plugin.StreamFlix.dll"
 changelog: >
-  - v0.9.10 (0.9.10.0): Skip Intro & Credits support (Intro Skipper & Jellyfin MediaSegments), 1-click Visual Presets & Poster Card Density, 2-column Editorial Title Details with Rich Quality Badges, persistent Music & Audiobook Mini-Player, reorganized 6-tab Dashboard Administration & grouped User Settings hub, enlarged desktop & smartphone touch sizing, and auto-closing Windows/desktop SSO browser tabs.
+  - v0.9.10.1 (0.9.10.1): Fix OSD Audio & Subtitles track switching targeting non-controllable browser sessions (#24), fix checkbox label overlap on Playback & Libraries/Home settings subpages when label.checkboxContainer.emby-checkbox-label is used (#25), and add StreamFlix dark card/input/checkbox theming for Jellyfin React/MUI Display settings (#26).

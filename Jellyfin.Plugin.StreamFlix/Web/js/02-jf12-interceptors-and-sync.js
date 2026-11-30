@@ -1089,7 +1089,17 @@
             googleAccountHint: p.googleAccountHint || '',
             googleLockSatisfied: googleLocked ? Boolean(p.googleLockSatisfied) : true,
             jellyfinUserId: p.jellyfinUserId || '',
-            jellyfinUsername: p.jellyfinUsername || p.name || ''
+            jellyfinUsername: p.jellyfinUsername || p.name || '',
+            uiPrefsCustomized: Boolean(p.uiPrefsCustomized),
+            visualPresetOverride: String(p.visualPresetOverride || ''),
+            cardDensityOverride: String(p.cardDensityOverride || ''),
+            uiScaleOverride: String(p.uiScaleOverride || ''),
+            uiLanguageOverride: String(p.uiLanguageOverride || ''),
+            customHomeRowOrder: Array.isArray(p.customHomeRowOrder) ? p.customHomeRowOrder.slice() : [],
+            customHomeHiddenRows: Array.isArray(p.customHomeHiddenRows) ? p.customHomeHiddenRows.slice() : [],
+            customNavHiddenBuiltIns: Array.isArray(p.customNavHiddenBuiltIns) ? p.customNavHiddenBuiltIns.slice() : [],
+            customNavLibraryIds: Array.isArray(p.customNavLibraryIds) ? p.customNavLibraryIds.slice() : [],
+            customNavLibrariesConfigured: Boolean(p.customNavLibrariesConfigured)
         };
     }
 
@@ -1326,6 +1336,9 @@
         var nextVisualPreset = (rawPreset === 'oled' || rawPreset === 'glass' || rawPreset === 'midnight') ? rawPreset : 'netflix';
         var rawDensity = String(cfg.cardDensity || 'standard').trim().toLowerCase();
         var nextCardDensity = (rawDensity === 'compact' || rawDensity === 'large') ? rawDensity : 'standard';
+        var rawScale = String(cfg.uiScale || 'standard').trim().toLowerCase();
+        var nextUiScale = rawScale === 'large' ? 'large' : 'standard';
+        var nextUiLanguage = normalizeUiLanguageCode(cfg.uiLanguage || 'auto');
         var nextHomeRowOrder = Array.isArray(cfg.homeRowOrder)
             ? cfg.homeRowOrder.map(function (x) { return String(x || '').trim().toLowerCase(); }).filter(Boolean)
             : [];
@@ -1344,7 +1357,8 @@
             || prevHeroLibsSig !== nextHeroLibsSig
             || prevEnableHeroTrailer !== nextEnableHeroTrailer
             || prevHomeRowsSig !== nextHomeRowsSig
-            || prevNavSig !== nextNavSig;
+            || prevNavSig !== nextNavSig
+            || prevCfg.uiLanguage !== nextUiLanguage;
 
         state.pluginDisabled = false;
         state.configFresh = true;
@@ -1401,6 +1415,8 @@
             enableSkipIntro: nextEnableSkipIntro,
             visualPreset: nextVisualPreset,
             cardDensity: nextCardDensity,
+            uiScale: nextUiScale,
+            uiLanguage: nextUiLanguage,
             homeRowOrder: nextHomeRowOrder,
             homeHiddenRows: nextHomeHiddenRows,
             showLibrariesInNav: nextShowLibsInNav,

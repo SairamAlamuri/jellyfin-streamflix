@@ -1104,14 +1104,14 @@
 
     function getTop10RowTitle() {
         if (typeof isKidsProfileActive === 'function' && isKidsProfileActive()) {
-            return 'Top 10 Kids Favorites Today';
+            return sfT('row_top10_kids');
         }
         var mode = String((state.config && state.config.top10SelectionMode) || 'most_played').toLowerCase();
         if (mode === 'community_rating') {
-            return 'Top 10 Highest Rated';
+            return sfT('row_top10_rated');
         }
         if (mode === 'recently_added') {
-            return 'Top 10 Recently Added';
+            return sfT('row_top10_recent');
         }
         if (mode === 'daily_random') {
             return 'Top 10 Daily Spotlight';
@@ -1119,7 +1119,7 @@
         if (mode === 'session_random') {
             return 'Top 10 Spotlight Picks';
         }
-        return 'Top 10 in ' + getBrandName() + ' Today';
+        return sfT('row_top10_today', { brand: getBrandName() });
     }
 
     function getTop10Rank(itemId) {
@@ -3281,7 +3281,7 @@
             + '<section class="streamflix-row' + (safeRowCls ? ' ' + safeRowCls : '') + '" data-row-id="' + escapeHtml(rowId) + '">'
             + '  <div class="streamflix-row-header">'
             + '    <h2 class="streamflix-row-title">' + title + '</h2>'
-            + (opts.link ? '<button type="button" class="streamflix-row-link" data-cat-link="' + escapeHtml(opts.link) + '">Explore all' + icon('chevronRight') + '</button>' : '')
+            + (opts.link ? '<button type="button" class="streamflix-row-link" data-cat-link="' + escapeHtml(opts.link) + '">' + escapeHtml(sfT('explore_all')) + icon('chevronRight') + '</button>' : '')
             + '  </div>'
             + '  <div class="streamflix-carousel-wrap at-start">'
             + '    <button type="button" class="streamflix-paddle left" data-scroll-dir="-1" aria-label="Scroll left">' + icon('chevronLeft') + '</button>'

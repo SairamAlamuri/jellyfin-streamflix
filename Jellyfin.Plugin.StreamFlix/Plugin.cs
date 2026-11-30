@@ -366,6 +366,8 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
             || !cfg.EnableSkipIntro
             || !string.Equals(Controllers.StreamFlixController.NormalizeVisualPreset(cfg.VisualPreset), "netflix", StringComparison.Ordinal)
             || !string.Equals(Controllers.StreamFlixController.NormalizeCardDensity(cfg.CardDensity), "standard", StringComparison.Ordinal)
+            || !string.Equals(Controllers.StreamFlixController.NormalizeUiScale(cfg.UiScale), "standard", StringComparison.Ordinal)
+            || !string.Equals(Controllers.StreamFlixController.NormalizeUiLanguage(cfg.UiLanguage), "auto", StringComparison.Ordinal)
             || !cfg.EnableStreamFlixUi
             || !cfg.ShowLibrariesInNav
             || !string.Equals((cfg.CustomAccentColor ?? "#E50914").Trim(), "#E50914", StringComparison.OrdinalIgnoreCase)
@@ -556,6 +558,8 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
                 EnableSkipIntro = BoolVal(root, nameof(PluginConfiguration.EnableSkipIntro), true),
                 VisualPreset = Controllers.StreamFlixController.NormalizeVisualPreset(Val(root, nameof(PluginConfiguration.VisualPreset))),
                 CardDensity = Controllers.StreamFlixController.NormalizeCardDensity(Val(root, nameof(PluginConfiguration.CardDensity))),
+                UiScale = Controllers.StreamFlixController.NormalizeUiScale(Val(root, nameof(PluginConfiguration.UiScale))),
+                UiLanguage = Controllers.StreamFlixController.NormalizeUiLanguage(Val(root, nameof(PluginConfiguration.UiLanguage))),
                 MigratedHeroYouTubeTrailers = BoolVal(root, nameof(PluginConfiguration.MigratedHeroYouTubeTrailers), false),
                 ShowLibrariesInNav = BoolVal(root, nameof(PluginConfiguration.ShowLibrariesInNav), true),
                 EnableCustomOidc = BoolVal(root, nameof(PluginConfiguration.EnableCustomOidc), false),
@@ -707,6 +711,8 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
                         UiPrefsCustomized = BoolVal(pEl, nameof(StreamFlixProfileConfig.UiPrefsCustomized), false),
                         VisualPresetOverride = Val(pEl, nameof(StreamFlixProfileConfig.VisualPresetOverride)) ?? string.Empty,
                         CardDensityOverride = Val(pEl, nameof(StreamFlixProfileConfig.CardDensityOverride)) ?? string.Empty,
+                        UiScaleOverride = Val(pEl, nameof(StreamFlixProfileConfig.UiScaleOverride)) ?? string.Empty,
+                        UiLanguageOverride = Val(pEl, nameof(StreamFlixProfileConfig.UiLanguageOverride)) ?? string.Empty,
                         CustomHomeRowOrder = ReadStrList(pEl, nameof(StreamFlixProfileConfig.CustomHomeRowOrder)),
                         CustomHomeHiddenRows = ReadStrList(pEl, nameof(StreamFlixProfileConfig.CustomHomeHiddenRows)),
                         CustomNavHiddenBuiltIns = ReadStrList(pEl, nameof(StreamFlixProfileConfig.CustomNavHiddenBuiltIns)),
@@ -820,6 +826,20 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
             if (!string.Equals(cfg.CardDensity, normalizedDensity, StringComparison.Ordinal))
             {
                 cfg.CardDensity = normalizedDensity;
+                dirty = true;
+            }
+
+            var normalizedScale = Controllers.StreamFlixController.NormalizeUiScale(cfg.UiScale);
+            if (!string.Equals(cfg.UiScale, normalizedScale, StringComparison.Ordinal))
+            {
+                cfg.UiScale = normalizedScale;
+                dirty = true;
+            }
+
+            var normalizedLang = Controllers.StreamFlixController.NormalizeUiLanguage(cfg.UiLanguage);
+            if (!string.Equals(cfg.UiLanguage, normalizedLang, StringComparison.Ordinal))
+            {
+                cfg.UiLanguage = normalizedLang;
                 dirty = true;
             }
 

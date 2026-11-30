@@ -1234,11 +1234,11 @@
     }
 
     function getSkipSegmentLabel(kind) {
-        if (kind === 'recap') { return 'Skip Recap'; }
-        if (kind === 'commercial') { return 'Skip Ad'; }
-        if (kind === 'preview') { return 'Skip Preview'; }
-        if (kind === 'outro') { return 'Skip Credits'; }
-        return 'Skip Intro';
+        if (kind === 'recap') { return sfT('skip_recap'); }
+        if (kind === 'commercial') { return sfT('skip_ad'); }
+        if (kind === 'preview') { return sfT('skip_preview'); }
+        if (kind === 'outro') { return sfT('skip_credits'); }
+        return sfT('skip_intro');
     }
 
     function parseAllSkipSegments(item, mediaSegmentsRes, introSkipperV2Res, introTimestampsV1Res) {
@@ -1636,8 +1636,8 @@
             var epTag = 'S' + (nextItem.ParentIndexNumber || 1) + ':E' + (nextItem.IndexNumber || 1);
             titleText = epTag + (nextItem.Name ? ' · ' + nextItem.Name : '');
         }
-        var kickerLabel = isMovieRec ? 'Up Next' : 'Next Episode';
-        var playBtnLabel = isMovieRec ? 'Play Movie' : 'Play Next';
+        var kickerLabel = isMovieRec ? sfT('up_next') : sfT('next_episode');
+        var playBtnLabel = isMovieRec ? sfT('play') : sfT('play_next');
         var card = document.createElement('div');
         card.id = 'streamflix-osd-upnext';
         card.setAttribute('role', 'region');
@@ -1655,7 +1655,7 @@
             + '      <span class="bfx-upnext-fill" id="streamflix-upnext-fill" style="transform:scaleX(0)"></span>'
             + '      <span class="bfx-upnext-play-content">' + icon('play') + '<span>' + escapeHtml(playBtnLabel) + '</span></span>'
             + '    </button>'
-            + '    <button type="button" class="bfx-upnext-dismiss-btn" id="streamflix-upnext-dismiss">Watch Credits</button>'
+            + '    <button type="button" class="bfx-upnext-dismiss-btn" id="streamflix-upnext-dismiss">' + escapeHtml(sfT('watch_credits')) + '</button>'
             + '  </div>'
             + '</div>';
         document.body.appendChild(card);
@@ -1960,22 +1960,23 @@
         }
 
         var profLabel = getMobileDockProfileLabel();
-        var dockSig = (active.id || '') + ':' + (active.icon || '') + ':' + (active.color || '') + ':' + profLabel;
+        var dockLang = getEffectiveUiLanguage();
+        var dockSig = (active.id || '') + ':' + (active.icon || '') + ':' + (active.color || '') + ':' + profLabel + ':' + dockLang;
         if (dock.getAttribute('data-sig') !== dockSig) {
             dock.setAttribute('data-sig', dockSig);
             dock.innerHTML = ''
                 + '<span class="bfx-dock-glider" aria-hidden="true"></span>'
-                + '<button type="button" class="bfx-dock-btn" data-dock-tab="home" aria-label="Home">'
+                + '<button type="button" class="bfx-dock-btn" data-dock-tab="home" aria-label="' + escapeHtml(sfT('nav_home')) + '">'
                 + '  <span class="bfx-dock-ico">' + icon('dockHome') + '</span>'
-                + '  <span class="bfx-dock-label">Home</span>'
+                + '  <span class="bfx-dock-label">' + escapeHtml(sfT('nav_home')) + '</span>'
                 + '</button>'
-                + '<button type="button" class="bfx-dock-btn" data-dock-tab="hot" aria-label="New and Hot">'
+                + '<button type="button" class="bfx-dock-btn" data-dock-tab="hot" aria-label="' + escapeHtml(sfT('nav_new_hot')) + '">'
                 + '  <span class="bfx-dock-ico">' + icon('dockHot') + '</span>'
-                + '  <span class="bfx-dock-label">New &amp; Hot</span>'
+                + '  <span class="bfx-dock-label">' + escapeHtml(sfT('nav_new_hot')) + '</span>'
                 + '</button>'
-                + '<button type="button" class="bfx-dock-btn" data-dock-tab="search" aria-label="Search">'
+                + '<button type="button" class="bfx-dock-btn" data-dock-tab="search" aria-label="' + escapeHtml(sfT('nav_search')) + '">'
                 + '  <span class="bfx-dock-ico">' + icon('dockSearch') + '</span>'
-                + '  <span class="bfx-dock-label">Search</span>'
+                + '  <span class="bfx-dock-label">' + escapeHtml(sfT('nav_search')) + '</span>'
                 + '</button>'
                 + '<button type="button" class="bfx-dock-btn" data-dock-tab="profile" id="bfx-dock-profile-btn" aria-haspopup="menu" aria-label="' + escapeHtml(profLabel) + '">'
                 + '  <span class="bfx-dock-avatar" style="background:' + escapeHtml(active.color || '#E50914') + ';">' + escapeHtml(active.icon || '🎬') + '</span>'

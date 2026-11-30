@@ -102,6 +102,10 @@ public class StreamFlixProfileConfig
 
     public string CardDensityOverride { get; set; } = string.Empty;
 
+    public string UiScaleOverride { get; set; } = string.Empty;
+
+    public string UiLanguageOverride { get; set; } = string.Empty;
+
     public List<string> CustomHomeRowOrder { get; set; } = new();
 
     public List<string> CustomHomeHiddenRows { get; set; } = new();
@@ -184,6 +188,8 @@ public class PluginConfiguration : BasePluginConfiguration
         EnableSkipIntro = true;
         VisualPreset = "netflix";
         CardDensity = "standard";
+        UiScale = "standard";
+        UiLanguage = "auto";
         MigratedHeroYouTubeTrailers = false;
         HomeRowOrder = new List<string>();
         HomeHiddenRows = new List<string>();
@@ -357,6 +363,16 @@ public class PluginConfiguration : BasePluginConfiguration
     /// Gets or sets the default poster/carousel card density (<c>compact</c>, <c>standard</c>, or <c>large</c>).
     /// </summary>
     public string CardDensity { get; set; } = "standard";
+
+    /// <summary>
+    /// Gets or sets the default whole-interface UI scale (<c>standard</c> or <c>large</c>).
+    /// </summary>
+    public string UiScale { get; set; } = "standard";
+
+    /// <summary>
+    /// Gets or sets the default StreamFlix UI display language (<c>auto</c>, <c>en</c>, <c>es</c>, <c>fr</c>, <c>de</c>, <c>pt</c>, <c>it</c>, <c>nl</c>, <c>pl</c>, <c>ru</c>, <c>tr</c>, <c>ja</c>, <c>ko</c>, <c>zh</c>, or <c>ar</c>).
+    /// </summary>
+    public string UiLanguage { get; set; } = "auto";
 
     /// <summary>
     /// Gets or sets a value indicating whether the one-time v0.9.3.1 YouTube Hero Trailer default migration has been applied.

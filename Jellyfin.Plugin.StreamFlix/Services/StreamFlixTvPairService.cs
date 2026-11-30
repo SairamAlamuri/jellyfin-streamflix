@@ -54,6 +54,8 @@ public static class StreamFlixTvPairService
 
         public bool Claimed { get; set; }
 
+        public int InvalidPollAttempts { get; set; }
+
         public TvPairApprovedSession? ApprovedSession { get; set; }
     }
 
@@ -220,6 +222,13 @@ public static class StreamFlixTvPairService
 
             if (!CryptographicOperations.FixedTimeEquals(candidateHash, entry.PollSecretHash))
             {
+                entry.InvalidPollAttempts++;
+                if (entry.InvalidPollAttempts >= 5)
+                {
+                    PairsById.TryRemove(cleanId, out _);
+                    PairIdByCode.TryRemove(entry.NormalizedCode, out _);
+                }
+
                 return new TvPairPollResult("invalid", null);
             }
 

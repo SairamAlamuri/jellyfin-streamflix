@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 
@@ -29,6 +30,7 @@ public static class StreamFlixErrorCodes
     public const string GateUnconfiguredOrOwnerUnprotected = "SF-AUTH-109";
     public const string JellyfinSessionRequired = "SF-AUTH-110";
     public const string RemoteAccessDisabled = "SF-AUTH-111";
+    public const string CrossOriginForbidden = "SF-AUTH-112";
 
     // Custom OpenID Connect / SSO (200-299)
     public const string OidcNotConfigured = "SF-OIDC-201";
@@ -97,6 +99,7 @@ public static class StreamFlixErrorCodes
         ["admin_fallback_disabled"] = AdminFallbackDisabled,
         ["lan_only"] = AdminFallbackDisabled,
         ["remote_access_disabled"] = RemoteAccessDisabled,
+        ["cross_origin_forbidden"] = CrossOriginForbidden,
 
         ["oidc_disabled"] = OidcNotConfigured,
         ["oidc_unconfigured"] = OidcNotConfigured,
@@ -184,6 +187,7 @@ public static class StreamFlixErrorCodes
         new ErrorCodeInfo(GateUnconfiguredOrOwnerUnprotected, "Auth", "Sign-In Gate or Admin Lock Warning", "Either no household sign-in method is enabled yet, or an Administrator-linked profile has no PIN or account lock.", "Run the Setup Wizard or add a PIN / Account Lock to the Owner profile in Manage Profiles."),
         new ErrorCodeInfo(JellyfinSessionRequired, "Auth", "Active Profile Session Required", "The underlying Jellyfin user token expired or was signed out on the server.", "Re-select your profile on 'Who's watching?' to mint a fresh Jellyfin token."),
         new ErrorCodeInfo(RemoteAccessDisabled, "Auth", "Remote WAN Access Disabled for User", "This Jellyfin user does not have 'Allow remote connections to this server' enabled.", "Connect from the local network or enable remote access for that user in Jellyfin Dashboard -> Users."),
+        new ErrorCodeInfo(CrossOriginForbidden, "Auth", "Cross-Origin Request Blocked", "A state-changing StreamFlix request arrived from an untrusted external browser Origin or cross-site context.", "Open Jellyfin directly from its configured domain/LAN address and ensure your reverse proxy passes X-Forwarded-Host accurately."),
 
         // Custom OIDC (200-299)
         new ErrorCodeInfo(OidcNotConfigured, "OIDC", "OpenID Connect Not Configured", "Custom OIDC is off or missing its Issuer URL / Client ID.", "Configure OIDC Issuer URL and Client ID in Sign-In & SSO and click Test OIDC Discovery."),
@@ -438,5 +442,127 @@ public sealed class StreamFlixErrorEnvelopeAttribute : ResultFilterAttribute
         objResult.Value = dict;
 
         base.OnResultExecuting(context);
+    }
+}
+
+/// <summary>
+/// Blocks cross-site / cross-origin state-changing requests (<c>POST</c>, <c>PUT</c>, <c>DELETE</c>, <c>PATCH</c>)
+/// against <c>/StreamFlix/*</c> endpoints — protecting LAN-bypassed households, OIDC handoff cookies, and Guest Pass cookies against CSRF.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
+public sealed class StreamFlixSameOriginGuardAttribute : ActionFilterAttribute
+{
+    public override void OnActionExecuting(ActionExecutingContext context)
+    {
+        var req = context.HttpContext.Request;
+        if (HttpMethods.IsGet(req.Method) || HttpMethods.IsHead(req.Method) || HttpMethods.IsOptions(req.Method))
+        {
+            base.OnActionExecuting(context);
+            return;
+        }
+
+        if (!IsSameOriginOrNativeRequest(
+            req.Host.Value,
+            req.Headers["X-Forwarded-Host"].ToString(),
+            req.Headers["Origin"].ToString(),
+            req.Headers["Sec-Fetch-Site"].ToString()))
+        {
+            context.Result = new ObjectResult(new
+            {
+                ok = false,
+                verified = false,
+                code = "cross_origin_forbidden",
+                errorCode = StreamFlixErrorCodes.CrossOriginForbidden,
+                message = "Cross-origin state-changing request rejected for security.",
+            })
+            {
+                StatusCode = StatusCodes.Status403Forbidden,
+            };
+            return;
+        }
+
+        base.OnActionExecuting(context);
+    }
+
+    public static bool IsSameOriginOrNativeRequest(
+        string? requestHost,
+        string? forwardedHost,
+        string? originHeader,
+        string? secFetchSiteHeader)
+    {
+        var secSite = (secFetchSiteHeader ?? string.Empty).Trim();
+        if (string.Equals(secSite, "cross-site", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var origin = (originHeader ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(origin))
+        {
+            return true;
+        }
+
+        // Sandboxed cross-site iframes send literal "Origin: null"
+        if (string.Equals(origin, "null", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        // Native desktop/mobile WebView shells (e.g. JMP file://, qrc://, capacitor://, tauri://)
+        if (origin.StartsWith("file:", StringComparison.OrdinalIgnoreCase)
+            || origin.StartsWith("qrc:", StringComparison.OrdinalIgnoreCase)
+            || origin.StartsWith("app:", StringComparison.OrdinalIgnoreCase)
+            || origin.StartsWith("capacitor:", StringComparison.OrdinalIgnoreCase)
+            || origin.StartsWith("tauri:", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (!Uri.TryCreate(origin, UriKind.Absolute, out var originUri))
+        {
+            return false;
+        }
+
+        var originAuth = originUri.Authority;
+        var reqHostClean = (requestHost ?? string.Empty).Trim();
+        if (!string.IsNullOrEmpty(reqHostClean) && AuthoritiesMatch(originUri, reqHostClean))
+        {
+            return true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(forwardedHost))
+        {
+            foreach (var fh in forwardedHost.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (AuthoritiesMatch(originUri, fh))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return string.IsNullOrEmpty(reqHostClean) && !string.IsNullOrEmpty(originAuth);
+    }
+
+    private static bool AuthoritiesMatch(Uri originUri, string candidateHostPort)
+    {
+        if (string.Equals(originUri.Authority, candidateHostPort, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        // Handle default port normalization when proxy strips :443 or :80 from Host header
+        if (originUri.IsDefaultPort && string.Equals(originUri.Host, candidateHostPort, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (Uri.TryCreate($"{originUri.Scheme}://{candidateHostPort}", UriKind.Absolute, out var candUri))
+        {
+            return string.Equals(originUri.Host, candUri.Host, StringComparison.OrdinalIgnoreCase)
+                && originUri.Port == candUri.Port;
+        }
+
+        return false;
     }
 }

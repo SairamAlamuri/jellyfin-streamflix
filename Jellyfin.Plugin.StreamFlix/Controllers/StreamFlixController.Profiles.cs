@@ -1648,6 +1648,8 @@ public partial class StreamFlixController
             uiPrefsCustomized = p.UiPrefsCustomized,
             visualPresetOverride = string.IsNullOrWhiteSpace(p.VisualPresetOverride) ? string.Empty : NormalizeVisualPreset(p.VisualPresetOverride),
             cardDensityOverride = string.IsNullOrWhiteSpace(p.CardDensityOverride) ? string.Empty : NormalizeCardDensity(p.CardDensityOverride),
+            uiScaleOverride = string.IsNullOrWhiteSpace(p.UiScaleOverride) ? string.Empty : NormalizeUiScale(p.UiScaleOverride),
+            uiLanguageOverride = string.IsNullOrWhiteSpace(p.UiLanguageOverride) ? string.Empty : NormalizeUiLanguage(p.UiLanguageOverride),
             customHomeRowOrder = NormalizeHomeRowIds(p.CustomHomeRowOrder),
             customHomeHiddenRows = NormalizeHomeRowIds(p.CustomHomeHiddenRows),
             customNavHiddenBuiltIns = NormalizeNavHiddenBuiltIns(p.CustomNavHiddenBuiltIns),
@@ -1715,6 +1717,8 @@ public partial class StreamFlixController
                 profile.UiPrefsCustomized = false;
                 profile.VisualPresetOverride = string.Empty;
                 profile.CardDensityOverride = string.Empty;
+                profile.UiScaleOverride = string.Empty;
+                profile.UiLanguageOverride = string.Empty;
                 profile.CustomHomeRowOrder = new List<string>();
                 profile.CustomHomeHiddenRows = new List<string>();
                 profile.CustomNavHiddenBuiltIns = new List<string>();
@@ -1736,6 +1740,20 @@ public partial class StreamFlixController
                     profile.CardDensityOverride = string.IsNullOrWhiteSpace(request.CardDensity)
                         ? string.Empty
                         : NormalizeCardDensity(request.CardDensity);
+                }
+
+                if (request.UiScale != null)
+                {
+                    profile.UiScaleOverride = string.IsNullOrWhiteSpace(request.UiScale)
+                        ? string.Empty
+                        : NormalizeUiScale(request.UiScale);
+                }
+
+                if (request.UiLanguage != null)
+                {
+                    profile.UiLanguageOverride = string.IsNullOrWhiteSpace(request.UiLanguage)
+                        ? string.Empty
+                        : NormalizeUiLanguage(request.UiLanguage);
                 }
 
                 if (request.HomeRowOrder != null)

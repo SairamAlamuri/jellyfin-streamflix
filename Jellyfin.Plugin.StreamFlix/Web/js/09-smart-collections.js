@@ -13,7 +13,7 @@
         d = d || state.hubData || {};
         var movies = (d.allMovies || []).filter(function (it) { return it && it.Id; });
         var series = (d.allSeries || []).filter(function (it) { return it && it.Id; });
-        var sig = movies.length + ':' + series.length + ':' + (movies[0] ? movies[0].Id : '') + ':' + (series[0] ? series[0].Id : '');
+        var sig = movies.length + ':' + series.length + ':' + (movies[0] ? movies[0].Id : '') + ':' + (series[0] ? series[0].Id : '') + ':' + getEffectiveUiLanguage();
         if (state.smartCache && state.smartCache.sig === sig && state.smartCache.movies === d.allMovies) {
             return state.smartCache.rows;
         }
@@ -33,10 +33,10 @@
 
         var acclaimedMovies = movies.filter(function (it) { return rated(it, 7.5); }).sort(smartByRating);
         var acclaimedShows = series.filter(function (it) { return rated(it, 7.5); }).sort(smartByRating);
-        add('smart-acclaimed', 'Critically Acclaimed', movies.concat(series).filter(function (it) { return rated(it, 7.5); }).sort(smartByRating), 'home');
+        add('smart-acclaimed', sfT('row_acclaimed'), movies.concat(series).filter(function (it) { return rated(it, 7.5); }).sort(smartByRating), 'home');
         add('smart-acclaimed-movies', 'Critically Acclaimed Movies', acclaimedMovies, 'movies');
         add('smart-acclaimed-shows', 'Critically Acclaimed Shows', acclaimedShows, 'series');
-        add('smart-gems', 'Hidden Gems', movies.concat(series).filter(function (it) {
+        add('smart-gems', sfT('row_gems'), movies.concat(series).filter(function (it) {
             return !played(it) && rated(it, 7) && oldEnough(it);
         }).sort(smartByRating), 'home');
         add('smart-short', 'Under 90 Minutes', movies.filter(function (it) {
@@ -544,6 +544,8 @@
                 rec.uiPrefsCustomized = false;
                 rec.visualPresetOverride = '';
                 rec.cardDensityOverride = '';
+                rec.uiScaleOverride = '';
+                rec.uiLanguageOverride = '';
                 rec.customHomeRowOrder = [];
                 rec.customHomeHiddenRows = [];
                 rec.customNavHiddenBuiltIns = [];
@@ -553,6 +555,8 @@
                 rec.uiPrefsCustomized = true;
                 if (payload.visualPreset !== undefined) { rec.visualPresetOverride = payload.visualPreset || ''; }
                 if (payload.cardDensity !== undefined) { rec.cardDensityOverride = payload.cardDensity || ''; }
+                if (payload.uiScale !== undefined) { rec.uiScaleOverride = payload.uiScale || ''; }
+                if (payload.uiLanguage !== undefined) { rec.uiLanguageOverride = payload.uiLanguage || ''; }
                 if (Array.isArray(payload.homeRowOrder)) { rec.customHomeRowOrder = payload.homeRowOrder.slice(); }
                 if (Array.isArray(payload.homeHiddenRows)) { rec.customHomeHiddenRows = payload.homeHiddenRows.slice(); }
                 if (Array.isArray(payload.navHiddenBuiltIns)) { rec.customNavHiddenBuiltIns = payload.navHiddenBuiltIns.slice(); }
@@ -597,6 +601,8 @@
         syncProfileUiPreferencesToServer({
             visualPreset: (localVis && localVis.customized && localVis.preset) ? localVis.preset : '',
             cardDensity: (localVis && localVis.customized && localVis.density) ? localVis.density : '',
+            uiScale: (localVis && localVis.customized && localVis.uiScale) ? localVis.uiScale : '',
+            uiLanguage: (localVis && localVis.customized && localVis.uiLanguage) ? localVis.uiLanguage : '',
             homeRowOrder: (localRow && localRow.customized && Array.isArray(localRow.order)) ? localRow.order : [],
             homeHiddenRows: (localRow && localRow.customized && Array.isArray(localRow.hiddenRows)) ? localRow.hiddenRows : [],
             navHiddenBuiltIns: (localNav && localNav.customized && Array.isArray(localNav.hiddenBuiltIns)) ? localNav.hiddenBuiltIns : [],
@@ -1001,7 +1007,7 @@
             });
         }
 
-        var pills = [{ id: 'all', label: 'Home', hide: false }];
+        var pills = [{ id: 'all', label: sfT('nav_home'), hide: false }];
         var moviesBeforeSeries = false;
         if (d.userHomePreferences && Array.isArray(d.userHomePreferences.orderedViews) && d.userHomePreferences.orderedViews.length > 0) {
             var firstMoviesPos = -1;
@@ -1020,27 +1026,27 @@
         }
         if (moviesBeforeSeries) {
             if (!hiddenBuiltInMap.movies && !suppressBuiltIn.movies) {
-                pills.push({ id: 'movies', label: 'Movies', hide: !d.allMovies.length });
+                pills.push({ id: 'movies', label: sfT('nav_movies'), hide: !d.allMovies.length });
             }
             if (!hiddenBuiltInMap.series && !suppressBuiltIn.series) {
-                pills.push({ id: 'series', label: 'Shows', hide: !d.allSeries.length });
+                pills.push({ id: 'series', label: sfT('nav_shows'), hide: !d.allSeries.length });
             }
         } else {
             if (!hiddenBuiltInMap.series && !suppressBuiltIn.series) {
-                pills.push({ id: 'series', label: 'Shows', hide: !d.allSeries.length });
+                pills.push({ id: 'series', label: sfT('nav_shows'), hide: !d.allSeries.length });
             }
             if (!hiddenBuiltInMap.movies && !suppressBuiltIn.movies) {
-                pills.push({ id: 'movies', label: 'Movies', hide: !d.allMovies.length });
+                pills.push({ id: 'movies', label: sfT('nav_movies'), hide: !d.allMovies.length });
             }
         }
         if (!hiddenBuiltInMap.hot) {
-            pills.push({ id: 'hot', label: 'New & Popular', hide: !(d.allMovies.length || d.allSeries.length) });
+            pills.push({ id: 'hot', label: sfT('nav_hot'), hide: !(d.allMovies.length || d.allSeries.length) });
         }
 
         var liveTvAllowed = typeof isLiveTvEnabledForCurrentProfile === 'function' && isLiveTvEnabledForCurrentProfile();
         if (liveTvAllowed && !hiddenBuiltInMap.livetv) {
             var ltvForbidden = Boolean(state.liveTvData && state.liveTvData.forbidden);
-            pills.push({ id: 'livetv', label: 'Live TV', hide: ltvForbidden });
+            pills.push({ id: 'livetv', label: sfT('nav_livetv'), hide: ltvForbidden });
         }
 
         eligibleViews.forEach(function (v) {
@@ -1060,17 +1066,17 @@
         if (!hiddenBuiltInMap.collections && !suppressBuiltIn.collections) {
             pills.push({
                 id: 'collections',
-                label: 'Collections',
+                label: sfT('nav_collections'),
                 hide: !d.collectionsItems.length && !(hasExplicitPillPrefs || hasServerHiddenBuiltIns)
             });
         }
         // Top 10 already lives on Home and inside New & Popular -> Trending; keep top nav uncluttered unless New & Popular is hidden or user opted in
         var showTop10Tab = !hiddenBuiltInMap.top10 && (Boolean(hiddenBuiltInMap.hot) || hasExplicitPillPrefs);
         if (showTop10Tab) {
-            pills.push({ id: 'top10', label: 'Top 10', hide: !d.top10Items.length });
+            pills.push({ id: 'top10', label: sfT('nav_top10'), hide: !d.top10Items.length });
         }
         if (!hiddenBuiltInMap.mylist) {
-            pills.push({ id: 'mylist', label: 'My List', hide: false });
+            pills.push({ id: 'mylist', label: sfT('nav_mylist'), hide: false });
         }
         return pills;
     }
@@ -1081,11 +1087,13 @@
             return null;
         }
         var rec = findServerProfileConfigRecord(pid);
-        if (rec && rec.uiPrefsCustomized && (rec.visualPresetOverride || rec.cardDensityOverride)) {
+        if (rec && rec.uiPrefsCustomized && (rec.visualPresetOverride || rec.cardDensityOverride || rec.uiScaleOverride || rec.uiLanguageOverride)) {
             return {
                 customized: true,
                 preset: rec.visualPresetOverride || '',
-                density: rec.cardDensityOverride || ''
+                density: rec.cardDensityOverride || '',
+                uiScale: rec.uiScaleOverride || '',
+                uiLanguage: rec.uiLanguageOverride || ''
             };
         }
         var stored = loadJson(VISUAL_PREF_PREFIX + pid, null);
@@ -1111,30 +1119,47 @@
         var preset = (rawPreset === 'oled' || rawPreset === 'glass' || rawPreset === 'midnight') ? rawPreset : 'netflix';
         var rawDensity = String((prof && prof.density) || cfg.cardDensity || 'standard').trim().toLowerCase();
         var density = (rawDensity === 'compact' || rawDensity === 'large') ? rawDensity : 'standard';
+        var rawScale = String((prof && prof.uiScale) || cfg.uiScale || 'standard').trim().toLowerCase();
+        var uiScale = rawScale === 'large' ? 'large' : 'standard';
+        var rawLang = String((prof && prof.uiLanguage) || cfg.uiLanguage || 'auto').trim().toLowerCase();
+        var uiLanguage = normalizeUiLanguageCode(rawLang);
         return {
             preset: preset,
             density: density,
+            uiScale: uiScale,
+            uiLanguage: uiLanguage,
+            resolvedLang: getEffectiveUiLanguage(uiLanguage !== 'auto' ? uiLanguage : undefined),
             customized: Boolean(prof && prof.customized)
         };
     }
 
-    function applyVisualPresetAndDensity(overridePreset, overrideDensity) {
+    function applyVisualPresetAndDensity(overridePreset, overrideDensity, overrideUiScale, overrideUiLanguage) {
         if (!document.body) {
             return;
         }
         if (typeof isAdminConfigRoute === 'function' && isAdminConfigRoute()) {
             document.body.removeAttribute('data-bfx-preset');
             document.body.removeAttribute('data-bfx-density');
+            document.body.removeAttribute('data-bfx-ui-size');
+            document.body.removeAttribute('data-bfx-lang');
             return;
         }
         var eff = getEffectiveVisualPrefs();
         var p = overridePreset || eff.preset;
         var d = overrideDensity || eff.density;
+        var s = (overrideUiScale === 'large' || overrideUiScale === 'standard') ? overrideUiScale : eff.uiScale;
+        var lang = overrideUiLanguage ? getEffectiveUiLanguage(overrideUiLanguage) : eff.resolvedLang;
         if (document.body.getAttribute('data-bfx-preset') !== p) {
             document.body.setAttribute('data-bfx-preset', p);
         }
         if (document.body.getAttribute('data-bfx-density') !== d) {
             document.body.setAttribute('data-bfx-density', d);
+        }
+        if (document.body.getAttribute('data-bfx-ui-size') !== s) {
+            document.body.setAttribute('data-bfx-ui-size', s);
+        }
+        if (document.body.getAttribute('data-bfx-lang') !== lang) {
+            document.body.setAttribute('data-bfx-lang', lang);
         }
     }
 
@@ -1198,6 +1223,8 @@
         var effVisual = getEffectiveVisualPrefs();
         var draftPreset = effVisual.preset;
         var draftDensity = effVisual.density;
+        var draftUiScale = effVisual.uiScale;
+        var draftUiLanguage = (profVisualPrefs && profVisualPrefs.uiLanguage) ? normalizeUiLanguageCode(profVisualPrefs.uiLanguage) : effVisual.uiLanguage;
         var effRowPlan = getEffectiveHomeRowPlan();
         var draftRowOrder = effRowPlan.order.slice();
         var draftRowHidden = {};
@@ -1208,6 +1235,10 @@
             { id: 'oled', label: 'OLED Pure Black', sub: 'True #000000 pitch black', swatch: '#000000' },
             { id: 'glass', label: 'Cinema Glass', sub: 'Frosted sapphire glow', swatch: '#0d1526' },
             { id: 'midnight', label: 'Prime Midnight', sub: 'Deep slate theater', swatch: '#0f172a' }
+        ];
+        var uiScaleSpecs = [
+            { id: 'standard', label: sfT('ui_size_standard') },
+            { id: 'large', label: sfT('ui_size_large') }
         ];
         var densitySpecs = [
             { id: 'compact', label: 'Compact' },
@@ -1222,9 +1253,17 @@
                 + '  <span class="bfx-preset-copy"><b>' + escapeHtml(ps.label) + '</b><small>' + escapeHtml(ps.sub) + '</small></span>'
                 + '</button>';
         }).join('');
+        var uiScaleHtml = uiScaleSpecs.map(function (us) {
+            var act = us.id === draftUiScale ? ' is-active' : '';
+            return '<button type="button" class="bfx-density-pill' + act + '" data-vis-uiscale="' + us.id + '">' + escapeHtml(us.label) + '</button>';
+        }).join('');
         var densityHtml = densitySpecs.map(function (ds) {
             var act = ds.id === draftDensity ? ' is-active' : '';
             return '<button type="button" class="bfx-density-pill' + act + '" data-vis-density="' + ds.id + '">' + escapeHtml(ds.label) + '</button>';
+        }).join('');
+        var langOptionsHtml = SF_SUPPORTED_LANGUAGES.map(function (lg) {
+            var sel = lg.code === draftUiLanguage ? ' selected' : '';
+            return '<option value="' + escapeHtml(lg.code) + '"' + sel + '>' + escapeHtml(lg.label) + '</option>';
         }).join('');
 
         var profName = (state.activeProfile && state.activeProfile.name) || 'this profile';
@@ -1233,13 +1272,15 @@
             + '  <div class="bfx-cs-head-ico">' + icon('sliders') + '</div>'
             + '  <div class="bfx-cs-head-copy">'
             + '    <h2>Appearance, Navigation &amp; Home Layout</h2>'
-            + '    <p class="streamflix-modal-text">Personalize visual preset, card density, top-bar categories, and Home screen row order for <strong>' + escapeHtml(profName) + '</strong>.</p>'
+            + '    <p class="streamflix-modal-text">Personalize visual preset, UI size, language, top-bar categories, and Home screen row order for <strong>' + escapeHtml(profName) + '</strong>.</p>'
             + '  </div>'
             + '</div>'
             + '<div class="bfx-nav-cust-section">'
-            + '  <div class="bfx-nav-cust-label">Visual Preset &amp; Poster Density</div>'
+            + '  <div class="bfx-nav-cust-label">Visual Preset, UI Size &amp; Language</div>'
             + '  <div class="bfx-preset-grid" id="bfx-vis-preset-grid">' + presetsHtml + '</div>'
+            + '  <div class="bfx-density-row"><span>' + escapeHtml(sfT('ui_size')) + '</span><div class="bfx-density-pills" id="bfx-vis-uiscale-pills">' + uiScaleHtml + '</div></div>'
             + '  <div class="bfx-density-row"><span>Card Size</span><div class="bfx-density-pills" id="bfx-vis-density-pills">' + densityHtml + '</div></div>'
+            + '  <div class="bfx-density-row"><span>' + escapeHtml(sfT('app_language')) + '</span><select id="bfx-vis-lang-select" class="streamflix-select" style="max-width:250px;padding:7px 12px;border-radius:10px;background:rgba(255,255,255,0.07);border:1px solid rgba(255,255,255,0.16);color:#fff;font-size:13px;">' + langOptionsHtml + '</select></div>'
             + '</div>'
             + '<div class="bfx-nav-cust-section">'
             + '  <div class="bfx-nav-cust-label">Built-In Tabs</div>'
@@ -1269,7 +1310,16 @@
                 Array.prototype.forEach.call(m.modal.querySelectorAll('[data-vis-preset]'), function (b) {
                     b.classList.toggle('is-active', b === pBtn);
                 });
-                applyVisualPresetAndDensity(draftPreset, draftDensity);
+                applyVisualPresetAndDensity(draftPreset, draftDensity, draftUiScale, draftUiLanguage);
+            });
+        });
+        Array.prototype.forEach.call(m.modal.querySelectorAll('[data-vis-uiscale]'), function (sBtn) {
+            sBtn.addEventListener('click', function () {
+                draftUiScale = sBtn.getAttribute('data-vis-uiscale') === 'large' ? 'large' : 'standard';
+                Array.prototype.forEach.call(m.modal.querySelectorAll('[data-vis-uiscale]'), function (b) {
+                    b.classList.toggle('is-active', b === sBtn);
+                });
+                applyVisualPresetAndDensity(draftPreset, draftDensity, draftUiScale, draftUiLanguage);
             });
         });
         Array.prototype.forEach.call(m.modal.querySelectorAll('[data-vis-density]'), function (dBtn) {
@@ -1278,9 +1328,16 @@
                 Array.prototype.forEach.call(m.modal.querySelectorAll('[data-vis-density]'), function (b) {
                     b.classList.toggle('is-active', b === dBtn);
                 });
-                applyVisualPresetAndDensity(draftPreset, draftDensity);
+                applyVisualPresetAndDensity(draftPreset, draftDensity, draftUiScale, draftUiLanguage);
             });
         });
+        var langSelectEl = m.modal.querySelector('#bfx-vis-lang-select');
+        if (langSelectEl) {
+            langSelectEl.addEventListener('change', function () {
+                draftUiLanguage = normalizeUiLanguageCode(langSelectEl.value);
+                applyVisualPresetAndDensity(draftPreset, draftDensity, draftUiScale, draftUiLanguage);
+            });
+        }
 
         var rowHostEl = m.modal.querySelector('#bfx-prof-home-rows-list');
         var liveTvOnNowAllowed = typeof isLiveTvEnabledForCurrentProfile === 'function' && isLiveTvEnabledForCurrentProfile();
@@ -1399,18 +1456,26 @@
                 saveProfileVisualPrefs({
                     customized: true,
                     preset: draftPreset,
-                    density: draftDensity
+                    density: draftDensity,
+                    uiScale: draftUiScale,
+                    uiLanguage: draftUiLanguage
                 });
                 syncProfileUiPreferencesToServer({
                     visualPreset: draftPreset,
                     cardDensity: draftDensity,
+                    uiScale: draftUiScale,
+                    uiLanguage: draftUiLanguage === 'auto' ? '' : draftUiLanguage,
                     homeRowOrder: draftRowOrder.slice(),
                     homeHiddenRows: nextHiddenRows,
                     navHiddenBuiltIns: nextHidden,
                     navLibraryIds: nextLibs,
                     navLibrariesConfigured: true
                 });
+                state.smartCache = null;
                 applyVisualPresetAndDensity();
+                if (typeof syncMobileDockState === 'function') {
+                    syncMobileDockState();
+                }
                 var savedMap = { netflix: 'Netflix Classic', oled: 'OLED Pure Black', glass: 'Cinema Glass', midnight: 'Prime Midnight' };
                 Array.prototype.forEach.call(document.querySelectorAll('[data-bfx-vis-preset-pill="1"]'), function (p) {
                     p.textContent = savedMap[draftPreset] || 'Netflix Classic';
@@ -3100,18 +3165,18 @@
         }).join('');
 
         var canSurprise = (d.allMovies.length + d.allSeries.length) >= 2;
-        var searchPlaceholder = isCurrentProfileSeerrAllowed() ? 'Titles, genres, or request…' : 'Titles, genres…';
+        var searchPlaceholder = isCurrentProfileSeerrAllowed() ? sfT('search_placeholder_req') : sfT('search_placeholder');
         var showClearBtn = Boolean(state.searchQuery || state.mobileSearchOpen);
         var subnavHtml = ''
             + '<div class="streamflix-subnav' + ((state.mobileSearchOpen || state.searchQuery) ? ' is-search-open' : '') + '">'
             + '  <nav class="streamflix-FilterPills" aria-label="Browse">' + pillsHtml + '</nav>'
             + '  <div class="streamflix-subnav-right">'
             + (canSurprise
-                ? '    <button type="button" id="streamflix-surprise-btn" class="streamflix-surprise-btn" data-bfx-tip="Surprise Me" aria-label="Surprise Me">' + icon('shuffle') + '<span>Surprise Me</span></button>'
+                ? '    <button type="button" id="streamflix-surprise-btn" class="streamflix-surprise-btn" data-bfx-tip="' + escapeHtml(sfT('surprise_me')) + '" aria-label="' + escapeHtml(sfT('surprise_me')) + '">' + icon('shuffle') + '<span>' + escapeHtml(sfT('surprise_me')) + '</span></button>'
                 : '')
             + '    <div class="streamflix-search-box' + (state.searchQuery ? ' has-value' : '') + '">'
             + '      <span class="streamflix-search-icon">' + icon('search') + '</span>'
-            + '      <input type="search" id="streamflix-live-search-input" class="streamflix-search-input" placeholder="' + escapeHtml(searchPlaceholder) + '" autocomplete="off" spellcheck="false" aria-label="Search" value="' + escapeHtml(state.searchQuery) + '" />'
+            + '      <input type="search" id="streamflix-live-search-input" class="streamflix-search-input" placeholder="' + escapeHtml(searchPlaceholder) + '" autocomplete="off" spellcheck="false" aria-label="' + escapeHtml(sfT('nav_search')) + '" value="' + escapeHtml(state.searchQuery) + '" />'
             + (showClearBtn
                 ? '      <button type="button" id="streamflix-search-clear-btn" class="streamflix-search-clear" title="Close search" aria-label="Close search">' + icon('close') + '</button>'
                 : '      <kbd class="streamflix-search-kbd" aria-hidden="true">/</kbd>')
@@ -3428,17 +3493,17 @@
                         return true;
                     });
                     return visibleMyMediaViews.length > 0
-                        ? buildRowHtml('mymedia', rowTitle('My Media'), visibleMyMediaViews.map(buildMyMediaCardHtml).join(''), { className: 'streamflix-row-wide bfx-row-mymedia' })
+                        ? buildRowHtml('mymedia', rowTitle(sfT('row_mymedia')), visibleMyMediaViews.map(buildMyMediaCardHtml).join(''), { className: 'streamflix-row-wide bfx-row-mymedia' })
                         : '';
                 },
                 resume: function () {
                     return d.resumeItems.length > 0
-                        ? buildRowHtml('resume', rowTitle('Continue Watching for ' + profileName), d.resumeItems.map(function (it) { return buildWideCardHtml(it, { removable: true }); }).join(''), { className: 'streamflix-row-wide' })
+                        ? buildRowHtml('resume', rowTitle(sfT('row_continue', { name: profileName })), d.resumeItems.map(function (it) { return buildWideCardHtml(it, { removable: true }); }).join(''), { className: 'streamflix-row-wide' })
                         : '';
                 },
                 nextup: function () {
                     return d.nextUpItems.length > 0
-                        ? buildRowHtml('nextup', rowTitle('Next Up'), d.nextUpItems.map(buildWideCardHtml).join(''), { className: 'streamflix-row-wide', link: 'series' })
+                        ? buildRowHtml('nextup', rowTitle(sfT('row_nextup')), d.nextUpItems.map(buildWideCardHtml).join(''), { className: 'streamflix-row-wide', link: 'series' })
                         : '';
                 },
                 latestmedia: function () {
@@ -3449,7 +3514,7 @@
                             if (lib && lib.id && Array.isArray(lib.items) && lib.items.length > 0) {
                                 latestOut += buildRowHtml(
                                     'latest-' + lib.id,
-                                    rowTitle('Recently Added in ' + (lib.name || 'Library')),
+                                    rowTitle(sfT('row_recent_in', { name: lib.name || 'Library' })),
                                     lib.items.map(buildPosterCardHtml).join(''),
                                     { link: 'lib:' + lib.id }
                                 );
@@ -3464,10 +3529,10 @@
                             || getEligibleUserLibraryViews(d).some(function (v) { return !exSet[normalizeGuid(v.Id)]; });
                         if (anyEligibleNotExcluded) {
                             if (d.recentMovies.length > 0) {
-                                latestOut += buildRowHtml('movies', rowTitle('New Movies'), d.recentMovies.map(buildPosterCardHtml).join(''), { link: 'movies' });
+                                latestOut += buildRowHtml('movies', rowTitle(sfT('row_new_movies')), d.recentMovies.map(buildPosterCardHtml).join(''), { link: 'movies' });
                             }
                             if (d.recentSeries.length > 0) {
-                                latestOut += buildRowHtml('series', rowTitle('New Shows'), d.recentSeries.map(buildPosterCardHtml).join(''), { link: 'series' });
+                                latestOut += buildRowHtml('series', rowTitle(sfT('row_new_shows')), d.recentSeries.map(buildPosterCardHtml).join(''), { link: 'series' });
                             }
                         }
                     }
@@ -3515,13 +3580,13 @@
                         });
                     }
                     return homeLtvPool.length > 0
-                        ? buildRowHtml('livetv-home', rowTitle('Live TV · On Now'), homeLtvPool.slice(0, 16).map(function (c) { return buildLiveTvCardHtml(c, 'channel'); }).join(''), { className: 'streamflix-row-wide bfx-row-livetv', link: 'livetv' })
+                        ? buildRowHtml('livetv-home', rowTitle(sfT('row_livetv_now')), homeLtvPool.slice(0, 16).map(function (c) { return buildLiveTvCardHtml(c, 'channel'); }).join(''), { className: 'streamflix-row-wide bfx-row-livetv', link: 'livetv' })
                         : '';
                 },
                 personal: function () {
                     var pOut = '';
                     if (pr.topPicks.length > 0) {
-                        pOut += buildRowHtml('toppicks', 'Top Picks for ' + escapeHtml(profileName), pr.topPicks.map(buildPosterCardHtml).join(''), { className: 'streamflix-row-personal' });
+                        pOut += buildRowHtml('toppicks', escapeHtml(sfT('row_top_picks', { name: profileName })), pr.topPicks.map(buildPosterCardHtml).join(''), { className: 'streamflix-row-personal' });
                     }
                     pOut += becauseRow(pr.because[0], 0);
                     if (!rowPlan.isDefaultOrder) {
@@ -3536,7 +3601,7 @@
                 },
                 mylist: function () {
                     return d.favoriteItems.length > 0
-                        ? buildRowHtml('mylist', rowTitle('My List'), d.favoriteItems.map(buildPosterCardHtml).join(''), { link: 'mylist' })
+                        ? buildRowHtml('mylist', rowTitle(sfT('nav_mylist')), d.favoriteItems.map(buildPosterCardHtml).join(''), { link: 'mylist' })
                         : '';
                 },
                 acclaimed: function () {
@@ -3544,7 +3609,7 @@
                 },
                 movies: function () {
                     var mOut = d.recentMovies.length > 0
-                        ? buildRowHtml('movies', rowTitle('New Movies'), d.recentMovies.map(buildPosterCardHtml).join(''), { link: 'movies' })
+                        ? buildRowHtml('movies', rowTitle(sfT('row_new_movies')), d.recentMovies.map(buildPosterCardHtml).join(''), { link: 'movies' })
                         : '';
                     if (rowPlan.isDefaultOrder && !rowPlan.hiddenMap.personal) {
                         mOut += becauseRow(pr.because[1], 1);
@@ -3553,7 +3618,7 @@
                 },
                 series: function () {
                     return d.recentSeries.length > 0
-                        ? buildRowHtml('series', rowTitle('New Shows'), d.recentSeries.map(buildPosterCardHtml).join(''), { link: 'series' })
+                        ? buildRowHtml('series', rowTitle(sfT('row_new_shows')), d.recentSeries.map(buildPosterCardHtml).join(''), { link: 'series' })
                         : '';
                 },
                 gems: function () {
@@ -3561,12 +3626,12 @@
                 },
                 collections: function () {
                     return d.collectionsItems.length > 0
-                        ? buildRowHtml('collections', rowTitle('Collections'), d.collectionsItems.map(buildPosterCardHtml).join(''), { link: 'collections' })
+                        ? buildRowHtml('collections', rowTitle(sfT('nav_collections')), d.collectionsItems.map(buildPosterCardHtml).join(''), { link: 'collections' })
                         : '';
                 },
                 watchagain: function () {
                     return pr.watchAgain.length > 0
-                        ? buildRowHtml('watchagain', rowTitle('Watch It Again'), pr.watchAgain.map(buildPosterCardHtml).join(''))
+                        ? buildRowHtml('watchagain', rowTitle(sfT('row_watch_again')), pr.watchAgain.map(buildPosterCardHtml).join(''))
                         : '';
                 }
             };
@@ -4050,8 +4115,8 @@
                     ? '<div class="streamflix-hero-progress"><div class="streamflix-hero-progress-bar"><span style="width:' + resumePct + '%;"></span></div><span>' + escapeHtml(formatTimeLeft(item)) + '</span></div>'
                     : '')
                 + '  <div class="streamflix-hero-actions">'
-                + '    <button type="button" class="streamflix-hero-play" id="streamflix-hero-play-btn">' + iconLabel('play', hasResume ? 'Resume' : 'Play') + '</button>'
-                + '    <button type="button" class="streamflix-hero-secondary" id="streamflix-hero-info-btn">' + iconLabel('info', 'More Info') + '</button>'
+                + '    <button type="button" class="streamflix-hero-play" id="streamflix-hero-play-btn">' + iconLabel('play', hasResume ? sfT('resume') : sfT('play')) + '</button>'
+                + '    <button type="button" class="streamflix-hero-secondary" id="streamflix-hero-info-btn">' + iconLabel('info', sfT('more_info')) + '</button>'
                 + '    <button type="button" class="streamflix-hero-icon-btn' + (isFav ? ' active' : '') + '" id="streamflix-hero-fav-btn" title="' + (isFav ? 'Remove from My List' : 'Add to My List') + '" aria-label="' + (isFav ? 'Remove from My List' : 'Add to My List') + '">' + icon(isFav ? 'check' : 'plus') + '</button>'
                 + '    <button type="button" class="streamflix-hero-icon-btn bfx-hero-mute-btn is-hidden" id="streamflix-hero-mute-btn" title="' + (state.heroPreviewMuted !== false ? 'Unmute preview' : 'Mute preview') + '" aria-label="' + (state.heroPreviewMuted !== false ? 'Unmute preview' : 'Mute preview') + '">' + icon(state.heroPreviewMuted !== false ? 'volumeOff' : 'volume') + '</button>'
                 + '  </div>'

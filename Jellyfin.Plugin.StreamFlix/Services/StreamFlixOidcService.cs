@@ -109,6 +109,8 @@ public static class StreamFlixOidcService
         public string? AuthRedirectUrl { get; set; }
 
         public string? LoginHint { get; set; }
+
+        public int InvalidPollAttempts { get; set; }
     }
 
     public static string GetDisplayProviderName(PluginConfiguration config)
@@ -461,6 +463,12 @@ public static class StreamFlixOidcService
 
             if (!CryptographicOperations.FixedTimeEquals(candidateHash, flow.PollSecretHash))
             {
+                flow.InvalidPollAttempts++;
+                if (flow.InvalidPollAttempts >= 5)
+                {
+                    PendingOidcFlows.TryRemove(cleanState, out _);
+                }
+
                 return new OidcPollResult("invalid", null, "Invalid OIDC poll secret.");
             }
 

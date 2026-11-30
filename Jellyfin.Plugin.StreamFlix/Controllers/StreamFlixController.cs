@@ -51,6 +51,7 @@ namespace Jellyfin.Plugin.StreamFlix.Controllers;
 /// </remarks>
 [ApiController]
 [Route("StreamFlix")]
+[StreamFlixSameOriginGuard]
 [StreamFlixErrorEnvelope]
 public partial class StreamFlixController : ControllerBase
 {
@@ -301,6 +302,8 @@ public partial class StreamFlixController : ControllerBase
             config.EnableSkipIntro = request.EnableSkipIntro;
             config.VisualPreset = NormalizeVisualPreset(request.VisualPreset);
             config.CardDensity = NormalizeCardDensity(request.CardDensity);
+            config.UiScale = NormalizeUiScale(request.UiScale);
+            config.UiLanguage = NormalizeUiLanguage(request.UiLanguage);
             config.MigratedHeroYouTubeTrailers = true;
             if (request.HomeRowOrder != null)
             {
@@ -824,6 +827,8 @@ public partial class StreamFlixController : ControllerBase
             enableSkipIntro = config.EnableSkipIntro,
             visualPreset = NormalizeVisualPreset(config.VisualPreset),
             cardDensity = NormalizeCardDensity(config.CardDensity),
+            uiScale = NormalizeUiScale(config.UiScale),
+            uiLanguage = NormalizeUiLanguage(config.UiLanguage),
             homeRowOrder = NormalizeHomeRowIds(config.HomeRowOrder),
             homeHiddenRows = NormalizeHomeRowIds(config.HomeHiddenRows),
             showLibrariesInNav = config.ShowLibrariesInNav,
@@ -858,6 +863,41 @@ public partial class StreamFlixController : ControllerBase
             "compact" => "compact",
             "large" => "large",
             _ => "standard",
+        };
+    }
+
+    internal static string NormalizeUiScale(string? raw)
+    {
+        var clean = (raw ?? string.Empty).Trim().ToLowerInvariant();
+        return clean == "large" ? "large" : "standard";
+    }
+
+    internal static string NormalizeUiLanguage(string? raw)
+    {
+        var clean = (raw ?? string.Empty).Trim().ToLowerInvariant();
+        if (clean.Length == 0 || clean == "auto")
+        {
+            return "auto";
+        }
+
+        var primary = clean.Split('-', '_')[0];
+        return primary switch
+        {
+            "en" => "en",
+            "es" => "es",
+            "fr" => "fr",
+            "de" => "de",
+            "pt" => "pt",
+            "it" => "it",
+            "nl" => "nl",
+            "pl" => "pl",
+            "ru" => "ru",
+            "tr" => "tr",
+            "ja" => "ja",
+            "ko" => "ko",
+            "zh" => "zh",
+            "ar" => "ar",
+            _ => "auto",
         };
     }
 
@@ -921,8 +961,18 @@ public partial class StreamFlixController : ControllerBase
 
     private void SetNoStoreSecurityHeaders()
     {
-        Response.Headers["Cache-Control"] = "no-store";
+        Response.Headers["Cache-Control"] = "no-store, max-age=0";
+        Response.Headers["Pragma"] = "no-cache";
         Response.Headers["X-Content-Type-Options"] = "nosniff";
+        Response.Headers["Referrer-Policy"] = "no-referrer";
+        Response.Headers["X-Frame-Options"] = "SAMEORIGIN";
+    }
+
+    private void SetStrictAuthHtmlHeaders()
+    {
+        SetNoStoreSecurityHeaders();
+        Response.Headers["X-Frame-Options"] = "DENY";
+        Response.Headers["Content-Security-Policy"] = "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
     }
 
     private static object BuildAdminConfigResponse(PluginConfiguration config)
@@ -957,6 +1007,8 @@ public partial class StreamFlixController : ControllerBase
             enableSkipIntro = config.EnableSkipIntro,
             visualPreset = NormalizeVisualPreset(config.VisualPreset),
             cardDensity = NormalizeCardDensity(config.CardDensity),
+            uiScale = NormalizeUiScale(config.UiScale),
+            uiLanguage = NormalizeUiLanguage(config.UiLanguage),
             homeRowOrder = NormalizeHomeRowIds(config.HomeRowOrder),
             homeHiddenRows = NormalizeHomeRowIds(config.HomeHiddenRows),
             showLibrariesInNav = config.ShowLibrariesInNav,

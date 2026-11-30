@@ -42,6 +42,9 @@ public static class StreamFlixSessionService
     private static readonly ConcurrentDictionary<string, RateWindowState> FlowRateWindows = new(StringComparer.OrdinalIgnoreCase);
 
     private const int MaxAttemptMapEntries = 2048;
+    private const int MaxSignedTokenLength = 4096;
+    private const int MinSigningKeyBytes = 32;
+    private static readonly TimeSpan MaxAllowedTokenHorizon = TimeSpan.FromDays(366);
 
     private static readonly object KeyLock = new();
 
@@ -444,13 +447,15 @@ public static class StreamFlixSessionService
     public static T? VerifyShortLivedPayload<T>(PluginConfiguration config, string purpose, string? token)
         where T : class
     {
-        if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(config.SessionSigningKey))
+        if (string.IsNullOrWhiteSpace(token)
+            || token.Length > MaxSignedTokenLength
+            || string.IsNullOrWhiteSpace(config.SessionSigningKey))
         {
             return null;
         }
 
         var parts = token.Trim().Split('.');
-        if (parts.Length != 2)
+        if (parts.Length != 2 || parts[0].Length == 0 || parts[1].Length == 0)
         {
             return null;
         }
@@ -458,6 +463,11 @@ public static class StreamFlixSessionService
         try
         {
             var key = Convert.FromBase64String(config.SessionSigningKey);
+            if (key.Length < MinSigningKeyBytes)
+            {
+                return null;
+            }
+
             var expected = Sign(key, purpose + ":" + parts[0]);
             var provided = Base64UrlDecode(parts[1]);
             if (!CryptographicOperations.FixedTimeEquals(expected, provided))
@@ -487,13 +497,15 @@ public static class StreamFlixSessionService
     /// </summary>
     public static SessionInfo? Validate(PluginConfiguration config, string? token)
     {
-        if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(config.SessionSigningKey))
+        if (string.IsNullOrWhiteSpace(token)
+            || token.Length > MaxSignedTokenLength
+            || string.IsNullOrWhiteSpace(config.SessionSigningKey))
         {
             return null;
         }
 
         var parts = token.Trim().Split('.');
-        if (parts.Length != 2)
+        if (parts.Length != 2 || parts[0].Length == 0 || parts[1].Length == 0)
         {
             return null;
         }
@@ -501,6 +513,11 @@ public static class StreamFlixSessionService
         try
         {
             var key = Convert.FromBase64String(config.SessionSigningKey);
+            if (key.Length < MinSigningKeyBytes)
+            {
+                return null;
+            }
+
             var expected = Sign(key, parts[0]);
             var provided = Base64UrlDecode(parts[1]);
             if (!CryptographicOperations.FixedTimeEquals(expected, provided))
@@ -514,8 +531,9 @@ public static class StreamFlixSessionService
                 return null;
             }
 
+            var nowUtc = DateTimeOffset.UtcNow;
             var expires = DateTimeOffset.FromUnixTimeSeconds(payload.X);
-            if (expires <= DateTimeOffset.UtcNow)
+            if (expires <= nowUtc || expires > nowUtc.Add(MaxAllowedTokenHorizon))
             {
                 return null;
             }
@@ -985,9 +1003,27 @@ public static class StreamFlixSessionService
     {
         lock (KeyLock)
         {
-            if (string.IsNullOrWhiteSpace(config.SessionSigningKey))
+            byte[]? decoded = null;
+            if (!string.IsNullOrWhiteSpace(config.SessionSigningKey))
             {
-                config.SessionSigningKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+                try
+                {
+                    var candidate = Convert.FromBase64String(config.SessionSigningKey);
+                    if (candidate.Length >= MinSigningKeyBytes)
+                    {
+                        decoded = candidate;
+                    }
+                }
+                catch (FormatException)
+                {
+                    decoded = null;
+                }
+            }
+
+            if (decoded == null)
+            {
+                decoded = RandomNumberGenerator.GetBytes(32);
+                config.SessionSigningKey = Convert.ToBase64String(decoded);
                 if (config.SessionVersion <= 0)
                 {
                     config.SessionVersion = 1;
@@ -996,7 +1032,7 @@ public static class StreamFlixSessionService
                 Plugin.Instance?.SaveConfiguration();
             }
 
-            return Convert.FromBase64String(config.SessionSigningKey);
+            return decoded;
         }
     }
 

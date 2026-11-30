@@ -82,6 +82,32 @@ public partial class StreamFlixController
             });
         }
 
+        if (username.Length > 128 || request.Password.Length > 512)
+        {
+            return BadRequest(new
+            {
+                verified = false,
+                code = "invalid_credentials",
+                errorCode = StreamFlixErrorCodes.InvalidCredentials,
+                message = "Username or password exceeds maximum allowed length.",
+            });
+        }
+
+        var targetLockKey = "adm_recovery_target|" + username.ToLowerInvariant();
+        if (StreamFlixSessionService.IsLoginLockedOut(targetLockKey, out var targetRetryAfter))
+        {
+            var secs = Math.Max(1, (int)Math.Ceiling(targetRetryAfter.TotalSeconds));
+            Response.Headers["Retry-After"] = secs.ToString(CultureInfo.InvariantCulture);
+            return StatusCode(429, new
+            {
+                verified = false,
+                code = "login_locked",
+                errorCode = StreamFlixErrorCodes.LoginRateLimited,
+                retryAfterSeconds = secs,
+                message = $"Too many failed recovery sign-in attempts. Please wait {secs} seconds.",
+            });
+        }
+
         var remoteIp = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
         var user = await StreamFlixStartupTask.AuthenticateUserCompatAsync(
             _userManager,
@@ -93,6 +119,7 @@ public partial class StreamFlixController
         if (user == null)
         {
             StreamFlixSessionService.RegisterLoginFailure(lockKey);
+            StreamFlixSessionService.RegisterLoginFailure(targetLockKey);
             return StatusCode(401, new
             {
                 verified = false,
@@ -106,6 +133,7 @@ public partial class StreamFlixController
         if (StreamFlixStartupTask.IsUserDisabledCompat(user) || !StreamFlixStartupTask.IsUserAdminCompat(user))
         {
             StreamFlixSessionService.RegisterLoginFailure(lockKey);
+            StreamFlixSessionService.RegisterLoginFailure(targetLockKey);
             _logger.LogWarning("StreamFlix: denied Emergency Admin Recovery sign-in for non-administrator user '{Username}'.", user.Username);
             return StatusCode(403, new
             {
@@ -117,6 +145,7 @@ public partial class StreamFlixController
         }
 
         StreamFlixSessionService.ResetLoginFailures(lockKey);
+        StreamFlixSessionService.ResetLoginFailures(targetLockKey);
         var session = StreamFlixSessionService.IssueJellyfinSession(
             config,
             StreamFlixSessionService.AuthKindJellyfinAdmin,
@@ -314,37 +343,61 @@ public partial class StreamFlixController
     public async Task<ActionResult<object>> VerifyGoogle([FromBody] VerifyGoogleRequest? request)
     {
         SetNoStoreSecurityHeaders();
+        var rateKey = "verify_google|" + StreamFlixSessionService.GetRateLimitClientKey(HttpContext);
+        if (!StreamFlixSessionService.TryConsumeRateWindow(rateKey, 20, TimeSpan.FromMinutes(5), out var retryAfter))
+        {
+            var secs = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
+            Response.Headers["Retry-After"] = secs.ToString(CultureInfo.InvariantCulture);
+            return StatusCode(429, new
+            {
+                verified = false,
+                code = "login_locked",
+                errorCode = StreamFlixErrorCodes.LoginRateLimited,
+                retryAfterSeconds = secs,
+                message = $"Too many Google sign-in attempts. Please wait {secs} seconds.",
+            });
+        }
+
         if (string.IsNullOrWhiteSpace(request?.AccessToken))
         {
-            return BadRequest(new { verified = false, message = "Missing Google OAuth access token." });
+            return BadRequest(new { verified = false, errorCode = StreamFlixErrorCodes.GoogleTokenUnverified, message = "Missing Google OAuth access token." });
         }
 
         var config = Config;
         if (!config.EnableGoogleSignIn)
         {
-            return StatusCode(403, new { verified = false, code = "google_disabled", message = "Google Sign-In is currently disabled in StreamFlix settings." });
+            return StatusCode(403, new { verified = false, code = "google_disabled", errorCode = StreamFlixErrorCodes.GoogleSignInDisabled, message = "Google Sign-In is currently disabled in StreamFlix settings." });
         }
 
         var configuredClientId = (config.GoogleClientId ?? string.Empty).Trim();
         if (string.IsNullOrEmpty(configuredClientId))
         {
-            return StatusCode(403, new { verified = false, code = "google_not_configured", message = "Google OAuth Client ID is not configured on this server yet." });
+            return StatusCode(403, new { verified = false, code = "google_not_configured", errorCode = StreamFlixErrorCodes.GoogleSignInDisabled, message = "Google OAuth Client ID is not configured on this server yet." });
         }
 
         var accessToken = request!.AccessToken!.Trim();
+        if (accessToken.Length > 4096 || accessToken.Any(char.IsControl))
+        {
+            return BadRequest(new { verified = false, errorCode = StreamFlixErrorCodes.GoogleTokenUnverified, message = "Invalid Google OAuth token format." });
+        }
 
         try
         {
+            using var googleCts = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted);
+            googleCts.CancelAfter(TimeSpan.FromSeconds(8));
+
             // 1. Make sure the token was minted for *this* server's OAuth client (prevents token substitution
             //    from other Google apps the user has signed into).
-            using (var infoResp = await HttpClient.GetAsync("https://oauth2.googleapis.com/tokeninfo?access_token=" + Uri.EscapeDataString(accessToken)).ConfigureAwait(false))
+            using (var infoResp = await HttpClient.GetAsync(
+                "https://oauth2.googleapis.com/tokeninfo?access_token=" + Uri.EscapeDataString(accessToken),
+                googleCts.Token).ConfigureAwait(false))
             {
                 if (!infoResp.IsSuccessStatusCode)
                 {
-                    return StatusCode(401, new { verified = false, message = "Google rejected this sign-in. Please try again." });
+                    return StatusCode(401, new { verified = false, errorCode = StreamFlixErrorCodes.GoogleTokenUnverified, message = "Google rejected this sign-in. Please try again." });
                 }
 
-                using var infoDoc = JsonDocument.Parse(await infoResp.Content.ReadAsStringAsync().ConfigureAwait(false));
+                using var infoDoc = JsonDocument.Parse(await infoResp.Content.ReadAsStringAsync(googleCts.Token).ConfigureAwait(false));
                 var infoRoot = infoDoc.RootElement;
                 var aud = infoRoot.TryGetProperty("aud", out var audProp) ? audProp.GetString() : null;
                 var azp = infoRoot.TryGetProperty("azp", out var azpProp) ? azpProp.GetString() : null;
@@ -355,21 +408,21 @@ public partial class StreamFlixController
                     && !string.Equals(issuedTo, configuredClientId, StringComparison.Ordinal)
                     && !string.Equals(audience, configuredClientId, StringComparison.Ordinal))
                 {
-                    return StatusCode(401, new { verified = false, message = "This Google token was issued for a different app." });
+                    return StatusCode(401, new { verified = false, errorCode = StreamFlixErrorCodes.GoogleTokenUnverified, message = "This Google token was issued for a different app." });
                 }
             }
 
             // 2. Fetch the verified identity.
             using var req = new HttpRequestMessage(HttpMethod.Get, "https://www.googleapis.com/oauth2/v3/userinfo");
             req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-            using var resp = await HttpClient.SendAsync(req).ConfigureAwait(false);
+            using var resp = await HttpClient.SendAsync(req, googleCts.Token).ConfigureAwait(false);
 
             if (!resp.IsSuccessStatusCode)
             {
-                return StatusCode(401, new { verified = false, message = $"Google UserInfo endpoint returned HTTP {(int)resp.StatusCode}." });
+                return StatusCode(401, new { verified = false, errorCode = StreamFlixErrorCodes.GoogleTokenUnverified, message = $"Google UserInfo endpoint returned HTTP {(int)resp.StatusCode}." });
             }
 
-            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync().ConfigureAwait(false));
+            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(googleCts.Token).ConfigureAwait(false));
             var root = doc.RootElement;
             var email = root.TryGetProperty("email", out var emailProp) ? (emailProp.GetString() ?? string.Empty).Trim().ToLowerInvariant() : string.Empty;
             var name = root.TryGetProperty("name", out var nameProp) ? (nameProp.GetString() ?? string.Empty) : email;
@@ -380,20 +433,35 @@ public partial class StreamFlixController
 
             if (string.IsNullOrEmpty(email) || !emailVerified)
             {
-                return StatusCode(401, new { verified = false, message = "Your Google account needs a verified email address." });
+                return StatusCode(401, new { verified = false, errorCode = StreamFlixErrorCodes.GoogleTokenUnverified, message = "Your Google account needs a verified email address." });
             }
 
-            // 3. First-run claim: on a brand-new install (no approved accounts and no Google account ever claimed),
-            //    the first verified Google account becomes approved. Once claimed, an emptied allowlist can't be claimed by a stranger.
-            var nobodyApproved = (config.ApprovedGoogleAccounts == null || config.ApprovedGoogleAccounts.Count == 0)
-                && !(config.Profiles ?? new()).Any(p => !string.IsNullOrWhiteSpace(p.GoogleAccountEmail))
-                && !config.FirstGoogleAccountClaimed;
-            if (nobodyApproved)
+            // 3. Synchronized first-run claim: on a brand-new install (no approved accounts and never claimed),
+            //    only a local LAN / initial setup caller can claim the first Google account cleanly without race conditions.
+            var callerIsLocalLan = StreamFlixSessionService.IsLocalLanRequest(HttpContext, config.TreatTailscaleAsLocalLan);
+            await SyncLock.WaitAsync(HttpContext.RequestAborted).ConfigureAwait(false);
+            try
             {
-                config.ApprovedGoogleAccounts = new List<string> { email };
-                config.FirstGoogleAccountClaimed = true;
-                Plugin.Instance?.SaveConfiguration();
-                _logger.LogInformation("StreamFlix: first sign-in claimed by {Email}; added to Approved Google Accounts.", email);
+                var nobodyApproved = (config.ApprovedGoogleAccounts == null || config.ApprovedGoogleAccounts.Count == 0)
+                    && !(config.Profiles ?? new()).Any(p => !string.IsNullOrWhiteSpace(p.GoogleAccountEmail))
+                    && !config.FirstGoogleAccountClaimed
+                    && (callerIsLocalLan || !config.SetupWizardCompleted);
+                if (nobodyApproved)
+                {
+                    config.ApprovedGoogleAccounts = new List<string> { email };
+                    config.FirstGoogleAccountClaimed = true;
+                    Plugin.Instance?.SaveConfiguration();
+                    _logger.LogInformation("StreamFlix: first sign-in claimed by {Email}; added to Approved Google Accounts.", email);
+                }
+                else if (!config.FirstGoogleAccountClaimed && StreamFlixSessionService.IsEmailApproved(config, email))
+                {
+                    config.FirstGoogleAccountClaimed = true;
+                    Plugin.Instance?.SaveConfiguration();
+                }
+            }
+            finally
+            {
+                SyncLock.Release();
             }
 
             if (!StreamFlixSessionService.IsEmailApproved(config, email))
@@ -408,15 +476,10 @@ public partial class StreamFlixController
                 {
                     verified = false,
                     unapproved = true,
+                    errorCode = StreamFlixErrorCodes.GoogleAccountNotApproved,
                     email,
                     message = unapprovedMsg,
                 });
-            }
-
-            if (!config.FirstGoogleAccountClaimed)
-            {
-                config.FirstGoogleAccountClaimed = true;
-                Plugin.Instance?.SaveConfiguration();
             }
 
             var session = StreamFlixSessionService.Issue(config, email, out var sessionToken);
@@ -493,11 +556,19 @@ public partial class StreamFlixController
     public ActionResult<object> GetDesktopRelayStatus([FromQuery] string? stateId = null)
     {
         SetNoStoreSecurityHeaders();
+        var rateKey = "desktop_status|" + StreamFlixSessionService.GetRateLimitClientKey(HttpContext);
+        if (!StreamFlixSessionService.TryConsumeRateWindow(rateKey, 240, TimeSpan.FromMinutes(5), out var retryAfter))
+        {
+            var secs = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
+            Response.Headers["Retry-After"] = secs.ToString(CultureInfo.InvariantCulture);
+            return StatusCode(429, new { status = "rate_limited", errorCode = StreamFlixErrorCodes.RateLimitedGeneric, retryAfterSeconds = secs });
+        }
+
         var statusEntry = StreamFlixOidcService.PeekDesktopRelayStatus(stateId);
         return Ok(new
         {
             status = statusEntry.Status,
-            who = statusEntry.Who,
+            who = StreamFlixSessionService.MaskEmail(statusEntry.Who),
             message = statusEntry.ErrorMessage,
         });
     }
@@ -509,7 +580,7 @@ public partial class StreamFlixController
         [FromQuery] string? stateId = null,
         [FromQuery] string? returnWebBase = null)
     {
-        SetNoStoreSecurityHeaders();
+        SetStrictAuthHtmlHeaders();
         var config = Config;
         var cleanKind = (kind ?? "google").Trim().ToLowerInvariant();
         var cleanState = (stateId ?? string.Empty).Trim().ToLowerInvariant();
@@ -584,6 +655,14 @@ public partial class StreamFlixController
     public ActionResult<object> PollTvQrSignIn([FromBody] PollTvPairRequest? request)
     {
         SetNoStoreSecurityHeaders();
+        var rateKey = "tvpair_poll|" + StreamFlixSessionService.GetRateLimitClientKey(HttpContext);
+        if (!StreamFlixSessionService.TryConsumeRateWindow(rateKey, 240, TimeSpan.FromMinutes(5), out var retryAfter))
+        {
+            var secs = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
+            Response.Headers["Retry-After"] = secs.ToString(CultureInfo.InvariantCulture);
+            return StatusCode(429, new { status = "rate_limited", verified = false, errorCode = StreamFlixErrorCodes.RateLimitedGeneric, retryAfterSeconds = secs });
+        }
+
         if (request == null || string.IsNullOrWhiteSpace(request.PairId) || string.IsNullOrWhiteSpace(request.PollSecret))
         {
             return BadRequest(new { status = "invalid", verified = false, message = "Missing pairId or pollSecret." });
@@ -746,7 +825,7 @@ public partial class StreamFlixController
     [AllowAnonymous]
     public ContentResult OpenTvPairMobilePage([FromRoute] string code)
     {
-        SetNoStoreSecurityHeaders();
+        SetStrictAuthHtmlHeaders();
         var config = Config;
         var valid = StreamFlixTvPairService.IsCodePending(code, out var displayCode);
         if (string.IsNullOrEmpty(displayCode))
@@ -763,6 +842,14 @@ public partial class StreamFlixController
     public ActionResult<object> PollGoogleDesktopRelay([FromBody] CompleteOidcRequest? request)
     {
         SetNoStoreSecurityHeaders();
+        var rateKey = "google_desktop_poll|" + StreamFlixSessionService.GetRateLimitClientKey(HttpContext);
+        if (!StreamFlixSessionService.TryConsumeRateWindow(rateKey, 240, TimeSpan.FromMinutes(5), out var retryAfter))
+        {
+            var secs = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
+            Response.Headers["Retry-After"] = secs.ToString(CultureInfo.InvariantCulture);
+            return StatusCode(429, new { status = "rate_limited", verified = false, errorCode = StreamFlixErrorCodes.RateLimitedGeneric, retryAfterSeconds = secs });
+        }
+
         if (request == null || string.IsNullOrWhiteSpace(request.StateId) || string.IsNullOrWhiteSpace(request.PollSecret))
         {
             return BadRequest(new { status = "invalid", verified = false, message = "Missing stateId or pollSecret." });
@@ -829,7 +916,12 @@ public partial class StreamFlixController
         var username = (request?.Username ?? string.Empty).Trim();
         if (string.IsNullOrEmpty(username))
         {
-            return BadRequest(new { verified = false, message = "Enter your Jellyfin username." });
+            return BadRequest(new { verified = false, errorCode = StreamFlixErrorCodes.InvalidCredentials, message = "Enter your Jellyfin username." });
+        }
+
+        if (username.Length > 128 || (request?.Password?.Length ?? 0) > 512)
+        {
+            return BadRequest(new { verified = false, errorCode = StreamFlixErrorCodes.InvalidCredentials, message = "Username or password exceeds maximum allowed length." });
         }
 
         var remoteIp = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
@@ -950,7 +1042,12 @@ public partial class StreamFlixController
         var username = (request?.Username ?? string.Empty).Trim();
         if (string.IsNullOrEmpty(username))
         {
-            return BadRequest(new { verified = false, message = "Enter an Administrator username." });
+            return BadRequest(new { verified = false, errorCode = StreamFlixErrorCodes.InvalidCredentials, message = "Enter an Administrator username." });
+        }
+
+        if (username.Length > 128 || (request?.Password?.Length ?? 0) > 512)
+        {
+            return BadRequest(new { verified = false, errorCode = StreamFlixErrorCodes.InvalidCredentials, message = "Username or password exceeds maximum allowed length." });
         }
 
         var remoteIp = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
@@ -1465,8 +1562,7 @@ public partial class StreamFlixController
         [FromQuery] string? error = null,
         [FromQuery(Name = "error_description")] string? errorDescription = null)
     {
-        Response.Headers["Cache-Control"] = "no-store";
-        Response.Headers["Referrer-Policy"] = "no-referrer";
+        SetStrictAuthHtmlHeaders();
         var config = Config;
         var scopedCookieName = StreamFlixOidcService.GetStateCookieName(state);
         var rawStateCookie = Request.Cookies[scopedCookieName];
@@ -1673,7 +1769,15 @@ public partial class StreamFlixController
     [Produces(MediaTypeNames.Application.Json)]
     public ActionResult<object> PollOidcHandoff([FromBody] CompleteOidcRequest? request)
     {
-        Response.Headers["Cache-Control"] = "no-store";
+        SetNoStoreSecurityHeaders();
+        var rateKey = "oidc_poll|" + StreamFlixSessionService.GetRateLimitClientKey(HttpContext);
+        if (!StreamFlixSessionService.TryConsumeRateWindow(rateKey, 240, TimeSpan.FromMinutes(5), out var retryAfter))
+        {
+            var secs = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
+            Response.Headers["Retry-After"] = secs.ToString(CultureInfo.InvariantCulture);
+            return StatusCode(429, new { status = "rate_limited", verified = false, errorCode = StreamFlixErrorCodes.RateLimitedGeneric, retryAfterSeconds = secs });
+        }
+
         if (request == null || string.IsNullOrWhiteSpace(request.StateId) || string.IsNullOrWhiteSpace(request.PollSecret))
         {
             return BadRequest(new { status = "invalid", verified = false, message = "Missing stateId or pollSecret." });

@@ -9,6 +9,30 @@
     "imageUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/main/Jellyfin.Plugin.StreamFlix/thumb.png",
     "versions": [
       {
+        "version": "1.0.0.2",
+        "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- v1.0.5-rc.2 (1.0.0.2 — StreamFlix 1.0-dev Pre-Release): Harden authentication (same-origin CSRF guard SF-AUTH-112, session length & 256-bit key bounds, VerifyGoogle rate/timeout/first-claim lock, password length DoS bounds, self-destructing relay/QR poll counters, strict auth HTML CSP headers, and dual-token sign-out revocation), fix direct Google Cast launch across actionSheet[data-id=\"Google Cast\"] & keepMounted #app-remote-play-menu without stranding Play On, add 2 whole-interface UI sizes (Standard & Large), and add 14 UI languages + Auto detection.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/dev/dist/Jellyfin.Plugin.StreamFlix_1.0.0.2_12.0.0.zip",
+        "checksum": "bb0ea8130fc9e15c7f38b968b8a33521",
+        "timestamp": "2026-11-30T06:18:20Z"
+      },
+      {
+        "version": "1.0.0.2",
+        "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- v1.0.5-rc.2 (1.0.0.2 — StreamFlix 1.0-dev Pre-Release): Harden authentication (same-origin CSRF guard SF-AUTH-112, session length & 256-bit key bounds, VerifyGoogle rate/timeout/first-claim lock, password length DoS bounds, self-destructing relay/QR poll counters, strict auth HTML CSP headers, and dual-token sign-out revocation), fix direct Google Cast launch across actionSheet[data-id=\"Google Cast\"] & keepMounted #app-remote-play-menu without stranding Play On, add 2 whole-interface UI sizes (Standard & Large), and add 14 UI languages + Auto detection.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/dev/dist/Jellyfin.Plugin.StreamFlix_1.0.0.2_10.11.0.zip",
+        "checksum": "d9e6ede653b4e9e2532fdd8989758922",
+        "timestamp": "2026-11-30T06:18:20Z"
+      },
+      {
+        "version": "1.0.0.2",
+        "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- v1.0.5-rc.2 (1.0.0.2 — StreamFlix 1.0-dev Pre-Release): Harden authentication (same-origin CSRF guard SF-AUTH-112, session length & 256-bit key bounds, VerifyGoogle rate/timeout/first-claim lock, password length DoS bounds, self-destructing relay/QR poll counters, strict auth HTML CSP headers, and dual-token sign-out revocation), fix direct Google Cast launch across actionSheet[data-id=\"Google Cast\"] & keepMounted #app-remote-play-menu without stranding Play On, add 2 whole-interface UI sizes (Standard & Large), and add 14 UI languages + Auto detection.",
+        "targetAbi": "10.9.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/dev/dist/Jellyfin.Plugin.StreamFlix_1.0.0.2_10.9.0.zip",
+        "checksum": "8f6d584016b6241ac43999f0966ba28b",
+        "timestamp": "2026-11-30T06:18:20Z"
+      },
+      {
         "version": "1.0.0.1",
         "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- v1.0.5-rc.1 (1.0.0.1 — StreamFlix 1.0-dev Pre-Release): Fix ErrorCatalog camelCase JSON serialization under Jellyfin MVC so all SF-* error codes render populated, bypass the Play On intermediary to launch Google Cast directly, fix Top 10 & carousel < / > paddles opening hover preview cards instead of scrolling, rewrite localhost QR URLs to LAN IPv4 for Scan with Phone & Guest Passes, fix subpath OIDC callback URI in Health Check, and preserve profile UI overrides when importing v1 backups.",
         "targetAbi": "12.0.0.0",

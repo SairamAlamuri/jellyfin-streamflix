@@ -1134,7 +1134,7 @@
 
         var guestFootBtnHtml = guestPassesEnabled
             ? ('<button type="button" class="streamflix-admin-fallback-link streamflix-guest-pass-link" id="streamflix-expand-guest-pass">'
-                + icon('ticket') + '<span>Have a Guest Pass?</span>'
+                + icon('ticket') + '<span>' + escapeHtml(sfT('have_guest_pass')) + '</span>'
                 + '</button>')
             : '';
 
@@ -1144,14 +1144,14 @@
         var showQrSidePanel = !state.guestPassExpanded && !state.adminLoginExpanded && (ssoEnabled || stdEnabled) && (isTvGate || Boolean(state.tvQrExpanded));
         var qrToggleFootBtnHtml = (!isPhoneGate && !isTvGate && (ssoEnabled || stdEnabled))
             ? ('<button type="button" class="streamflix-admin-fallback-link" id="streamflix-toggle-tv-qr">'
-                + icon('qr') + '<span>' + (state.tvQrExpanded ? 'Hide Phone QR' : 'Scan with Phone') + '</span>'
+                + icon('qr') + '<span>' + escapeHtml(state.tvQrExpanded ? sfT('hide_phone_qr') : sfT('scan_phone')) + '</span>'
                 + '</button>')
             : '';
         var tvQrPanelHtml = showQrSidePanel
             ? (''
                 + '<div class="streamflix-tv-qr-panel">'
                 + '  <div class="streamflix-auth-kicker">Instant Sign-In</div>'
-                + '  <h2>Scan with Phone</h2>'
+                + '  <h2>' + escapeHtml(sfT('scan_phone')) + '</h2>'
                 + '  <div class="streamflix-tv-qr-box" id="streamflix-tv-qr-svg"><span class="streamflix-inline-spinner"></span></div>'
                 + '  <div class="streamflix-tv-qr-code-pill" id="streamflix-tv-qr-code">' + escapeHtml((state.tvPairData && state.tvPairData.code) || '•••-•••') + '</div>'
                 + '  <p class="streamflix-tv-qr-sub" id="streamflix-tv-qr-status">Point your phone camera at the QR code to unlock ' + escapeHtml(getBrandName()) + ' without typing.</p>'
@@ -1179,7 +1179,7 @@
             + (googleEnabled
                 ? '<button type="button" class="streamflix-google-btn" id="streamflix-google-login-btn"' + (busy ? ' disabled' : '') + '>'
                   + GOOGLE_G_SVG
-                  + '<span>' + (state.startingGoogleDesktopRelay ? 'Waiting for browser…' : (busy ? 'Verifying…' : 'Continue with Google')) + '</span>'
+                  + '<span>' + escapeHtml(state.startingGoogleDesktopRelay ? 'Waiting for browser…' : (busy ? 'Verifying…' : sfT('continue_google'))) + '</span>'
                   + '</button>'
                 : '')
             + (oidcEnabled
@@ -1278,7 +1278,7 @@
                 + '  <div class="' + (showQrSidePanel ? 'streamflix-tv-auth-split' : 'streamflix-auth-single-wrap') + '">'
                 + tvQrPanelHtml
                 + '  <div class="streamflix-auth-card' + (busy ? ' streamflix-busy' : '') + '">'
-                + '    <h1>Sign in</h1>'
+                + '    <h1>' + escapeHtml(sfT('sign_in')) + '</h1>'
                 + '    <p>' + hybridLeadCopy + '</p>'
                 + alertsHtml
                 + ssoButtonsHtml
@@ -1304,7 +1304,7 @@
                 + '  <div class="' + (showQrSidePanel ? 'streamflix-tv-auth-split' : 'streamflix-auth-single-wrap') + '">'
                 + tvQrPanelHtml
                 + '  <div class="streamflix-auth-card">'
-                + '    <h1>Sign in</h1>'
+                + '    <h1>' + escapeHtml(sfT('sign_in')) + '</h1>'
                 + '    <p>Sign in with your Jellyfin account to unlock ' + escapeHtml(getBrandName()) + ' on this device. You\'ll choose who\'s watching next.</p>'
                 + alertsHtml
                 + buildPasswordLoginFormHtml({
@@ -1333,7 +1333,7 @@
                 + '  <div class="' + (showQrSidePanel ? 'streamflix-tv-auth-split' : 'streamflix-auth-single-wrap') + '">'
                 + tvQrPanelHtml
                 + '  <div class="streamflix-auth-card' + (busy ? ' streamflix-busy' : '') + '">'
-                + '    <h1>Sign in</h1>'
+                + '    <h1>' + escapeHtml(sfT('sign_in')) + '</h1>'
                 + '    <p>' + ssoLeadCopy + '</p>'
                 + alertsHtml
                 + ssoButtonsHtml

@@ -1479,6 +1479,8 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
         let richBadgesCfg = true;
         let visualPresetCfg = 'oled';
         let cardDensityCfg = 'large';
+        let uiScaleCfg = 'large';
+        let uiLanguageCfg = 'auto';
         const loc99 = {
             href: 'https://jellyfin.example.com/web/index.html#/home',
             origin: 'https://jellyfin.example.com',
@@ -1487,7 +1489,7 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
             hash: '#/home',
         };
         const makePubCfg99 = () => ({
-            version: '0.9.9.0',
+            version: '1.0.0.2',
             serverId: 'srv_99',
             enableStreamFlixUi: true,
             requireGoogleAuth: true,
@@ -1500,6 +1502,8 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
             enableSkipIntro: true,
             visualPreset: visualPresetCfg,
             cardDensity: cardDensityCfg,
+            uiScale: uiScaleCfg,
+            uiLanguage: uiLanguageCfg,
             profiles: [prof99],
         });
 
@@ -1649,14 +1653,24 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
         assert.doesNotMatch(combinedJs, /\/Download\?api_key=/, 'Audio & media Download fallback URLs must use native ?ApiKey= instead of legacy ?api_key=');
         assert.match(css02, /body\.bfx-active\.streamflix-modal-open/, 'Modal scroll lock must be scoped to body.bfx-active.streamflix-modal-open');
 
-        // 5. Live PublicConfig visual preset refresh + Sign-Out cleanup of Audio Mini-Player & Detail Modal state
+        // 5. Live PublicConfig visual preset, 2 UI sizes & multi-language refresh + Sign-Out cleanup
+        assert.equal(body99.getAttribute('data-bfx-ui-size'), 'large', 'Initial PublicConfig uiScale="large" must set data-bfx-ui-size="large" on body');
+        assert.equal(body99.getAttribute('data-bfx-lang'), 'en', 'Initial PublicConfig uiLanguage="auto" must resolve to "en"');
         richBadgesCfg = false;
         visualPresetCfg = 'midnight';
         cardDensityCfg = 'compact';
+        uiScaleCfg = 'standard';
+        uiLanguageCfg = 'es';
         await win99.__STREAMFLIX_REFRESH_CONFIG__();
         await new Promise((r) => setTimeout(r, 35));
         assert.equal(body99.getAttribute('data-bfx-preset'), 'midnight', 'Live PublicConfig refresh must immediately update data-bfx-preset on body');
         assert.equal(body99.getAttribute('data-bfx-density'), 'compact', 'Live PublicConfig refresh must immediately update data-bfx-density on body');
+        assert.equal(body99.getAttribute('data-bfx-ui-size'), 'standard', 'Live PublicConfig refresh must immediately update data-bfx-ui-size on body');
+        assert.equal(body99.getAttribute('data-bfx-lang'), 'es', 'Live PublicConfig refresh must immediately update data-bfx-lang on body');
+        profBtn99.click(); // close EN dropdown
+        profBtn99.click(); // reopen in ES
+        const settingsBtnEs = doc99.getElementById('streamflix-dd-user-prefs');
+        assert.ok(settingsBtnEs && />Ajustes</.test(settingsBtnEs.innerHTML), 'Spanish UI language must localize Settings to Ajustes in Account Dropdown');
 
         win99.__STREAMFLIX_SIGN_OUT_LOCAL__(true);
         assert.equal(doc99.getElementById('bfx-audio-miniplayer'), null, 'Household sign-out must remove #bfx-audio-miniplayer');
@@ -1684,7 +1698,13 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
         assert.match(combinedJs, /function buildDiagnosticReportMarkdown\b/, 'Client must build sanitized diagnostic Markdown reports');
         assert.match(configHtmlV1, /function normalizeErrorCatalogItem\b/, 'Admin ErrorCatalog must normalize both camelCase and PascalCase keys');
         assert.match(combinedJs, /function autoSelectGoogleCastFromPlayOnSheet\b/, 'Cast action must bypass single-step Play On -> Google Cast intermediary');
+        assert.match(combinedJs, /data-id="Google Cast"/, 'Cast matcher must match upstream Jellyfin Web actionSheet data-id="Google Cast"');
+        assert.match(combinedJs, /#app-remote-play-menu:not\(\.MuiModal-hidden\)/, 'Cast matcher must handle keepMounted React #app-remote-play-menu');
         assert.match(css03, /body\.bfx-cast-probing\s+\.actionSheet/, 'CSS must hide transient Play On sheet during direct Google Cast probing');
+        assert.match(css01, /data-bfx-ui-size="large"/, 'CSS must define whole-interface Large UI size scale rules');
+        assert.match(combinedJs, /var SF_SUPPORTED_LANGUAGES\s*=/, 'Client must include 14-language + Auto localization engine');
+        assert.match(configHtmlV1, /id="UiScale"/, 'Admin console must expose Default UI Size selector');
+        assert.match(configHtmlV1, /id="UiLanguage"/, 'Admin console must expose Default UI Language selector');
         assert.match(css03, /\.streamflix-paddle\s*\{[\s\S]*?z-index:\s*40;/, 'Carousel < / > paddles must sit above hovered Top 10 & poster cards');
         assert.match(combinedJs, /function suppressHoverPreview\b/, 'Clicking or hovering carousel < / > paddles must suppress hover preview popups');
         assert.match(combinedJs, /function isCardMostlyClippedInCarousel\b/, 'Clipped edge cards under carousel paddles must not open hover previews');

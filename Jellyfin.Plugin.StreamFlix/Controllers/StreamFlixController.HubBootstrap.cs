@@ -120,6 +120,8 @@ public partial class StreamFlixController
             uiPrefsCustomized = p.UiPrefsCustomized,
             visualPresetOverride = p.VisualPresetOverride ?? string.Empty,
             cardDensityOverride = p.CardDensityOverride ?? string.Empty,
+            uiScaleOverride = p.UiScaleOverride ?? string.Empty,
+            uiLanguageOverride = p.UiLanguageOverride ?? string.Empty,
             customHomeRowOrder = NormalizeHomeRowIds(p.CustomHomeRowOrder),
             customHomeHiddenRows = NormalizeHomeRowIds(p.CustomHomeHiddenRows),
             customNavHiddenBuiltIns = NormalizeNavHiddenBuiltIns(p.CustomNavHiddenBuiltIns),
@@ -159,6 +161,8 @@ public partial class StreamFlixController
             enableSkipIntro = config.EnableSkipIntro,
             visualPreset = NormalizeVisualPreset(config.VisualPreset),
             cardDensity = NormalizeCardDensity(config.CardDensity),
+            uiScale = NormalizeUiScale(config.UiScale),
+            uiLanguage = NormalizeUiLanguage(config.UiLanguage),
             homeRowOrder = NormalizeHomeRowIds(config.HomeRowOrder),
             homeHiddenRows = NormalizeHomeRowIds(config.HomeHiddenRows),
             showLibrariesInNav = config.ShowLibrariesInNav,
@@ -355,6 +359,16 @@ public partial class StreamFlixController
             if (request.CardDensity != null)
             {
                 config.CardDensity = NormalizeCardDensity(request.CardDensity);
+            }
+
+            if (request.UiScale != null)
+            {
+                config.UiScale = NormalizeUiScale(request.UiScale);
+            }
+
+            if (request.UiLanguage != null)
+            {
+                config.UiLanguage = NormalizeUiLanguage(request.UiLanguage);
             }
 
             if (request.HomeRowOrder != null)
@@ -559,6 +573,12 @@ public partial class StreamFlixController
                         CardDensityOverride = !string.IsNullOrWhiteSpace(src.CardDensityOverride)
                             ? NormalizeCardDensity(src.CardDensityOverride)
                             : (((request.BackupSchema ?? 1) < 2 && !src.UiPrefsCustomized && prevProf is { UiPrefsCustomized: true }) ? (prevProf.CardDensityOverride ?? string.Empty) : string.Empty),
+                        UiScaleOverride = !string.IsNullOrWhiteSpace(src.UiScaleOverride)
+                            ? NormalizeUiScale(src.UiScaleOverride)
+                            : (((request.BackupSchema ?? 1) < 2 && !src.UiPrefsCustomized && prevProf is { UiPrefsCustomized: true }) ? (prevProf.UiScaleOverride ?? string.Empty) : string.Empty),
+                        UiLanguageOverride = !string.IsNullOrWhiteSpace(src.UiLanguageOverride)
+                            ? NormalizeUiLanguage(src.UiLanguageOverride)
+                            : (((request.BackupSchema ?? 1) < 2 && !src.UiPrefsCustomized && prevProf is { UiPrefsCustomized: true }) ? (prevProf.UiLanguageOverride ?? string.Empty) : string.Empty),
                         CustomHomeRowOrder = src.UiPrefsCustomized ? NormalizeHomeRowIds(src.CustomHomeRowOrder) : (((request.BackupSchema ?? 1) < 2 && prevProf is { UiPrefsCustomized: true }) ? NormalizeHomeRowIds(prevProf.CustomHomeRowOrder) : NormalizeHomeRowIds(src.CustomHomeRowOrder)),
                         CustomHomeHiddenRows = src.UiPrefsCustomized ? NormalizeHomeRowIds(src.CustomHomeHiddenRows) : (((request.BackupSchema ?? 1) < 2 && prevProf is { UiPrefsCustomized: true }) ? NormalizeHomeRowIds(prevProf.CustomHomeHiddenRows) : NormalizeHomeRowIds(src.CustomHomeHiddenRows)),
                         CustomNavHiddenBuiltIns = src.UiPrefsCustomized ? NormalizeNavHiddenBuiltIns(src.CustomNavHiddenBuiltIns) : (((request.BackupSchema ?? 1) < 2 && prevProf is { UiPrefsCustomized: true }) ? NormalizeNavHiddenBuiltIns(prevProf.CustomNavHiddenBuiltIns) : NormalizeNavHiddenBuiltIns(src.CustomNavHiddenBuiltIns)),

@@ -1436,15 +1436,14 @@ body.bfx-header-tucked:not(.streamflix-in-video-player) [data-bfx-native],
 body.bfx-header-tucked:not(.streamflix-in-video-player) .headerCastButton,
 body.bfx-header-tucked:not(.streamflix-in-video-player) .headerSyncButton {
     position: fixed !important;
-    top: 10px !important;
-    right: 18px !important;
+    top: 12px !important;
+    right: 24px !important;
     width: 40px !important;
     height: 40px !important;
     min-width: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
     opacity: 0 !important;
-    visibility: hidden !important;
     pointer-events: none !important;
     z-index: -1 !important;
 }
@@ -1453,10 +1452,12 @@ body.bfx-header-tucked:not(.streamflix-in-video-player) .headerSelectedPlayer { 
 body.bfx-cast-probing .actionSheet,
 body.bfx-cast-probing .dialogContainer,
 body.bfx-cast-probing .dialogBackdrop,
+body.bfx-cast-probing #app-remote-play-menu,
 body.bfx-cast-probing .MuiPopover-root,
 body.bfx-cast-probing .MuiMenu-root {
     opacity: 0 !important;
     pointer-events: none !important;
+    animation-duration: 0.001s !important;
     transition: none !important;
 }
 

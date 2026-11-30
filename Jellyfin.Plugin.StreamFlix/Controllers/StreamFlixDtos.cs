@@ -217,6 +217,10 @@ public class SaveProfileUiPreferencesRequest
 
     public string? CardDensity { get; set; }
 
+    public string? UiScale { get; set; }
+
+    public string? UiLanguage { get; set; }
+
     public List<string>? HomeRowOrder { get; set; }
 
     public List<string>? HomeHiddenRows { get; set; }
@@ -298,6 +302,10 @@ public class SaveAdminConfigRequest
     public string? VisualPreset { get; set; }
 
     public string? CardDensity { get; set; }
+
+    public string? UiScale { get; set; }
+
+    public string? UiLanguage { get; set; }
 
     public List<string>? HomeRowOrder { get; set; }
 
@@ -397,6 +405,10 @@ public class ImportConfigBackupRequest
     public string? VisualPreset { get; set; }
 
     public string? CardDensity { get; set; }
+
+    public string? UiScale { get; set; }
+
+    public string? UiLanguage { get; set; }
 
     public List<string>? HomeRowOrder { get; set; }
 

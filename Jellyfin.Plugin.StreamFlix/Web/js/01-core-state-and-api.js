@@ -129,6 +129,8 @@
         enableSkipIntro: true,
         visualPreset: 'netflix',
         cardDensity: 'standard',
+        uiScale: 'standard',
+        uiLanguage: 'auto',
         homeRowOrder: [],
         homeHiddenRows: [],
         showLibrariesInNav: true,
@@ -1669,4 +1671,487 @@
             return 'BoxSet,Movie,Series';
         }
         return '';
+    }
+
+    /* ----------------------------------------------------------------------
+       Multi-Language UI Localization Engine (Auto + 14 Languages)
+       ---------------------------------------------------------------------- */
+    var SF_SUPPORTED_LANGUAGES = [
+        { code: 'auto', label: 'Auto (Match Browser / Jellyfin)' },
+        { code: 'en', label: 'English' },
+        { code: 'es', label: 'Español' },
+        { code: 'fr', label: 'Français' },
+        { code: 'de', label: 'Deutsch' },
+        { code: 'pt', label: 'Português' },
+        { code: 'it', label: 'Italiano' },
+        { code: 'nl', label: 'Nederlands' },
+        { code: 'pl', label: 'Polski' },
+        { code: 'ru', label: 'Русский' },
+        { code: 'tr', label: 'Türkçe' },
+        { code: 'ja', label: '日本語' },
+        { code: 'ko', label: '한국어' },
+        { code: 'zh', label: '简体中文' },
+        { code: 'ar', label: 'العربية' }
+    ];
+
+    var SF_LANG_SET = {
+        en: 1, es: 1, fr: 1, de: 1, pt: 1, it: 1, nl: 1,
+        pl: 1, ru: 1, tr: 1, ja: 1, ko: 1, zh: 1, ar: 1
+    };
+
+    var SF_I18N = {
+        en: {
+            nav_home: 'Home', nav_shows: 'Shows', nav_movies: 'Movies', nav_hot: 'New & Popular',
+            nav_livetv: 'Live TV', nav_collections: 'Collections', nav_top10: 'Top 10', nav_mylist: 'My List',
+            nav_search: 'Search', nav_new_hot: 'New & Hot',
+            surprise_me: 'Surprise Me', play: 'Play', resume: 'Resume', more_info: 'More Info',
+            trailer: 'Trailer', episodes: 'Episodes', more_like_this: 'More Like This', shuffle: 'Shuffle',
+            explore_all: 'Explore all', new_badge: 'New',
+            search_placeholder: 'Titles, genres…', search_placeholder_req: 'Titles, genres, or request…',
+            row_mymedia: 'My Media', row_continue: 'Continue Watching for {name}', row_nextup: 'Next Up',
+            row_recent_in: 'Recently Added in {name}', row_new_movies: 'New Movies', row_new_shows: 'New Shows',
+            row_livetv_now: 'Live TV · On Now', row_top_picks: 'Top Picks for {name}',
+            row_watch_again: 'Watch It Again', row_acclaimed: 'Critically Acclaimed', row_gems: 'Hidden Gems',
+            row_top10_today: 'Top 10 in {brand} Today', row_top10_kids: 'Top 10 Kids Favorites Today',
+            row_top10_rated: 'Top 10 Highest Rated', row_top10_recent: 'Top 10 Recently Added',
+            whos_watching: 'Who\'s watching?', manage_profiles: 'Manage Profiles', done: 'Done',
+            add_profile: 'Add Profile', pick_profile_sub: 'Pick your profile to jump back into your shows.',
+            sign_in: 'Sign in', sign_out: 'Sign out', exit_guest: 'Exit Guest Pass',
+            continue_google: 'Continue with Google', scan_phone: 'Scan with Phone', hide_phone_qr: 'Hide Phone QR',
+            have_guest_pass: 'Have a Guest Pass?', guest_pass: 'Guest Pass', guest_passes: 'Guest Passes',
+            watch_together: 'Watch Together', media_requests: 'Media Requests', settings: 'Settings',
+            client_settings: 'Client Settings', cast: 'Cast', casting: 'Casting', quick_connect: 'Quick Connect',
+            exit_kids: 'Exit Kids Mode', manage: 'Manage', dashboard: 'Dashboard',
+            skip_intro: 'Skip Intro', skip_recap: 'Skip Recap', skip_credits: 'Skip Credits',
+            skip_preview: 'Skip Preview', skip_ad: 'Skip Ad',
+            next_episode: 'Next Episode', up_next: 'Up Next', play_next: 'Play Next', watch_credits: 'Watch Credits',
+            ui_size: 'UI Size', ui_size_standard: 'Standard', ui_size_large: 'Large', app_language: 'App Language'
+        },
+        es: {
+            nav_home: 'Inicio', nav_shows: 'Series', nav_movies: 'Películas', nav_hot: 'Novedades populares',
+            nav_livetv: 'TV en vivo', nav_collections: 'Colecciones', nav_top10: 'Top 10', nav_mylist: 'Mi lista',
+            nav_search: 'Buscar', nav_new_hot: 'Novedades',
+            surprise_me: 'Sorpréndeme', play: 'Reproducir', resume: 'Reanudar', more_info: 'Más información',
+            trailer: 'Tráiler', episodes: 'Episodios', more_like_this: 'Más títulos similares', shuffle: 'Aleatorio',
+            explore_all: 'Ver todo', new_badge: 'Nuevo',
+            search_placeholder: 'Títulos, géneros…', search_placeholder_req: 'Títulos, géneros o solicitar…',
+            row_mymedia: 'Mis medios', row_continue: 'Seguir viendo para {name}', row_nextup: 'A continuación',
+            row_recent_in: 'Recién añadidos en {name}', row_new_movies: 'Películas nuevas', row_new_shows: 'Series nuevas',
+            row_livetv_now: 'TV en vivo · Ahora', row_top_picks: 'Selección para {name}',
+            row_watch_again: 'Volver a ver', row_acclaimed: 'Aclamadas por la crítica', row_gems: 'Joyas ocultas',
+            row_top10_today: 'Top 10 en {brand} hoy', row_top10_kids: 'Top 10 infantil de hoy',
+            row_top10_rated: 'Top 10 mejor valorados', row_top10_recent: 'Top 10 recién añadidos',
+            whos_watching: '¿Quién está viendo?', manage_profiles: 'Administrar perfiles', done: 'Listo',
+            add_profile: 'Añadir perfil', pick_profile_sub: 'Elige tu perfil para seguir disfrutando.',
+            sign_in: 'Iniciar sesión', sign_out: 'Cerrar sesión', exit_guest: 'Salir del pase de invitado',
+            continue_google: 'Continuar con Google', scan_phone: 'Escanear con el móvil', hide_phone_qr: 'Ocultar QR',
+            have_guest_pass: '¿Tienes un pase de invitado?', guest_pass: 'Pase de invitado', guest_passes: 'Pases de invitado',
+            watch_together: 'Ver juntos', media_requests: 'Peticiones', settings: 'Ajustes',
+            client_settings: 'Ajustes del cliente', cast: 'Transmitir', casting: 'Transmitiendo', quick_connect: 'Conexión rápida',
+            exit_kids: 'Salir del modo Infantil', manage: 'Editar', dashboard: 'Panel',
+            skip_intro: 'Omitir intro', skip_recap: 'Omitir resumen', skip_credits: 'Omitir créditos',
+            skip_preview: 'Omitir avance', skip_ad: 'Omitir anuncio',
+            next_episode: 'Siguiente episodio', up_next: 'A continuación', play_next: 'Siguiente', watch_credits: 'Ver créditos',
+            ui_size: 'Tamaño de interfaz', ui_size_standard: 'Estándar', ui_size_large: 'Grande', app_language: 'Idioma'
+        },
+        fr: {
+            nav_home: 'Accueil', nav_shows: 'Séries', nav_movies: 'Films', nav_hot: 'Nouveautés',
+            nav_livetv: 'TV en direct', nav_collections: 'Collections', nav_top10: 'Top 10', nav_mylist: 'Ma liste',
+            nav_search: 'Rechercher', nav_new_hot: 'Nouveautés',
+            surprise_me: 'Surprenez-moi', play: 'Lecture', resume: 'Reprendre', more_info: 'Plus d\'infos',
+            trailer: 'Bande-annonce', episodes: 'Épisodes', more_like_this: 'Titres similaires', shuffle: 'Aléatoire',
+            explore_all: 'Tout explorer', new_badge: 'Nouveau',
+            search_placeholder: 'Titres, genres…', search_placeholder_req: 'Titres, genres ou demander…',
+            row_mymedia: 'Mes médias', row_continue: 'Reprendre avec {name}', row_nextup: 'À suivre',
+            row_recent_in: 'Ajoutés récemment dans {name}', row_new_movies: 'Nouveaux films', row_new_shows: 'Nouvelles séries',
+            row_livetv_now: 'TV en direct · En cours', row_top_picks: 'Sélection pour {name}',
+            row_watch_again: 'À revoir', row_acclaimed: 'Acclamés par la critique', row_gems: 'Pépites cachées',
+            row_top10_today: 'Top 10 sur {brand} aujourd\'hui', row_top10_kids: 'Top 10 Jeunesse aujourd\'hui',
+            row_top10_rated: 'Top 10 les mieux notés', row_top10_recent: 'Top 10 récents',
+            whos_watching: 'Qui regarde ?', manage_profiles: 'Gérer les profils', done: 'Terminé',
+            add_profile: 'Ajouter un profil', pick_profile_sub: 'Choisissez votre profil pour reprendre la lecture.',
+            sign_in: 'Se connecter', sign_out: 'Se déconnecter', exit_guest: 'Quitter le pass invité',
+            continue_google: 'Continuer avec Google', scan_phone: 'Scanner avec mobile', hide_phone_qr: 'Masquer le QR',
+            have_guest_pass: 'Vous avez un pass invité ?', guest_pass: 'Pass invité', guest_passes: 'Pass invités',
+            watch_together: 'Regarder ensemble', media_requests: 'Demandes', settings: 'Paramètres',
+            client_settings: 'Paramètres client', cast: 'Caster', casting: 'Cast actif', quick_connect: 'Connexion rapide',
+            exit_kids: 'Quitter l\'espace Jeunesse', manage: 'Gérer', dashboard: 'Tableau de bord',
+            skip_intro: 'Ignorer l\'intro', skip_recap: 'Ignorer le résumé', skip_credits: 'Ignorer le générique',
+            skip_preview: 'Ignorer l\'aperçu', skip_ad: 'Ignorer la pub',
+            next_episode: 'Épisode suivant', up_next: 'À suivre', play_next: 'Suivant', watch_credits: 'Voir le générique',
+            ui_size: 'Taille de l\'interface', ui_size_standard: 'Standard', ui_size_large: 'Grande', app_language: 'Langue'
+        },
+        de: {
+            nav_home: 'Startseite', nav_shows: 'Serien', nav_movies: 'Filme', nav_hot: 'Neu & beliebt',
+            nav_livetv: 'Live-TV', nav_collections: 'Sammlungen', nav_top10: 'Top 10', nav_mylist: 'Meine Liste',
+            nav_search: 'Suche', nav_new_hot: 'Neu & beliebt',
+            surprise_me: 'Überrasch mich', play: 'Abspielen', resume: 'Fortsetzen', more_info: 'Weitere Infos',
+            trailer: 'Trailer', episodes: 'Folgen', more_like_this: 'Ähnliche Titel', shuffle: 'Zufall',
+            explore_all: 'Alle ansehen', new_badge: 'Neu',
+            search_placeholder: 'Titel, Genres…', search_placeholder_req: 'Titel, Genres oder anfragen…',
+            row_mymedia: 'Meine Medien', row_continue: 'Weiterschauen für {name}', row_nextup: 'Als Nächstes',
+            row_recent_in: 'Kürzlich hinzugefügt in {name}', row_new_movies: 'Neue Filme', row_new_shows: 'Neue Serien',
+            row_livetv_now: 'Live-TV · Jetzt', row_top_picks: 'Top-Auswahl für {name}',
+            row_watch_again: 'Nochmal ansehen', row_acclaimed: 'Von Kritikern gefeiert', row_gems: 'Geheimtipps',
+            row_top10_today: 'Top 10 in {brand} heute', row_top10_kids: 'Top 10 Kinder heute',
+            row_top10_rated: 'Top 10 am besten bewertet', row_top10_recent: 'Top 10 neu hinzugefügt',
+            whos_watching: 'Wer schaut gerade?', manage_profiles: 'Profile verwalten', done: 'Fertig',
+            add_profile: 'Profil hinzufügen', pick_profile_sub: 'Wähle dein Profil, um weiterzuschauen.',
+            sign_in: 'Anmelden', sign_out: 'Abmelden', exit_guest: 'Gastpass beenden',
+            continue_google: 'Weiter mit Google', scan_phone: 'Mit Handy scannen', hide_phone_qr: 'QR ausblenden',
+            have_guest_pass: 'Hast du einen Gastpass?', guest_pass: 'Gastpass', guest_passes: 'Gastpässe',
+            watch_together: 'Gemeinsam schauen', media_requests: 'Anfragen', settings: 'Einstellungen',
+            client_settings: 'Client-Einstellungen', cast: 'Streamen', casting: 'Verbunden', quick_connect: 'Schnellverbindung',
+            exit_kids: 'Kinderbereich verlassen', manage: 'Verwalten', dashboard: 'Dashboard',
+            skip_intro: 'Intro überspringen', skip_recap: 'Rückblick überspringen', skip_credits: 'Abspann überspringen',
+            skip_preview: 'Vorschau überspringen', skip_ad: 'Werbung überspringen',
+            next_episode: 'Nächste Folge', up_next: 'Als Nächstes', play_next: 'Nächste starten', watch_credits: 'Abspann ansehen',
+            ui_size: 'Oberflächengröße', ui_size_standard: 'Standard', ui_size_large: 'Groß', app_language: 'Sprache'
+        },
+        pt: {
+            nav_home: 'Início', nav_shows: 'Séries', nav_movies: 'Filmes', nav_hot: 'Bombando',
+            nav_livetv: 'TV ao vivo', nav_collections: 'Coleções', nav_top10: 'Top 10', nav_mylist: 'Minha lista',
+            nav_search: 'Buscar', nav_new_hot: 'Novidades',
+            surprise_me: 'Surpreenda-me', play: 'Assistir', resume: 'Continuar', more_info: 'Mais informações',
+            trailer: 'Trailer', episodes: 'Episódios', more_like_this: 'Títulos semelhantes', shuffle: 'Aleatório',
+            explore_all: 'Ver tudo', new_badge: 'Novo',
+            search_placeholder: 'Títulos, gêneros…', search_placeholder_req: 'Títulos, gêneros ou pedir…',
+            row_mymedia: 'Minha mídia', row_continue: 'Continuar assistindo como {name}', row_nextup: 'A seguir',
+            row_recent_in: 'Adicionados recentemente em {name}', row_new_movies: 'Filmes novos', row_new_shows: 'Séries novas',
+            row_livetv_now: 'TV ao vivo · Agora', row_top_picks: 'Escolhas para {name}',
+            row_watch_again: 'Assistir novamente', row_acclaimed: 'Aclamados pela crítica', row_gems: 'Pérolas escondidas',
+            row_top10_today: 'Top 10 no {brand} hoje', row_top10_kids: 'Top 10 Infantil hoje',
+            row_top10_rated: 'Top 10 mais bem avaliados', row_top10_recent: 'Top 10 recém-adicionados',
+            whos_watching: 'Quem está assistindo?', manage_profiles: 'Gerenciar perfis', done: 'Concluído',
+            add_profile: 'Adicionar perfil', pick_profile_sub: 'Escolha seu perfil para continuar assistindo.',
+            sign_in: 'Entrar', sign_out: 'Sair', exit_guest: 'Sair do passe de convidado',
+            continue_google: 'Continuar com o Google', scan_phone: 'Ler QR com o celular', hide_phone_qr: 'Ocultar QR',
+            have_guest_pass: 'Tem um passe de convidado?', guest_pass: 'Passe de convidado', guest_passes: 'Passes de convidado',
+            watch_together: 'Assistir juntos', media_requests: 'Pedidos', settings: 'Configurações',
+            client_settings: 'Opções do cliente', cast: 'Transmitir', casting: 'Transmitindo', quick_connect: 'Conexão rápida',
+            exit_kids: 'Sair do modo Infantil', manage: 'Editar', dashboard: 'Painel',
+            skip_intro: 'Pular abertura', skip_recap: 'Pular resumo', skip_credits: 'Pular créditos',
+            skip_preview: 'Pular prévia', skip_ad: 'Pular anúncio',
+            next_episode: 'Próximo episódio', up_next: 'A seguir', play_next: 'Próximo', watch_credits: 'Ver créditos',
+            ui_size: 'Tamanho da interface', ui_size_standard: 'Padrão', ui_size_large: 'Grande', app_language: 'Idioma'
+        },
+        it: {
+            nav_home: 'Home', nav_shows: 'Serie TV', nav_movies: 'Film', nav_hot: 'Nuovi e popolari',
+            nav_livetv: 'TV dal vivo', nav_collections: 'Collezioni', nav_top10: 'Top 10', nav_mylist: 'La mia lista',
+            nav_search: 'Cerca', nav_new_hot: 'Novità',
+            surprise_me: 'Sorprendimi', play: 'Riproduci', resume: 'Riprendi', more_info: 'Altre info',
+            trailer: 'Trailer', episodes: 'Episodi', more_like_this: 'Altri simili', shuffle: 'Casuale',
+            explore_all: 'Sfoglia tutto', new_badge: 'Nuovo',
+            search_placeholder: 'Titoli, generi…', search_placeholder_req: 'Titoli, generi o richiedi…',
+            row_mymedia: 'I miei media', row_continue: 'Continua a guardare per {name}', row_nextup: 'Prossimo episodio',
+            row_recent_in: 'Aggiunti di recente in {name}', row_new_movies: 'Nuovi film', row_new_shows: 'Nuove serie',
+            row_livetv_now: 'TV dal vivo · Ora', row_top_picks: 'Scelti per {name}',
+            row_watch_again: 'Guarda di nuovo', row_acclaimed: 'Acclamati dalla critica', row_gems: 'Perle nascoste',
+            row_top10_today: 'Top 10 su {brand} oggi', row_top10_kids: 'Top 10 Bambini oggi',
+            row_top10_rated: 'Top 10 più votati', row_top10_recent: 'Top 10 recenti',
+            whos_watching: 'Chi sta guardando?', manage_profiles: 'Gestisci profili', done: 'Fatto',
+            add_profile: 'Aggiungi profilo', pick_profile_sub: 'Scegli il tuo profilo per riprendere la visione.',
+            sign_in: 'Accedi', sign_out: 'Esci', exit_guest: 'Esci dal pass ospite',
+            continue_google: 'Continua con Google', scan_phone: 'Inquadra con il telefono', hide_phone_qr: 'Nascondi QR',
+            have_guest_pass: 'Hai un pass ospite?', guest_pass: 'Pass ospite', guest_passes: 'Pass ospiti',
+            watch_together: 'Guarda insieme', media_requests: 'Richieste', settings: 'Impostazioni',
+            client_settings: 'Impostazioni client', cast: 'Trasmetti', casting: 'In trasmissione', quick_connect: 'Accesso rapido',
+            exit_kids: 'Esci da Bambini', manage: 'Gestisci', dashboard: 'Bacheca',
+            skip_intro: 'Salta intro', skip_recap: 'Salta riassunto', skip_credits: 'Salta titoli',
+            skip_preview: 'Salta anteprima', skip_ad: 'Salta spot',
+            next_episode: 'Prossimo episodio', up_next: 'In coda', play_next: 'Riproduci successivo', watch_credits: 'Guarda titoli',
+            ui_size: 'Dimensione interfaccia', ui_size_standard: 'Standard', ui_size_large: 'Grande', app_language: 'Lingua'
+        },
+        nl: {
+            nav_home: 'Home', nav_shows: 'Series', nav_movies: 'Films', nav_hot: 'Nieuw & populair',
+            nav_livetv: 'Live-tv', nav_collections: 'Collecties', nav_top10: 'Top 10', nav_mylist: 'Mijn lijst',
+            nav_search: 'Zoeken', nav_new_hot: 'Nieuw',
+            surprise_me: 'Verras mij', play: 'Afspelen', resume: 'Hervatten', more_info: 'Meer info',
+            trailer: 'Trailer', episodes: 'Afleveringen', more_like_this: 'Vergelijkbare titels', shuffle: 'Willekeurig',
+            explore_all: 'Alles bekijken', new_badge: 'Nieuw',
+            search_placeholder: 'Titels, genres…', search_placeholder_req: 'Titels, genres of aanvragen…',
+            row_mymedia: 'Mijn media', row_continue: 'Verderkijken voor {name}', row_nextup: 'Volgende',
+            row_recent_in: 'Onlangs toegevoegd in {name}', row_new_movies: 'Nieuwe films', row_new_shows: 'Nieuwe series',
+            row_livetv_now: 'Live-tv · Nu op tv', row_top_picks: 'Aanraders voor {name}',
+            row_watch_again: 'Opnieuw kijken', row_acclaimed: 'Veelgeprezen', row_gems: 'Verborgen parels',
+            row_top10_today: 'Top 10 op {brand} vandaag', row_top10_kids: 'Top 10 Kids vandaag',
+            row_top10_rated: 'Top 10 hoogst gewaardeerd', row_top10_recent: 'Top 10 nieuw toegevoegd',
+            whos_watching: 'Wie kijkt er?', manage_profiles: 'Profielen beheren', done: 'Klaar',
+            add_profile: 'Profiel toevoegen', pick_profile_sub: 'Kies je profiel om verder te kijken.',
+            sign_in: 'Inloggen', sign_out: 'Uitloggen', exit_guest: 'Gastpas sluiten',
+            continue_google: 'Doorgaan met Google', scan_phone: 'Scan met telefoon', hide_phone_qr: 'QR verbergen',
+            have_guest_pass: 'Heb je een gastpas?', guest_pass: 'Gastpas', guest_passes: 'Gastpassen',
+            watch_together: 'Samen kijken', media_requests: 'Aanvragen', settings: 'Instellingen',
+            client_settings: 'Clientinstellingen', cast: 'Casten', casting: 'Verbonden', quick_connect: 'Snel koppelen',
+            exit_kids: 'Kids-modus verlaten', manage: 'Beheren', dashboard: 'Dashboard',
+            skip_intro: 'Intro overslaan', skip_recap: 'Samenvatting overslaan', skip_credits: 'Aftiteling overslaan',
+            skip_preview: 'Voorstukje overslaan', skip_ad: 'Reclame overslaan',
+            next_episode: 'Volgende aflevering', up_next: 'Hierna', play_next: 'Volgende starten', watch_credits: 'Aftiteling kijken',
+            ui_size: 'Interfacegrootte', ui_size_standard: 'Standaard', ui_size_large: 'Groot', app_language: 'Taal'
+        },
+        pl: {
+            nav_home: 'Strona główna', nav_shows: 'Seriale', nav_movies: 'Filmy', nav_hot: 'Nowe i popularne',
+            nav_livetv: 'TV na żywo', nav_collections: 'Kolekcje', nav_top10: 'Top 10', nav_mylist: 'Moja lista',
+            nav_search: 'Szukaj', nav_new_hot: 'Nowości',
+            surprise_me: 'Zaskocz mnie', play: 'Odtwórz', resume: 'Wznów', more_info: 'Więcej informacji',
+            trailer: 'Zwiastun', episodes: 'Odcinki', more_like_this: 'Podobne tytuły', shuffle: 'Losowo',
+            explore_all: 'Zobacz wszystko', new_badge: 'Nowość',
+            search_placeholder: 'Tytuły, gatunki…', search_placeholder_req: 'Tytuły, gatunki lub poproś…',
+            row_mymedia: 'Moje multimedia', row_continue: 'Oglądaj dalej: {name}', row_nextup: 'Następne',
+            row_recent_in: 'Ostatnio dodane w {name}', row_new_movies: 'Nowe filmy', row_new_shows: 'Nowe seriale',
+            row_livetv_now: 'TV na żywo · Teraz', row_top_picks: 'Wybrane dla {name}',
+            row_watch_again: 'Obejrzyj ponownie', row_acclaimed: 'Docenione przez krytyków', row_gems: 'Ukryte perełki',
+            row_top10_today: 'Top 10 w {brand} dzisiaj', row_top10_kids: 'Top 10 dla dzieci dzisiaj',
+            row_top10_rated: 'Top 10 najwyżej oceniane', row_top10_recent: 'Top 10 ostatnio dodane',
+            whos_watching: 'Kto ogląda?', manage_profiles: 'Zarządzaj profilami', done: 'Gotowe',
+            add_profile: 'Dodaj profil', pick_profile_sub: 'Wybierz swój profil, aby kontynuować oglądanie.',
+            sign_in: 'Zaloguj się', sign_out: 'Wyloguj się', exit_guest: 'Zakończ przepustkę gościa',
+            continue_google: 'Kontynuuj przez Google', scan_phone: 'Zeskanuj telefonem', hide_phone_qr: 'Ukryj kod QR',
+            have_guest_pass: 'Masz przepustkę gościa?', guest_pass: 'Przepustka gościa', guest_passes: 'Przepustki gości',
+            watch_together: 'Oglądaj razem', media_requests: 'Prośby o tytuły', settings: 'Ustawienia',
+            client_settings: 'Ustawienia klienta', cast: 'Przesyłaj', casting: 'Przesyłanie', quick_connect: 'Szybkie łączenie',
+            exit_kids: 'Wyjdź z trybu Dzieci', manage: 'Edytuj', dashboard: 'Panel',
+            skip_intro: 'Pomiń czołówkę', skip_recap: 'Pomiń skrót', skip_credits: 'Pomiń napisy',
+            skip_preview: 'Pomiń zapowiedź', skip_ad: 'Pomiń reklamę',
+            next_episode: 'Następny odcinek', up_next: 'Za chwilę', play_next: 'Odtwórz następny', watch_credits: 'Oglądaj napisy',
+            ui_size: 'Rozmiar interfejsu', ui_size_standard: 'Standardowy', ui_size_large: 'Duży', app_language: 'Język'
+        },
+        ru: {
+            nav_home: 'Главная', nav_shows: 'Сериалы', nav_movies: 'Фильмы', nav_hot: 'Новинки и популярное',
+            nav_livetv: 'ТВ-эфир', nav_collections: 'Коллекции', nav_top10: 'Топ-10', nav_mylist: 'Мой список',
+            nav_search: 'Поиск', nav_new_hot: 'Новинки',
+            surprise_me: 'Удиви меня', play: 'Смотреть', resume: 'Продолжить', more_info: 'Подробнее',
+            trailer: 'Трейлер', episodes: 'Серии', more_like_this: 'Похожие', shuffle: 'Случайно',
+            explore_all: 'Смотреть все', new_badge: 'Новое',
+            search_placeholder: 'Названия, жанры…', search_placeholder_req: 'Названия, жанры или запрос…',
+            row_mymedia: 'Моя медиатека', row_continue: 'Продолжить просмотр ({name})', row_nextup: 'Далее',
+            row_recent_in: 'Недавно добавлено в {name}', row_new_movies: 'Новые фильмы', row_new_shows: 'Новые сериалы',
+            row_livetv_now: 'ТВ-эфир · Сейчас', row_top_picks: 'Подборка для {name}',
+            row_watch_again: 'Посмотреть снова', row_acclaimed: 'Признанные критиками', row_gems: 'Скрытые шедевры',
+            row_top10_today: 'Топ-10 в {brand} сегодня', row_top10_kids: 'Топ-10 для детей сегодня',
+            row_top10_rated: 'Топ-10 по рейтингу', row_top10_recent: 'Топ-10 новинок',
+            whos_watching: 'Кто смотрит?', manage_profiles: 'Управление профилями', done: 'Готово',
+            add_profile: 'Добавить профиль', pick_profile_sub: 'Выберите профиль, чтобы продолжить просмотр.',
+            sign_in: 'Войти', sign_out: 'Выйти', exit_guest: 'Выйти из гостевого доступа',
+            continue_google: 'Войти через Google', scan_phone: 'Вход по QR с телефона', hide_phone_qr: 'Скрыть QR-код',
+            have_guest_pass: 'Есть гостевой код?', guest_pass: 'Гостевой пропуск', guest_passes: 'Гостевые пропуска',
+            watch_together: 'Смотреть вместе', media_requests: 'Запросы', settings: 'Настройки',
+            client_settings: 'Настройки клиента', cast: 'Трансляция', casting: 'Транслируется', quick_connect: 'Быстрый вход',
+            exit_kids: 'Выйти из детского режима', manage: 'Профили', dashboard: 'Панель',
+            skip_intro: 'Пропустить заставку', skip_recap: 'Пропустить повтор', skip_credits: 'Пропустить титры',
+            skip_preview: 'Пропустить анонс', skip_ad: 'Пропустить рекламу',
+            next_episode: 'Следующая серия', up_next: 'Далее', play_next: 'Включить следующую', watch_credits: 'Смотреть титры',
+            ui_size: 'Размер интерфейса', ui_size_standard: 'Стандартный', ui_size_large: 'Крупный', app_language: 'Язык'
+        },
+        tr: {
+            nav_home: 'Ana Sayfa', nav_shows: 'Diziler', nav_movies: 'Filmler', nav_hot: 'Yeni ve Popüler',
+            nav_livetv: 'Canlı TV', nav_collections: 'Koleksiyonlar', nav_top10: 'Top 10', nav_mylist: 'Listem',
+            nav_search: 'Ara', nav_new_hot: 'Yeni',
+            surprise_me: 'Şaşırt Beni', play: 'Oynat', resume: 'Devam Et', more_info: 'Daha Fazla Bilgi',
+            trailer: 'Fragman', episodes: 'Bölümler', more_like_this: 'Benzer İçerikler', shuffle: 'Karıştır',
+            explore_all: 'Tümünü Gör', new_badge: 'Yeni',
+            search_placeholder: 'Yapımlar, türler…', search_placeholder_req: 'Yapımlar, türler veya istek…',
+            row_mymedia: 'Medyam', row_continue: '{name} için İzlemeye Devam Et', row_nextup: 'Sıradaki',
+            row_recent_in: '{name} içinde Yeni Eklenenler', row_new_movies: 'Yeni Filmler', row_new_shows: 'Yeni Diziler',
+            row_livetv_now: 'Canlı TV · Şimdi Yayında', row_top_picks: '{name} için Seçtiklerimiz',
+            row_watch_again: 'Yeniden İzle', row_acclaimed: 'Beğeni Toplayanlar', row_gems: 'Gizli Hazineler',
+            row_top10_today: 'Bugün {brand} Top 10', row_top10_kids: 'Bugün Çocuk Top 10',
+            row_top10_rated: 'En Yüksek Puanlı Top 10', row_top10_recent: 'Yeni Eklenen Top 10',
+            whos_watching: 'Kim izliyor?', manage_profiles: 'Profilleri Yönet', done: 'Bitti',
+            add_profile: 'Profil Ekle', pick_profile_sub: 'İzlemeye devam etmek için profilini seç.',
+            sign_in: 'Oturum Aç', sign_out: 'Oturumu Kapat', exit_guest: 'Misafir Geçişinden Çık',
+            continue_google: 'Google ile Devam Et', scan_phone: 'Telefonla Tara', hide_phone_qr: 'QR Kodu Gizle',
+            have_guest_pass: 'Misafir geçiş kodun var mı?', guest_pass: 'Misafir Geçişi', guest_passes: 'Misafir Geçişleri',
+            watch_together: 'Birlikte İzle', media_requests: 'İstekler', settings: 'Ayarlar',
+            client_settings: 'İstemci Ayarları', cast: 'Yansıt', casting: 'Yansıtılıyor', quick_connect: 'Hızlı Bağlan',
+            exit_kids: 'Çocuk Modundan Çık', manage: 'Yönet', dashboard: 'Kontrol Paneli',
+            skip_intro: 'İntroyu Atla', skip_recap: 'Özeti Atla', skip_credits: 'Jeneriği Atla',
+            skip_preview: 'Fragmanı Atla', skip_ad: 'Reklamı Atla',
+            next_episode: 'Sonraki Bölüm', up_next: 'Sıradaki', play_next: 'Sonrakini Oynat', watch_credits: 'Jeneriği İzle',
+            ui_size: 'Arayüz Boyutu', ui_size_standard: 'Standart', ui_size_large: 'Büyük', app_language: 'Dil'
+        },
+        ja: {
+            nav_home: 'ホーム', nav_shows: 'シリーズ', nav_movies: '映画', nav_hot: '新着＆人気',
+            nav_livetv: 'ライブTV', nav_collections: 'コレクション', nav_top10: 'トップ10', nav_mylist: 'マイリスト',
+            nav_search: '検索', nav_new_hot: '新着',
+            surprise_me: 'おまかせ再生', play: '再生', resume: '続きから再生', more_info: '詳細情報',
+            trailer: '予告編', episodes: 'エピソード', more_like_this: '似ている作品', shuffle: 'シャッフル',
+            explore_all: 'すべて見る', new_badge: '新着',
+            search_placeholder: 'タイトル、ジャンル…', search_placeholder_req: 'タイトル、ジャンル、リクエスト…',
+            row_mymedia: 'マイメディア', row_continue: '{name}の視聴中コンテンツ', row_nextup: '次に観る',
+            row_recent_in: '{name}の新着', row_new_movies: '新着映画', row_new_shows: '新着シリーズ',
+            row_livetv_now: 'ライブTV · 放送中', row_top_picks: '{name}へのおすすめ',
+            row_watch_again: 'もう一度観る', row_acclaimed: '高評価の名作', row_gems: '隠れた名作',
+            row_top10_today: '今日の{brand}トップ10', row_top10_kids: '今日のキッズトップ10',
+            row_top10_rated: '高評価トップ10', row_top10_recent: '新着トップ10',
+            whos_watching: 'どなたが観ますか？', manage_profiles: 'プロフィールの管理', done: '完了',
+            add_profile: 'プロフィールを追加', pick_profile_sub: 'プロフィールを選んで視聴を再開しましょう。',
+            sign_in: 'ログイン', sign_out: 'ログアウト', exit_guest: 'ゲストパスを終了',
+            continue_google: 'Googleで続行', scan_phone: 'スマホでQRスキャン', hide_phone_qr: 'QRを隠す',
+            have_guest_pass: 'ゲストパスをお持ちですか？', guest_pass: 'ゲストパス', guest_passes: 'ゲストパス管理',
+            watch_together: '一緒に観る', media_requests: 'リクエスト', settings: '設定',
+            client_settings: 'クライアント設定', cast: 'キャスト', casting: 'キャスト中', quick_connect: 'クイック接続',
+            exit_kids: 'キッズモードを終了', manage: '管理', dashboard: 'ダッシュボード',
+            skip_intro: 'イントロをスキップ', skip_recap: 'あらすじをスキップ', skip_credits: 'エンディングをスキップ',
+            skip_preview: '予告をスキップ', skip_ad: '広告をスキップ',
+            next_episode: '次のエピソード', up_next: '次に再生', play_next: '次を再生', watch_credits: 'クレジットを観る',
+            ui_size: '表示サイズ', ui_size_standard: '標準', ui_size_large: '大', app_language: '表示言語'
+        },
+        ko: {
+            nav_home: '홈', nav_shows: '시리즈', nav_movies: '영화', nav_hot: 'NEW! 요즘 대세',
+            nav_livetv: '실시간 TV', nav_collections: '컬렉션', nav_top10: 'TOP 10', nav_mylist: '내가 찜한 리스트',
+            nav_search: '검색', nav_new_hot: '대세 콘텐츠',
+            surprise_me: '랜덤 추천', play: '재생', resume: '이어보기', more_info: '상세 정보',
+            trailer: '예고편', episodes: '회차 정보', more_like_this: '비슷한 콘텐츠', shuffle: '셔플',
+            explore_all: '모두 보기', new_badge: '신규',
+            search_placeholder: '제목, 장르…', search_placeholder_req: '제목, 장르 또는 요청…',
+            row_mymedia: '내 미디어', row_continue: '{name} 님이 시청 중인 콘텐츠', row_nextup: '다음 회차',
+            row_recent_in: '{name} 최신 등록', row_new_movies: '새로 올라온 영화', row_new_shows: '새로 올라온 시리즈',
+            row_livetv_now: '실시간 TV · 현재 방송 중', row_top_picks: '{name} 님을 위한 추천',
+            row_watch_again: '다시 보기', row_acclaimed: '평단의 찬사를 받은 작품', row_gems: '숨은 명작',
+            row_top10_today: '오늘 {brand}의 TOP 10', row_top10_kids: '오늘 키즈 TOP 10',
+            row_top10_rated: '최고 평점 TOP 10', row_top10_recent: '최신 등록 TOP 10',
+            whos_watching: '시청할 프로필을 선택하세요', manage_profiles: '프로필 관리', done: '완료',
+            add_profile: '프로필 추가', pick_profile_sub: '프로필을 선택해 시청을 계속하세요.',
+            sign_in: '로그인', sign_out: '로그아웃', exit_guest: '게스트 패스 종료',
+            continue_google: 'Google로 계속하기', scan_phone: '휴대폰으로 QR 스캔', hide_phone_qr: 'QR 숨기기',
+            have_guest_pass: '게스트 패스가 있으신가요?', guest_pass: '게스트 패스', guest_passes: '게스트 패스 관리',
+            watch_together: '같이 보기', media_requests: '콘텐츠 요청', settings: '설정',
+            client_settings: '클라이언트 설정', cast: '전송', casting: '전송 중', quick_connect: '빠른 연결',
+            exit_kids: '키즈 모드 나가기', manage: '관리', dashboard: '대시보드',
+            skip_intro: '오프닝 건너뛰기', skip_recap: '줄거리 건너뛰기', skip_credits: '엔딩 건너뛰기',
+            skip_preview: '예고 건너뛰기', skip_ad: '광고 건너뛰기',
+            next_episode: '다음 화', up_next: '다음 재생', play_next: '다음 화 재생', watch_credits: '크레딧 보기',
+            ui_size: '인터페이스 크기', ui_size_standard: '표준', ui_size_large: '크게', app_language: '언어'
+        },
+        zh: {
+            nav_home: '首页', nav_shows: '剧集', nav_movies: '电影', nav_hot: '最新热播',
+            nav_livetv: '直播电视', nav_collections: '合集', nav_top10: '热门前10', nav_mylist: '我的片单',
+            nav_search: '搜索', nav_new_hot: '热播',
+            surprise_me: '随机推荐', play: '播放', resume: '继续播放', more_info: '更多信息',
+            trailer: '预告片', episodes: '剧集列表', more_like_this: '相似推荐', shuffle: '随机播放',
+            explore_all: '查看全部', new_badge: '新上',
+            search_placeholder: '片名、类型…', search_placeholder_req: '片名、类型或求片…',
+            row_mymedia: '我的媒体库', row_continue: '{name} 的继续观看', row_nextup: '接下来播放',
+            row_recent_in: '{name} 最近添加', row_new_movies: '最新电影', row_new_shows: '最新剧集',
+            row_livetv_now: '直播电视 · 正在播出', row_top_picks: '为 {name} 精选',
+            row_watch_again: '再次观看', row_acclaimed: '高分佳作', row_gems: '冷门佳片',
+            row_top10_today: '今日 {brand} 热门前 10', row_top10_kids: '今日少儿热门前 10',
+            row_top10_rated: '最高评分前 10', row_top10_recent: '最新添加前 10',
+            whos_watching: '谁在观看？', manage_profiles: '管理资料', done: '完成',
+            add_profile: '添加资料', pick_profile_sub: '选择您的个人资料以继续观看。',
+            sign_in: '登录', sign_out: '退出登录', exit_guest: '退出访客通行证',
+            continue_google: '通过 Google 继续', scan_phone: '手机扫码登录', hide_phone_qr: '隐藏二维码',
+            have_guest_pass: '有访客通行证？', guest_pass: '访客通行证', guest_passes: '管理访客通行证',
+            watch_together: '一起看', media_requests: '求片中心', settings: '设置',
+            client_settings: '客户端设置', cast: '投屏', casting: '投屏中', quick_connect: '快速连接',
+            exit_kids: '退出少儿模式', manage: '管理', dashboard: '控制台',
+            skip_intro: '跳过片头', skip_recap: '跳过前情提要', skip_credits: '跳过片尾',
+            skip_preview: '跳过预告', skip_ad: '跳过广告',
+            next_episode: '下一集', up_next: '即将播放', play_next: '播放下一集', watch_credits: '观看片尾',
+            ui_size: '界面大小', ui_size_standard: '标准', ui_size_large: '大号', app_language: '界面语言'
+        },
+        ar: {
+            nav_home: 'الرئيسية', nav_shows: 'مسلسلات', nav_movies: 'أفلام', nav_hot: 'جديد ورائج',
+            nav_livetv: 'بث مباشر', nav_collections: 'مجموعات', nav_top10: 'أفضل 10', nav_mylist: 'قائمتي',
+            nav_search: 'بحث', nav_new_hot: 'رائج',
+            surprise_me: 'فاجئني', play: 'تشغيل', resume: 'استئناف', more_info: 'مزيد من المعلومات',
+            trailer: 'إعلان', episodes: 'الحلقات', more_like_this: 'عناوين مشابهة', shuffle: 'عشوائي',
+            explore_all: 'استكشاف الكل', new_badge: 'جديد',
+            search_placeholder: 'عناوين، تصنيفات…', search_placeholder_req: 'عناوين، تصنيفات أو طلب…',
+            row_mymedia: 'مكتبتي', row_continue: 'متابعة المشاهدة لـ {name}', row_nextup: 'التالي',
+            row_recent_in: 'أضيف مؤخراً في {name}', row_new_movies: 'أفلام جديدة', row_new_shows: 'مسلسلات جديدة',
+            row_livetv_now: 'بث مباشر · يعرض الآن', row_top_picks: 'مختارات لـ {name}',
+            row_watch_again: 'شاهد مجدداً', row_acclaimed: 'نالت إعجاب النقاد', row_gems: 'جواهر مخفية',
+            row_top10_today: 'أفضل 10 في {brand} اليوم', row_top10_kids: 'أفضل 10 للأطفال اليوم',
+            row_top10_rated: 'أفضل 10 الأعلى تقييماً', row_top10_recent: 'أفضل 10 المضافة حديثاً',
+            whos_watching: 'من يشاهد؟', manage_profiles: 'إدارة الملفات', done: 'تم',
+            add_profile: 'إضافة ملف', pick_profile_sub: 'اختر ملفك الشخصي لمتابعة المشاهدة.',
+            sign_in: 'تسجيل الدخول', sign_out: 'تسجيل الخروج', exit_guest: 'إنهاء تصريح الضيف',
+            continue_google: 'المتابعة باستخدام Google', scan_phone: 'مسح بالهاتف', hide_phone_qr: 'إخفاء الرمز',
+            have_guest_pass: 'هل لديك تصريح ضيف؟', guest_pass: 'تصريح ضيف', guest_passes: 'تصاريح الضيوف',
+            watch_together: 'المشاهدة معاً', media_requests: 'الطلبات', settings: 'الإعدادات',
+            client_settings: 'إعدادات التطبيق', cast: 'بث للشاشة', casting: 'جارٍ البث', quick_connect: 'اتصال سريع',
+            exit_kids: 'الخروج من وضع الأطفال', manage: 'إدارة', dashboard: 'لوحة التحكم',
+            skip_intro: 'تخطي المقدمة', skip_recap: 'تخطي الملخص', skip_credits: 'تخطي النهاية',
+            skip_preview: 'تخطي العرض', skip_ad: 'تخطي الإعلان',
+            next_episode: 'الحلقة التالية', up_next: 'التالي', play_next: 'تشغيل التالي', watch_credits: 'مشاهدة الشارة',
+            ui_size: 'حجم الواجهة', ui_size_standard: 'قياسي', ui_size_large: 'كبير', app_language: 'اللغة'
+        }
+    };
+
+    function normalizeUiLanguageCode(raw) {
+        var s = String(raw || '').trim().toLowerCase();
+        if (!s || s === 'auto') {
+            return 'auto';
+        }
+        var primary = s.split(/[-_]/)[0];
+        return SF_LANG_SET[primary] ? primary : 'auto';
+    }
+
+    function detectImplicitDisplayLanguage() {
+        try {
+            var uid = (state.activeProfile && state.activeProfile.jellyfinUserId) || '';
+            if (uid) {
+                var jfUserLang = localStorage.getItem(uid + '-language');
+                var parsedJf = normalizeUiLanguageCode(jfUserLang);
+                if (parsedJf !== 'auto') {
+                    return parsedJf;
+                }
+            }
+            var htmlLang = document.documentElement && document.documentElement.getAttribute('lang');
+            var parsedHtml = normalizeUiLanguageCode(htmlLang);
+            if (parsedHtml !== 'auto') {
+                return parsedHtml;
+            }
+            var navLang = (typeof navigator !== 'undefined' && navigator.language) ? navigator.language : '';
+            var parsedNav = normalizeUiLanguageCode(navLang);
+            if (parsedNav !== 'auto') {
+                return parsedNav;
+            }
+        } catch (eLang) {}
+        return 'en';
+    }
+
+    function getConfiguredUiLanguageChoice() {
+        var pid = state.activeProfile && state.activeProfile.id;
+        if (pid && state.config && Array.isArray(state.config.profiles)) {
+            for (var i = 0; i < state.config.profiles.length; i++) {
+                var rec = state.config.profiles[i];
+                if (rec && rec.id === pid && rec.uiPrefsCustomized && rec.uiLanguageOverride) {
+                    var normRec = normalizeUiLanguageCode(rec.uiLanguageOverride);
+                    if (normRec !== 'auto') {
+                        return normRec;
+                    }
+                }
+            }
+            var stored = loadJson('streamflix_visual_prefs_v1_' + pid, null);
+            if (stored && stored.customized && stored.uiLanguage) {
+                var normLoc = normalizeUiLanguageCode(stored.uiLanguage);
+                if (normLoc !== 'auto') {
+                    return normLoc;
+                }
+            }
+        }
+        return normalizeUiLanguageCode(state.config && state.config.uiLanguage);
+    }
+
+    function getEffectiveUiLanguage(overrideChoice) {
+        var choice = overrideChoice ? normalizeUiLanguageCode(overrideChoice) : getConfiguredUiLanguageChoice();
+        if (choice && choice !== 'auto' && SF_LANG_SET[choice]) {
+            return choice;
+        }
+        return detectImplicitDisplayLanguage();
+    }
+
+    function sfT(key, vars) {
+        var lang = getEffectiveUiLanguage();
+        var dict = SF_I18N[lang] || SF_I18N.en;
+        var template = (dict && dict[key]) || SF_I18N.en[key] || key;
+        if (!vars) {
+            return template;
+        }
+        return String(template).replace(/\{(\w+)\}/g, function (_, k) {
+            return vars[k] !== undefined && vars[k] !== null ? String(vars[k]) : '';
+        });
     }

@@ -255,7 +255,7 @@
         var addTileHtml = (!isGuest && isAdmin) ? (''
             + '<div class="streamflix-profile-tile streamflix-add-tile" id="streamflix-add-profile-tile" tabindex="0" role="button" style="--i:' + profiles.length + ';">'
             + '  <div class="streamflix-profile-avatar streamflix-add-avatar">' + icon('plus') + '</div>'
-            + '  <div class="streamflix-profile-name">Add Profile</div>'
+            + '  <div class="streamflix-profile-name">' + escapeHtml(sfT('add_profile')) + '</div>'
             + '</div>') : '';
 
         var hasSessionToken = Boolean(state.googleUser && state.googleUser.token);
@@ -274,10 +274,10 @@
                 ? '<button type="button" class="streamflix-ghost-btn" id="streamflix-open-plugin-cfg-btn" title="Open StreamFlix Plugin Settings">' + icon('gear') + '<span>Plugin Settings</span></button>'
                 : '')
             + (canOfferLanSignIn
-                ? '<button type="button" class="streamflix-ghost-btn" id="streamflix-lan-signin-btn" title="Sign in with your account">Sign in</button>'
+                ? '<button type="button" class="streamflix-ghost-btn" id="streamflix-lan-signin-btn" title="Sign in with your account">' + escapeHtml(sfT('sign_in')) + '</button>'
                 : '')
             + (hasSessionToken
-                ? '<button type="button" class="streamflix-ghost-btn" id="streamflix-google-signout-btn">' + (isGuest ? 'Exit Guest Pass' : 'Sign out') + '</button>'
+                ? '<button type="button" class="streamflix-ghost-btn" id="streamflix-google-signout-btn">' + escapeHtml(isGuest ? sfT('exit_guest') : sfT('sign_out')) + '</button>'
                 : '')
             + (canResumeOrReturn
                 ? '<button type="button" class="streamflix-ghost-btn streamflix-ghost-btn-accent" id="streamflix-resume-session-btn">' + icon('chevronLeft') + '<span>' + resumeLabel + '</span></button>'
@@ -288,16 +288,16 @@
             ? 'Tap a profile to edit its name, avatar, PIN or Google lock. Drag or use the arrows to reorder.'
             : (isGuest
                 ? ('Your temporary Guest Pass is active' + (guestRelExp ? ' · ' + escapeHtml(guestRelExp) : '') + '.')
-                : (profiles.length ? 'Pick your profile to jump back into your shows.' : 'Create your first profile to get started.'));
+                : (profiles.length ? escapeHtml(sfT('pick_profile_sub')) : 'Create your first profile to get started.'));
 
         var stageHtml = ''
             + '<div class="streamflix-center-stage">'
-            + '  <h1 class="streamflix-whos-watching-title">' + (manage ? 'Manage Profiles' : (isGuest ? 'Welcome!' : 'Who\'s watching?')) + '</h1>'
+            + '  <h1 class="streamflix-whos-watching-title">' + escapeHtml(manage ? sfT('manage_profiles') : (isGuest ? 'Welcome!' : sfT('whos_watching'))) + '</h1>'
             + '  <p class="streamflix-whos-watching-subtitle">' + pickerSubtitle + '</p>'
             + '  <div class="streamflix-profiles-grid">' + cardsHtml + addTileHtml + '</div>'
             + (isGuest
                 ? ''
-                : ('  <button type="button" class="streamflix-manage-btn' + (manage ? ' active' : '') + '" id="streamflix-toggle-manage-btn">' + (manage ? icon('check') + '<span>Done</span>' : icon('edit') + '<span>Manage Profiles</span>') + '</button>'))
+                : ('  <button type="button" class="streamflix-manage-btn' + (manage ? ' active' : '') + '" id="streamflix-toggle-manage-btn">' + (manage ? icon('check') + '<span>' + escapeHtml(sfT('done')) + '</span>' : icon('edit') + '<span>' + escapeHtml(sfT('manage_profiles')) + '</span>') + '</button>'))
             + '</div>';
 
         var root = setGateView(manage ? 'picker-manage' : 'picker', actionsHtml, stageHtml);
@@ -581,16 +581,31 @@
         }
         try {
             sessionStorage.removeItem('streamflix_pending_watchparty_v2');
+            sessionStorage.removeItem('sf_admin_recovery_unlocked');
+            if (document.documentElement) {
+                document.documentElement.removeAttribute('data-sf-admin-recovery');
+            }
         } catch (eWpPend) {}
-        if (token && !options.skipServerLogout) {
-            // Best effort: revoke this device's Jellyfin token so a shared device doesn't keep a live session
-            try {
-                var authVal = getEmbyAuthHeader(token);
-                (nativeFetch || window.fetch)(apiBase() + '/Sessions/Logout', {
-                    method: 'POST',
-                    headers: { 'Authorization': authVal, 'X-Emby-Authorization': authVal, 'X-Emby-Token': token }
-                }).catch(function () {});
-            } catch (e) {}
+        var adminTok = (state.adminAuth && state.adminAuth.accessToken) ? String(state.adminAuth.accessToken) : '';
+        if (!options.skipServerLogout) {
+            // Best effort: revoke BOTH the active profile Jellyfin token AND any cached admin fallback token
+            var tokensToRevoke = [];
+            if (token) {
+                tokensToRevoke.push(String(token));
+            }
+            if (adminTok && tokensToRevoke.indexOf(adminTok) === -1) {
+                tokensToRevoke.push(adminTok);
+            }
+            for (var tr = 0; tr < tokensToRevoke.length; tr++) {
+                try {
+                    var tokVal = tokensToRevoke[tr];
+                    var authVal = getEmbyAuthHeader(tokVal);
+                    (nativeFetch || window.fetch)(apiBase() + '/Sessions/Logout', {
+                        method: 'POST',
+                        headers: { 'Authorization': authVal, 'X-Emby-Authorization': authVal, 'X-Emby-Token': tokVal }
+                    }).catch(function () {});
+                } catch (e) {}
+            }
         }
         clearHouseholdSession();
         clearAdminAuth();

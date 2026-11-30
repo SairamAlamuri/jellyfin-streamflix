@@ -187,7 +187,7 @@
             + '        <div class="streamflix-hero-actions">'
             + '          <button type="button" class="streamflix-hero-play" id="streamflix-modal-play-btn">' + playBtnInitialLabel + '</button>'
             + (!isLiveTvItem && item.Type !== 'BoxSet'
-                ? '          <button type="button" class="streamflix-hero-secondary bfx-modal-trailer-btn" id="streamflix-modal-trailer-btn" style="display:none;">' + iconLabel('film', 'Trailer') + '</button>'
+                ? '          <button type="button" class="streamflix-hero-secondary bfx-modal-trailer-btn" id="streamflix-modal-trailer-btn" style="display:none;">' + iconLabel('film', sfT('trailer')) + '</button>'
                 : '')
             + (isLiveTvItem
                 ? '          <button type="button" class="streamflix-hero-secondary" id="streamflix-modal-tvguide-btn">' + iconLabel('calendar', 'TV Guide') + '</button>'
@@ -1155,10 +1155,10 @@
 
                             epContainer.innerHTML = ''
                                 + '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin:22px 0 14px 0;border-top:1px solid rgba(255,255,255,0.09);padding-top:18px;">'
-                                + '  <h3 style="margin:0;font-size:18px;font-weight:800;letter-spacing:-0.01em;">Episodes</h3>'
+                                + '  <h3 style="margin:0;font-size:18px;font-weight:800;letter-spacing:-0.01em;">' + escapeHtml(sfT('episodes')) + '</h3>'
                                 + '  <div class="bfx-episodes-head-right">'
                                 + (eps.length >= 2
-                                    ? '    <button type="button" class="bfx-ep-shuffle-btn" id="streamflix-modal-shuffle-ep-btn" data-bfx-tip="Play a random episode" aria-label="Shuffle episodes">' + icon('shuffle') + '<span>Shuffle</span></button>'
+                                    ? '    <button type="button" class="bfx-ep-shuffle-btn" id="streamflix-modal-shuffle-ep-btn" data-bfx-tip="Play a random episode" aria-label="Shuffle episodes">' + icon('shuffle') + '<span>' + escapeHtml(sfT('shuffle')) + '</span></button>'
                                     : '')
                                 + (seasonNums.length > 1 ? '    <select id="streamflix-season-select" class="streamflix-select" style="width:auto;min-width:172px;height:36px;padding:0 12px;font-size:13px;">' + seasonOpts + '</select>' : '')
                                 + '  </div>'
@@ -1321,7 +1321,7 @@
                         }
                         var cards = sims.map(buildPosterCardHtml).join('');
                         simContainer.innerHTML = ''
-                            + '<h3 class="streamflix-detail-h3">More Like This</h3>'
+                            + '<h3 class="streamflix-detail-h3">' + escapeHtml(sfT('more_like_this')) + '</h3>'
                             + '<div class="streamflix-grid streamflix-detail-grid">' + cards + '</div>';
                         bindInteractiveCardsInContainer(simContainer, sims, function () {
                             closeModal(true);

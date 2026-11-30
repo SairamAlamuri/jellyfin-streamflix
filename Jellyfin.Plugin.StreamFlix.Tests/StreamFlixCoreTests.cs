@@ -982,4 +982,58 @@ public class StreamFlixCoreTests
         };
         Assert.Equal(new[] { "top10", "resume", "mymedia" }, StreamFlixController.NormalizeHomeRowIds(prof.CustomHomeRowOrder));
     }
+
+    [Fact]
+    public void AuthSecurityHardening_SameOriginGuard_SessionBounds_AndSelfDestructingPollCounters_Enforced()
+    {
+        // 1. Same-origin / CSRF guard blocks cross-site POSTs while permitting same-origin, X-Forwarded-Host, and native schemes
+        Assert.False(StreamFlixSameOriginGuardAttribute.IsSameOriginOrNativeRequest("cinema.example.com", null, null, "cross-site"));
+        Assert.False(StreamFlixSameOriginGuardAttribute.IsSameOriginOrNativeRequest("cinema.example.com", null, "null", null));
+        Assert.False(StreamFlixSameOriginGuardAttribute.IsSameOriginOrNativeRequest("cinema.example.com", null, "https://evil.example", null));
+        Assert.True(StreamFlixSameOriginGuardAttribute.IsSameOriginOrNativeRequest("cinema.example.com", null, "https://cinema.example.com", "same-origin"));
+        Assert.True(StreamFlixSameOriginGuardAttribute.IsSameOriginOrNativeRequest("127.0.0.1:8096", "cinema.example.com", "https://cinema.example.com", "same-origin"));
+        Assert.True(StreamFlixSameOriginGuardAttribute.IsSameOriginOrNativeRequest("192.168.1.50:8096", null, "qrc://jellyfin", null));
+        Assert.True(StreamFlixSameOriginGuardAttribute.IsSameOriginOrNativeRequest("192.168.1.50:8096", null, null, null));
+
+        // 2. Session signing enforces 256-bit key minimum and 4096-char token bound
+        var weakCfg = new PluginConfiguration
+        {
+            SessionSigningKey = Convert.ToBase64String(new byte[16]), // 128-bit weak key must be auto-rotated
+            ApprovedGoogleAccounts = new List<string> { "owner@example.com" },
+        };
+        _ = StreamFlixSessionService.Issue(weakCfg, "owner@example.com", out var validToken);
+        Assert.True(Convert.FromBase64String(weakCfg.SessionSigningKey).Length >= 32);
+        Assert.NotNull(StreamFlixSessionService.Validate(weakCfg, validToken));
+        Assert.Null(StreamFlixSessionService.Validate(weakCfg, new string('A', 4097) + "." + new string('B', 43)));
+
+        // 3. Pending TV QR pairing and OIDC desktop relay flows self-destruct after 5 invalid pollSecret attempts
+        var pair = StreamFlixTvPairService.BeginPair("https://cinema.example.com");
+        for (var i = 0; i < 5; i++)
+        {
+            var wrongPoll = StreamFlixTvPairService.PollPair(pair.PairId, new string('x', 36));
+            Assert.Equal("invalid", wrongPoll.Status);
+        }
+
+        Assert.Equal("expired", StreamFlixTvPairService.PollPair(pair.PairId, pair.PollSecret).Status);
+
+        var (oidcStateId, oidcPollSecret) = StreamFlixOidcService.CreateDesktopRelayFlow(pendingProfileId: null);
+        for (var i = 0; i < 5; i++)
+        {
+            var wrongOidc = StreamFlixOidcService.PollOrClaimFlow(oidcStateId, new string('y', 36));
+            Assert.Equal("invalid", wrongOidc.Status);
+        }
+
+        Assert.Equal("expired", StreamFlixOidcService.PollOrClaimFlow(oidcStateId, oidcPollSecret).Status);
+
+        // 4. UI Size ("standard" | "large") and Multi-Language normalization
+        Assert.Equal("standard", StreamFlixController.NormalizeUiScale(null));
+        Assert.Equal("standard", StreamFlixController.NormalizeUiScale("compact"));
+        Assert.Equal("large", StreamFlixController.NormalizeUiScale("LARGE"));
+        Assert.Equal("auto", StreamFlixController.NormalizeUiLanguage(null));
+        Assert.Equal("es", StreamFlixController.NormalizeUiLanguage("es-MX"));
+        Assert.Equal("pt", StreamFlixController.NormalizeUiLanguage("pt_BR"));
+        Assert.Equal("ja", StreamFlixController.NormalizeUiLanguage("ja-JP"));
+        Assert.Equal("zh", StreamFlixController.NormalizeUiLanguage("zh-CN"));
+        Assert.Equal("auto", StreamFlixController.NormalizeUiLanguage("xx-UNKNOWN"));
+    }
 }

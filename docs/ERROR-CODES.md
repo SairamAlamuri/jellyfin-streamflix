@@ -39,6 +39,7 @@ StreamFlix injects a zero-flash dark boot cloak and a 4.5-second dead-man's watc
 | `SF-AUTH-109` | Sign-In Gate or Admin Lock Warning | Either no primary sign-in method is enabled yet, or an Administrator-linked profile has no PIN or account lock. | Run the **Quick Setup Wizard** or add a PIN / Account Lock to the Owner profile in **Manage Profiles**. |
 | `SF-AUTH-110` | Active Profile Session Required | The underlying Jellyfin user token expired or was signed out on the server. | Re-select your profile on *"Who's watching?"* to mint a fresh Jellyfin token. |
 | `SF-AUTH-111` | Remote WAN Access Disabled | This Jellyfin user does not have *Allow remote connections to this server* enabled. | Connect from LAN or enable remote access for that user in **Jellyfin Dashboard → Users**. |
+| `SF-AUTH-112` | Cross-Origin Request Blocked | A state-changing `POST`/`PUT`/`DELETE` request arrived with a cross-site `Origin` or `Sec-Fetch-Site: cross-site` header. | Open StreamFlix directly from your Jellyfin domain, and ensure your reverse proxy forwards the public `Host` (or `X-Forwarded-Host`). |
 
 ### Custom OpenID Connect / SSO (`200–299`)
 

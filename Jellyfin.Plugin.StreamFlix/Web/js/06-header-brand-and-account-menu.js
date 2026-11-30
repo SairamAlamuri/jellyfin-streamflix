@@ -625,11 +625,11 @@
     }
 
     function anchorFloatingPlayOnSheetTopRight() {
-        var sheets = document.querySelectorAll('.actionSheet.opened, .dialog.opened, .dialogContainer .dialog');
+        var sheets = document.querySelectorAll('.actionSheet.opened, .dialog.opened, .dialogContainer .dialog, #app-remote-play-menu .MuiPaper-root');
         for (var i = 0; i < sheets.length; i++) {
             var sh = sheets[i];
             var r = sh.getBoundingClientRect();
-            if (r.width > 0 && r.left < 60 && r.top < 80) {
+            if (r.width > 0 && r.left < 80 && r.top < 96) {
                 sh.style.setProperty('left', 'auto', 'important');
                 sh.style.setProperty('right', '24px', 'important');
                 sh.style.setProperty('top', '64px', 'important');
@@ -637,30 +637,97 @@
         }
     }
 
+    function getOpenRemotePlayMenus() {
+        var list = document.querySelectorAll(
+            '.actionSheet:not(.hide), '
+            + '.dialogContainer .dialog.actionSheet:not(.hide), '
+            + '#app-remote-play-menu:not(.MuiModal-hidden):not([aria-hidden="true"]), '
+            + '.MuiPopover-root.MuiMenu-root:not(.MuiModal-hidden):not([aria-hidden="true"])'
+        );
+        var out = [];
+        for (var i = 0; i < list.length; i++) {
+            if (out.indexOf(list[i]) === -1) {
+                out.push(list[i]);
+            }
+        }
+        return out;
+    }
+
     function findGoogleCastMenuItemInDom(scopeNodes) {
         var roots = scopeNodes && scopeNodes.length
             ? scopeNodes
-            : document.querySelectorAll('.actionSheet, .dialogContainer, .MuiPopover-root, .MuiMenu-root');
+            : getOpenRemotePlayMenus();
         for (var r = 0; r < roots.length; r++) {
             var root = roots[r];
             if (!root || !root.querySelectorAll) {
                 continue;
             }
-            var byId = root.querySelector('[data-id="chromecast"], button[data-id*="chromecast"], .actionSheetMenuItem[data-id*="chromecast"]');
+            var byId = root.querySelector(
+                'button.actionSheetMenuItem[data-id="Google Cast"]:not([disabled]), '
+                + '[data-id="Google Cast"]:not([disabled]), '
+                + '[data-id="chromecast"]:not([disabled]), '
+                + 'button.actionSheetMenuItem[data-id*="cast" i]:not([disabled])'
+            );
             if (byId) {
                 return { item: byId, root: root };
             }
-            var items = root.querySelectorAll('.actionSheetMenuItem, .listItem, button, [role="menuitem"]');
+            var items = root.querySelectorAll(
+                '.actionSheetMenuItem:not([disabled]), '
+                + '.MuiMenuItem-root:not(.Mui-disabled):not([aria-disabled="true"]), '
+                + '[role="menuitem"]:not([aria-disabled="true"]):not([disabled]), '
+                + 'button.listItem:not([disabled])'
+            );
             for (var i = 0; i < items.length; i++) {
                 var cand = items[i];
-                var labelNode = cand.querySelector ? cand.querySelector('.listItemBodyText, .actionSheetItemText') : null;
+                var labelNode = cand.querySelector
+                    ? cand.querySelector('.listItemBodyText, .actionSheetItemText, .MuiListItemText-primary')
+                    : null;
                 var txt = String((labelNode ? labelNode.textContent : cand.textContent) || '').replace(/\s+/g, ' ').trim();
-                if (/^(google\s*cast|chromecast)$/i.test(txt)) {
+                if (/\b(google\s*cast|chromecast)\b/i.test(txt)) {
                     return { item: cand, root: root };
                 }
             }
         }
         return null;
+    }
+
+    function cloakAndDismissIntermediaryCastMenu(root, alsoSendEscape) {
+        if (!root) {
+            return;
+        }
+        var wrap = (root.closest && root.closest('.dialogContainer')) || root;
+        try {
+            root.style.setProperty('opacity', '0', 'important');
+            root.style.setProperty('pointer-events', 'none', 'important');
+            if (wrap && wrap !== root) {
+                wrap.style.setProperty('opacity', '0', 'important');
+                wrap.style.setProperty('pointer-events', 'none', 'important');
+            }
+            var bd = wrap && wrap.previousElementSibling;
+            if (bd && bd.classList && bd.classList.contains('dialogBackdrop')) {
+                bd.style.setProperty('opacity', '0', 'important');
+                bd.style.setProperty('pointer-events', 'none', 'important');
+            }
+        } catch (eStyle) {}
+        if (alsoSendEscape) {
+            try {
+                var muiBd = root.querySelector && root.querySelector('.MuiBackdrop-root');
+                if (muiBd && typeof muiBd.click === 'function') {
+                    muiBd.click();
+                } else if (wrap && wrap.classList && wrap.classList.contains('dialogContainer')) {
+                    wrap.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+                    wrap.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                }
+                document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
+            } catch (eEsc) {}
+        }
+        setTimeout(function () {
+            try {
+                if (root && root.parentNode && root.classList && root.classList.contains('actionSheet') && !root.classList.contains('hide')) {
+                    root.dispatchEvent(new Event('animationend'));
+                }
+            } catch (eAnim) {}
+        }, 180);
     }
 
     function autoSelectGoogleCastFromPlayOnSheet(triggerClickFn) {
@@ -670,9 +737,7 @@
             }
             return;
         }
-        var existingSheets = Array.prototype.slice.call(
-            document.querySelectorAll('.actionSheet, .dialogContainer, .MuiPopover-root, .MuiMenu-root')
-        );
+        var preOpenSheets = getOpenRemotePlayMenus();
         document.body.classList.add('bfx-cast-probing');
         var done = false;
         var pollId = null;
@@ -704,7 +769,7 @@
                     if (document.body) {
                         document.body.classList.remove('bfx-cast-probing');
                     }
-                }, 140);
+                }, 320);
             }
         }
 
@@ -712,22 +777,39 @@
             if (done) {
                 return;
             }
-            var currentSheets = Array.prototype.slice.call(
-                document.querySelectorAll('.actionSheet, .dialogContainer, .MuiPopover-root, .MuiMenu-root')
-            );
-            var freshSheets = currentSheets.filter(function (n) { return existingSheets.indexOf(n) === -1; });
-            var searchSet = freshSheets.length ? freshSheets : currentSheets;
-            var found = findGoogleCastMenuItemInDom(searchSet);
+            var openNow = getOpenRemotePlayMenus().filter(function (n) {
+                return preOpenSheets.indexOf(n) === -1;
+            });
+            if (!openNow.length) {
+                return;
+            }
+            var found = findGoogleCastMenuItemInDom(openNow);
             if (found && found.item) {
+                cloakAndDismissIntermediaryCastMenu(found.root, false);
                 finish(false);
                 try { found.item.click(); } catch (eClick) {}
                 return;
             }
-            for (var s = 0; s < freshSheets.length; s++) {
-                var menuChoices = freshSheets[s].querySelectorAll('.actionSheetMenuItem, .listItem, [role="menuitem"]');
-                if (menuChoices.length > 0) {
-                    // Non-Chromecast remote players exist (e.g. Safari/Firefox remote control): show sheet cleanly top-right
+            for (var s = 0; s < openNow.length; s++) {
+                var sheet = openNow[s];
+                var enabledChoices = sheet.querySelectorAll(
+                    '.actionSheetMenuItem:not([disabled]), '
+                    + '.MuiMenuItem-root:not(.Mui-disabled):not([aria-disabled="true"]), '
+                    + '[role="menuitem"]:not([aria-disabled="true"]):not([disabled])'
+                );
+                if (enabledChoices.length > 0) {
+                    // Other remote Jellyfin sessions exist (and no Google Cast receiver): show Play On cleanly top-right
                     finish(true);
+                    return;
+                }
+                var disabledChoices = sheet.querySelectorAll('.Mui-disabled, [aria-disabled="true"], [disabled], .actionSheetText');
+                if (disabledChoices.length > 0) {
+                    cloakAndDismissIntermediaryCastMenu(sheet, true);
+                    finish(false);
+                    var castHint = (typeof window.isSecureContext === 'boolean' && !window.isSecureContext)
+                        ? 'Google Cast requires HTTPS (or localhost) in Chrome or Edge.'
+                        : 'No Google Cast devices found on your network.';
+                    showToast(castHint, 'info');
                     return;
                 }
             }
@@ -735,44 +817,69 @@
 
         if (typeof MutationObserver === 'function') {
             obs = new MutationObserver(inspectMenu);
-            obs.observe(document.body, { childList: true, subtree: true });
+            obs.observe(document.body, {
+                childList: true,
+                subtree: true,
+                attributes: true,
+                attributeFilter: ['class', 'aria-hidden', 'style']
+            });
         }
         pollId = setInterval(inspectMenu, 25);
         timeoutId = setTimeout(function () {
-            var anyFresh = Array.prototype.slice.call(
-                document.querySelectorAll('.actionSheet, .dialogContainer, .MuiPopover-root, .MuiMenu-root')
-            ).some(function (n) { return existingSheets.indexOf(n) === -1; });
-            finish(anyFresh);
-            if (!anyFresh && window.cast && window.cast.framework && typeof window.cast.framework.CastContext === 'function') {
-                try { window.cast.framework.CastContext.getInstance().requestSession(); } catch (eCast) {}
+            var remainingOpen = getOpenRemotePlayMenus().filter(function (n) {
+                return preOpenSheets.indexOf(n) === -1;
+            });
+            var foundLate = remainingOpen.length ? findGoogleCastMenuItemInDom(remainingOpen) : null;
+            if (foundLate && foundLate.item) {
+                cloakAndDismissIntermediaryCastMenu(foundLate.root, false);
+                finish(false);
+                try { foundLate.item.click(); } catch (eLate) {}
+                return;
             }
-        }, 850);
+            finish(remainingOpen.length > 0);
+            if (!remainingOpen.length) {
+                if (window.chrome && window.chrome.cast && typeof window.chrome.cast.requestSession === 'function') {
+                    try { window.chrome.cast.requestSession(function () {}, function () {}); } catch (eV1) {}
+                } else if (window.cast && window.cast.framework && typeof window.cast.framework.CastContext === 'function') {
+                    try { window.cast.framework.CastContext.getInstance().requestSession(); } catch (eCast) {}
+                }
+            }
+        }, 2800);
 
         if (typeof triggerClickFn === 'function') {
             triggerClickFn();
         }
+        inspectMenu();
     }
 
     function openNativeHeaderMenu(kind) {
         var b = findNativeHeaderButton(kind);
         if (!b) {
-            if (kind === 'cast' && window.cast && window.cast.framework && typeof window.cast.framework.CastContext === 'function') {
-                try {
-                    window.cast.framework.CastContext.getInstance().requestSession();
-                    return;
-                } catch (eDirect) {}
+            if (kind === 'cast') {
+                if (window.chrome && window.chrome.cast && typeof window.chrome.cast.requestSession === 'function') {
+                    try {
+                        window.chrome.cast.requestSession(function () {}, function () {});
+                        return;
+                    } catch (eV1Direct) {}
+                }
+                if (window.cast && window.cast.framework && typeof window.cast.framework.CastContext === 'function') {
+                    try {
+                        window.cast.framework.CastContext.getInstance().requestSession();
+                        return;
+                    } catch (eDirect) {}
+                }
             }
-            showToast('Casting isn\'t available on this device.', 'info');
+            var unavailMsg = (typeof window.isSecureContext === 'boolean' && !window.isSecureContext)
+                ? 'Google Cast requires HTTPS (or localhost) in Chrome or Edge.'
+                : 'Casting isn\'t available on this browser or device.';
+            showToast(unavailMsg, 'info');
             return;
         }
         if (kind === 'cast') {
             var castInfo = getNativeCastState();
             if (!castInfo.connected) {
-                var runClick = window.requestAnimationFrame || function (fn) { return setTimeout(fn, 16); };
-                runClick(function () {
-                    autoSelectGoogleCastFromPlayOnSheet(function () {
-                        try { b.click(); } catch (e) {}
-                    });
+                autoSelectGoogleCastFromPlayOnSheet(function () {
+                    try { b.click(); } catch (e) {}
                 });
                 return;
             }
@@ -954,10 +1061,10 @@
             && state.cinemaHubEnabled !== false
             && !(typeof isNavBuiltInHidden === 'function' && isNavBuiltInHidden('mylist'));
         var tilesHtml = ''
-            + (showPhoneMyListTile ? ddTile('streamflix-dd-mylist', 'bookmark', 'My List', 'Saved movies & shows', 'is-mylist') : '')
-            + (canPhoneSurprise ? ddTile('streamflix-dd-surprise', 'shuffle', 'Surprise Me', 'Pick something great to watch', 'is-surprise') : '')
-            + (castBtnNative ? ddTile('streamflix-dd-cast', 'cast', castInfo.connected ? 'Casting' : 'Cast', castInfo.connected ? ('Connected to ' + (castInfo.deviceName || 'another device')) : 'Play on a TV or Chromecast', 'is-cast' + (castInfo.connected ? ' is-live' : '')) : '')
-            + (!isGuest && !isKidsActive ? ddTile('streamflix-dd-quick-connect', 'tv', 'Quick Connect', 'Sign in on a TV with a 6-digit code', 'is-qc') : '');
+            + (showPhoneMyListTile ? ddTile('streamflix-dd-mylist', 'bookmark', sfT('nav_mylist'), 'Saved movies & shows', 'is-mylist') : '')
+            + (canPhoneSurprise ? ddTile('streamflix-dd-surprise', 'shuffle', sfT('surprise_me'), 'Pick something great to watch', 'is-surprise') : '')
+            + (castBtnNative ? ddTile('streamflix-dd-cast', 'cast', castInfo.connected ? sfT('casting') : sfT('cast'), castInfo.connected ? ('Connected to ' + (castInfo.deviceName || 'another device')) : 'Play on a TV or Chromecast', 'is-cast' + (castInfo.connected ? ' is-live' : '')) : '')
+            + (!isGuest && !isKidsActive ? ddTile('streamflix-dd-quick-connect', 'tv', sfT('quick_connect'), 'Sign in on a TV with a 6-digit code', 'is-qc') : '');
 
         var kidsLockNeeded = isKidsActive && typeof isKidsExitLockRequired === 'function' && isKidsExitLockRequired()
             && !(typeof getValidKidsExitSession === 'function' && getValidKidsExitSession());
@@ -966,7 +1073,7 @@
         var adminDuoHtml = isAdmin
             ? ('<div class="bfx-dd-duo">'
                 + '<button type="button" role="menuitem" class="bfx-dd-duo-btn" id="streamflix-dd-plugin-settings">' + icon('sliders') + '<span>' + escapeHtml(getBrandName()) + '</span></button>'
-                + '<button type="button" role="menuitem" class="bfx-dd-duo-btn" id="streamflix-dd-dashboard">' + icon('grid') + '<span>Dashboard</span></button>'
+                + '<button type="button" role="menuitem" class="bfx-dd-duo-btn" id="streamflix-dd-dashboard">' + icon('grid') + '<span>' + escapeHtml(sfT('dashboard')) + '</span></button>'
                 + '</div>')
             : '';
 
@@ -992,30 +1099,30 @@
             + (isKidsActive && !isGuest
                 ? ('<div class="bfx-dd-kids-exit-wrap"><button type="button" class="bfx-dd-exit-kids-btn" id="streamflix-dd-exit-kids">'
                     + (kidsLockNeeded ? icon('lock') : icon('logout'))
-                    + '<span>Exit Kids Mode</span></button></div>')
+                    + '<span>' + escapeHtml(sfT('exit_kids')) + '</span></button></div>')
                 : '')
             + (isGuest
                 ? ''
                 : (isKidsActive
                     ? (otherProfiles.length ? ('<div class="bfx-dd-profiles">' + quickProfilesHtml + '</div>') : '')
                     : ('<div class="bfx-dd-profiles">' + quickProfilesHtml
-                        + '<button type="button" class="bfx-dd-prof bfx-dd-prof-manage" id="streamflix-dd-manage-profiles" aria-label="Manage profiles"><span class="bfx-dd-prof-av">' + icon('edit') + '</span><span class="bfx-dd-prof-name">Manage</span></button>'
+                        + '<button type="button" class="bfx-dd-prof bfx-dd-prof-manage" id="streamflix-dd-manage-profiles" aria-label="' + escapeHtml(sfT('manage_profiles')) + '"><span class="bfx-dd-prof-av">' + icon('edit') + '</span><span class="bfx-dd-prof-name">' + escapeHtml(sfT('manage')) + '</span></button>'
                         + '</div>')))
             + (tilesHtml ? ('<div class="bfx-dd-tiles">' + tilesHtml + '</div>') : '')
             + (isKidsActive
-                ? ((isCurrentProfileSeerrAllowed() ? ('<div class="streamflix-dd-divider"></div>' + ddItem('streamflix-dd-seerr-requests', 'seerrIcon', 'Media Requests', '', '')) : '')
-                    + (isGuest ? ('<div class="streamflix-dd-divider"></div>' + ddItem('streamflix-dd-signout', 'logout', 'Exit Guest Pass', '', 'danger')) : ''))
+                ? ((isCurrentProfileSeerrAllowed() ? ('<div class="streamflix-dd-divider"></div>' + ddItem('streamflix-dd-seerr-requests', 'seerrIcon', sfT('media_requests'), '', '')) : '')
+                    + (isGuest ? ('<div class="streamflix-dd-divider"></div>' + ddItem('streamflix-dd-signout', 'logout', sfT('exit_guest'), '', 'danger')) : ''))
                 : ((hasActivityRows ? '<div class="streamflix-dd-divider"></div>' : '')
-                    + (liveTvMenuEnabled ? ddItem('streamflix-dd-livetv', 'tv', 'Live TV', '', '') : '')
-                    + (wpEnabled ? ddItem('streamflix-dd-watch-party', 'party', 'Watch Together', wpSubLabel, wpActiveGroup ? 'is-watchparty-live' : '', wpTrailingHtml) : '')
-                    + (isCurrentProfileSeerrAllowed() ? ddItem('streamflix-dd-seerr-requests', 'seerrIcon', 'Media Requests', '', '') : '')
-                    + (canManageGuests ? ddItem('streamflix-dd-guest-passes', 'ticket', 'Guest Passes', '', '') : '')
+                    + (liveTvMenuEnabled ? ddItem('streamflix-dd-livetv', 'tv', sfT('nav_livetv'), '', '') : '')
+                    + (wpEnabled ? ddItem('streamflix-dd-watch-party', 'party', sfT('watch_together'), wpSubLabel, wpActiveGroup ? 'is-watchparty-live' : '', wpTrailingHtml) : '')
+                    + (isCurrentProfileSeerrAllowed() ? ddItem('streamflix-dd-seerr-requests', 'seerrIcon', sfT('media_requests'), '', '') : '')
+                    + (canManageGuests ? ddItem('streamflix-dd-guest-passes', 'ticket', sfT('guest_passes'), '', '') : '')
                     + (!isGuest ? '<div class="streamflix-dd-divider"></div>' : '')
-                    + (!isGuest ? ddItem('streamflix-dd-user-prefs', 'gear', 'Settings', '', '') : '')
-                    + (showClientSettingsRow ? ddItem('streamflix-dd-client-settings', 'smartphone', 'Client Settings', '', 'is-client-settings') : '')
+                    + (!isGuest ? ddItem('streamflix-dd-user-prefs', 'gear', sfT('settings'), '', '') : '')
+                    + (showClientSettingsRow ? ddItem('streamflix-dd-client-settings', 'smartphone', sfT('client_settings'), '', 'is-client-settings') : '')
                     + adminDuoHtml
                     + '<div class="streamflix-dd-divider"></div>'
-                    + ddItem('streamflix-dd-signout', 'logout', isGuest ? 'Exit Guest Pass' : 'Sign out', '', 'danger')));
+                    + ddItem('streamflix-dd-signout', 'logout', isGuest ? sfT('exit_guest') : sfT('sign_out'), '', 'danger')));
 
         document.body.appendChild(dd);
 

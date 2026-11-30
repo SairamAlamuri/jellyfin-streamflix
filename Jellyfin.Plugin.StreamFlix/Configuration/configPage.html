@@ -343,6 +343,14 @@
                                         <div class="fieldDescription">Server default theme (profiles can override their own in Settings).</div>
                                     </div>
                                     <div class="selectContainer" style="margin:0;">
+                                        <label class="selectLabel" for="UiScale">Default UI Size</label>
+                                        <select is="emby-select" id="UiScale" class="emby-select-withcolor emby-select">
+                                            <option value="standard">Standard (Balanced Cinema Scale)</option>
+                                            <option value="large">Large (Bigger Text, Buttons, Nav &amp; Cards)</option>
+                                        </select>
+                                        <div class="fieldDescription">Scales typography, navigation pills, buttons, modals, and cards across StreamFlix.</div>
+                                    </div>
+                                    <div class="selectContainer" style="margin:0;">
                                         <label class="selectLabel" for="CardDensity">Default Poster Card Size</label>
                                         <select is="emby-select" id="CardDensity" class="emby-select-withcolor emby-select">
                                             <option value="compact">Compact (More titles per row)</option>
@@ -350,6 +358,27 @@
                                             <option value="large">Large (Cinema showcase)</option>
                                         </select>
                                         <div class="fieldDescription">Default poster and wide card size across Home and browse carousels.</div>
+                                    </div>
+                                    <div class="selectContainer" style="margin:0;">
+                                        <label class="selectLabel" for="UiLanguage">Default UI Language</label>
+                                        <select is="emby-select" id="UiLanguage" class="emby-select-withcolor emby-select">
+                                            <option value="auto">Auto (Match Browser / Jellyfin Display Language)</option>
+                                            <option value="en">English</option>
+                                            <option value="es">Español (Spanish)</option>
+                                            <option value="fr">Français (French)</option>
+                                            <option value="de">Deutsch (German)</option>
+                                            <option value="pt">Português (Portuguese)</option>
+                                            <option value="it">Italiano (Italian)</option>
+                                            <option value="nl">Nederlands (Dutch)</option>
+                                            <option value="pl">Polski (Polish)</option>
+                                            <option value="ru">Русский (Russian)</option>
+                                            <option value="tr">Türkçe (Turkish)</option>
+                                            <option value="ja">日本語 (Japanese)</option>
+                                            <option value="ko">한국어 (Korean)</option>
+                                            <option value="zh">简体中文 (Chinese Simplified)</option>
+                                            <option value="ar">العربية (Arabic)</option>
+                                        </select>
+                                        <div class="fieldDescription">Server default display language (each profile can also choose its own language in Settings).</div>
                                     </div>
                                 </div>
                             </div>
@@ -3146,6 +3175,8 @@
                     $('#EnableSkipIntro').checked = cfg.enableSkipIntro !== false;
                     $('#VisualPreset').value = cfg.visualPreset || 'netflix';
                     $('#CardDensity').value = cfg.cardDensity || 'standard';
+                    $('#UiScale').value = cfg.uiScale || 'standard';
+                    $('#UiLanguage').value = cfg.uiLanguage || 'auto';
                     normalizeAdminHomeRowState(cfg.homeRowOrder, cfg.homeHiddenRows);
                     renderHomeRowsEditor();
                     var hasCustomHomeRows = (Array.isArray(cfg.homeRowOrder) && cfg.homeRowOrder.length > 0)
@@ -3349,6 +3380,8 @@
                     accentColor: '#E50914',
                     visualPreset: 'netflix',
                     cardDensity: 'standard',
+                    uiScale: 'standard',
+                    uiLanguage: 'auto',
                     authMode: 'jellyfin',
                     lanBypass: false,
                     autoProvisionUsers: true,
@@ -3378,6 +3411,8 @@
                     wizardState.accentColor = safeHexColor($('#CustomAccentColor').value || '#E50914');
                     wizardState.visualPreset = $('#VisualPreset').value || 'netflix';
                     wizardState.cardDensity = $('#CardDensity').value || 'standard';
+                    wizardState.uiScale = $('#UiScale').value || 'standard';
+                    wizardState.uiLanguage = $('#UiLanguage').value || 'auto';
                     if ($('#EnableCustomOidc').checked && $('#OidcIssuerUrl').value.trim()) {
                         wizardState.authMode = 'oidc';
                     } else if ($('#EnableGoogleSignIn').checked && $('#GoogleClientId').value.trim() && !$('#AllowStandardJellyfinLogin').checked) {
@@ -3436,6 +3471,11 @@
                                 var sel = pr.id === wizardState.visualPreset ? ' is-selected' : '';
                                 return '<button type="button" class="bfx-wiz-choice' + sel + '" data-wiz-preset="' + pr.id + '"><strong>' + esc(pr.name) + '</strong><small>' + esc(pr.desc) + '</small></button>';
                             }).join('')
+                            + '</div>'
+                            + '<div class="inputLabel" style="margin:12px 0 6px;">Default UI Size</div>'
+                            + '<div class="bfx-wiz-choice-grid">'
+                            + '<button type="button" class="bfx-wiz-choice' + (wizardState.uiScale !== 'large' ? ' is-selected' : '') + '" data-wiz-uiscale="standard"><strong>Standard</strong><small>Balanced cinema scale</small></button>'
+                            + '<button type="button" class="bfx-wiz-choice' + (wizardState.uiScale === 'large' ? ' is-selected' : '') + '" data-wiz-uiscale="large"><strong>Large</strong><small>Bigger text, buttons &amp; cards</small></button>'
                             + '</div>';
                         body.querySelector('#WizBrandName').addEventListener('input', function (e) {
                             wizardState.brandName = e.target.value;
@@ -3449,6 +3489,12 @@
                         Array.prototype.forEach.call(body.querySelectorAll('[data-wiz-preset]'), function (pb) {
                             pb.addEventListener('click', function () {
                                 wizardState.visualPreset = pb.getAttribute('data-wiz-preset');
+                                renderSetupWizardStep();
+                            });
+                        });
+                        Array.prototype.forEach.call(body.querySelectorAll('[data-wiz-uiscale]'), function (sb) {
+                            sb.addEventListener('click', function () {
+                                wizardState.uiScale = sb.getAttribute('data-wiz-uiscale') === 'large' ? 'large' : 'standard';
                                 renderSetupWizardStep();
                             });
                         });
@@ -3590,6 +3636,8 @@
                         enableSkipIntro: $('#EnableSkipIntro').checked,
                         visualPreset: $('#VisualPreset').value || 'netflix',
                         cardDensity: $('#CardDensity').value || 'standard',
+                        uiScale: $('#UiScale').value || 'standard',
+                        uiLanguage: $('#UiLanguage').value || 'auto',
                         homeRowOrder: getHomeRowOrderForSave(),
                         homeHiddenRows: getHomeHiddenRowsForSave(),
                         showLibrariesInNav: $('#ShowLibrariesInNav').checked,
@@ -3650,6 +3698,8 @@
                     syncAccentUi(wizardState.accentColor);
                     $('#VisualPreset').value = wizardState.visualPreset;
                     $('#CardDensity').value = wizardState.cardDensity;
+                    $('#UiScale').value = wizardState.uiScale || 'standard';
+                    $('#UiLanguage').value = wizardState.uiLanguage || 'auto';
                     $('#AllowStandardJellyfinLogin').checked = (wizardState.authMode === 'jellyfin' || wizardState.authMode === 'hybrid');
                     $('#EnableGoogleSignIn').checked = (wizardState.authMode === 'google' || wizardState.authMode === 'hybrid');
                     if (wizardState.authMode === 'oidc') {
@@ -3790,6 +3840,8 @@
                         enableSkipIntro: $('#EnableSkipIntro').checked,
                         visualPreset: $('#VisualPreset').value || 'netflix',
                         cardDensity: $('#CardDensity').value || 'standard',
+                        uiScale: $('#UiScale').value || 'standard',
+                        uiLanguage: $('#UiLanguage').value || 'auto',
                         homeRowOrder: getHomeRowOrderForSave(),
                         homeHiddenRows: getHomeHiddenRowsForSave(),
                         showLibrariesInNav: $('#ShowLibrariesInNav').checked,

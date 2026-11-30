@@ -139,9 +139,16 @@ Runs entirely inside your existing Jellyfin server (root `/` or any `/jellyfin` 
   </tr>
   <tr>
     <td colspan="2" align="center">
+      <img src="docs/screenshots/v10-phone-qr-signin.jpg" alt="StreamFlix Scan with Phone Instant QR Sign-In" />
+      <br />
+      <sub><b>20. Scan with Phone Instant Sign-In</b> — Click <i>Scan with Phone</i> on any browser or desktop app to display a one-time QR code and unlock in 1 tap from your phone</sub>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center">
       <img src="docs/screenshots/v10-error-codes.jpg" alt="StreamFlix Searchable Error Code Reference and Sanitized Issue Reporter" />
       <br />
-      <sub><b>20. Error Code Reference &amp; 1-Click Sanitized Reports</b> — Searchable <code>SF-*</code> catalog with plain-English fixes and zero-PII Markdown diagnostic copy (<a href="docs/ERROR-CODES.md">full guide</a>)</sub>
+      <sub><b>21. Error Code Reference &amp; 1-Click Sanitized Reports</b> — Searchable <code>SF-*</code> catalog with plain-English fixes and zero-PII Markdown diagnostic copy (<a href="docs/ERROR-CODES.md">full guide</a>)</sub>
     </td>
   </tr>
 </table>

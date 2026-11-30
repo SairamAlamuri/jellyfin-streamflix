@@ -195,13 +195,32 @@
         }, prefersReducedMotion() ? 0 : 280);
     }
 
+    function normalizeClientErrorEntry(raw) {
+        if (!raw || typeof raw !== 'object') {
+            return null;
+        }
+        var code = String(raw.code || raw.Code || '').trim();
+        if (!code) {
+            return null;
+        }
+        return {
+            code: code,
+            category: String(raw.category || raw.Category || 'System').trim(),
+            title: String(raw.title || raw.Title || code).trim(),
+            meaning: String(raw.meaning || raw.Meaning || '').trim(),
+            howToFix: String(raw.howToFix || raw.HowToFix || '').trim()
+        };
+    }
+
     function openErrorCodeReferenceModal(initialCode) {
         var loadCatalog = Array.isArray(state.errorCatalogCache) && state.errorCatalogCache.length > 0
             ? Promise.resolve(state.errorCatalogCache)
             : apiFetch('/StreamFlix/ErrorCatalog').then(function (res) {
-                if (res && Array.isArray(res.codes) && res.codes.length > 0) {
-                    state.errorCatalogCache = res.codes;
-                    return res.codes;
+                var rawArr = res && (Array.isArray(res.codes) ? res.codes : (Array.isArray(res.Codes) ? res.Codes : null));
+                var normalized = Array.isArray(rawArr) ? rawArr.map(normalizeClientErrorEntry).filter(Boolean) : [];
+                if (normalized.length > 0) {
+                    state.errorCatalogCache = normalized;
+                    return normalized;
                 }
                 return null;
             }).catch(function () { return null; });

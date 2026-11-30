@@ -643,7 +643,83 @@ public partial class StreamFlixController
 
     private string BuildAbsoluteGuestPassUri(string code)
     {
-        return $"{BuildAbsolutePublicBaseUrl()}/StreamFlix/Guest/{Uri.EscapeDataString(code)}";
+        return $"{RewriteLoopbackBaseUrlToLanIp(BuildAbsolutePublicBaseUrl())}/StreamFlix/Guest/{Uri.EscapeDataString(code)}";
+    }
+
+    internal static string RewriteLoopbackBaseUrlToLanIp(string baseUrl)
+    {
+        if (string.IsNullOrWhiteSpace(baseUrl) || !Uri.TryCreate(baseUrl.Trim(), UriKind.Absolute, out var uri))
+        {
+            return baseUrl;
+        }
+
+        if (!string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(uri.Host, "127.0.0.1", StringComparison.Ordinal)
+            && !string.Equals(uri.Host, "::1", StringComparison.Ordinal)
+            && !string.Equals(uri.Host, "[::1]", StringComparison.Ordinal))
+        {
+            return baseUrl;
+        }
+
+        var lanIp = TryDetectPrimaryPrivateIpv4();
+        if (string.IsNullOrEmpty(lanIp))
+        {
+            return baseUrl;
+        }
+
+        var builder = new UriBuilder(uri)
+        {
+            Host = lanIp,
+        };
+        return builder.Uri.ToString().TrimEnd('/');
+    }
+
+    private static string? TryDetectPrimaryPrivateIpv4()
+    {
+        try
+        {
+            string? fallback = null;
+            foreach (var nic in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (nic.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up
+                    || nic.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Loopback)
+                {
+                    continue;
+                }
+
+                var props = nic.GetIPProperties();
+                var hasGateway = props.GatewayAddresses.Any(g => g?.Address is { AddressFamily: System.Net.Sockets.AddressFamily.InterNetwork } ga && !System.Net.IPAddress.IsLoopback(ga));
+                foreach (var ua in props.UnicastAddresses)
+                {
+                    if (ua.Address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
+                    {
+                        continue;
+                    }
+
+                    var b = ua.Address.GetAddressBytes();
+                    var isPrivate = b[0] == 10
+                        || (b[0] == 172 && b[1] >= 16 && b[1] <= 31)
+                        || (b[0] == 192 && b[1] == 168);
+                    if (!isPrivate)
+                    {
+                        continue;
+                    }
+
+                    if (hasGateway)
+                    {
+                        return ua.Address.ToString();
+                    }
+
+                    fallback ??= ua.Address.ToString();
+                }
+            }
+
+            return fallback;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static string BuildGuestReturnUrl(string safeRelativeWebPath, string? errorMessage, string? watchPartyCode = null, Guid? watchPartyItemId = null)

@@ -1006,6 +1006,8 @@
                                 <button type="button" class="bfx-dev-filter" data-err-filter="Profiles">Profiles &amp; PIN</button>
                                 <button type="button" class="bfx-dev-filter" data-err-filter="Seerr">Seerr</button>
                                 <button type="button" class="bfx-dev-filter" data-err-filter="Guest Pass">Guest Pass</button>
+                                <button type="button" class="bfx-dev-filter" data-err-filter="Admin">Admin</button>
+                                <button type="button" class="bfx-dev-filter" data-err-filter="Watch Together">Watch Together</button>
                                 <button type="button" class="bfx-dev-filter" data-err-filter="System">System</button>
                             </div>
                         </div>
@@ -3267,6 +3269,23 @@
                     });
                 }
 
+                function normalizeErrorCatalogItem(raw) {
+                    if (!raw || typeof raw !== 'object') {
+                        return null;
+                    }
+                    var code = String(raw.code || raw.Code || '').trim();
+                    if (!code) {
+                        return null;
+                    }
+                    return {
+                        code: code,
+                        category: String(raw.category || raw.Category || 'System').trim(),
+                        title: String(raw.title || raw.Title || code).trim(),
+                        meaning: String(raw.meaning || raw.Meaning || '').trim(),
+                        howToFix: String(raw.howToFix || raw.HowToFix || '').trim()
+                    };
+                }
+
                 function loadErrorCatalogOnce() {
                     if (errorCatalogLoaded) {
                         renderErrorCatalog();
@@ -3274,7 +3293,8 @@
                     }
                     errorCatalogLoaded = true;
                     streamflixApi('GET', 'ErrorCatalog').then(function (res) {
-                        errorCatalogItems = (res && Array.isArray(res.codes)) ? res.codes : [];
+                        var rawList = (res && (Array.isArray(res.codes) ? res.codes : (Array.isArray(res.Codes) ? res.Codes : null))) || [];
+                        errorCatalogItems = rawList.map(normalizeErrorCatalogItem).filter(Boolean);
                         renderErrorCatalog();
                     }).catch(function () {
                         errorCatalogLoaded = false;

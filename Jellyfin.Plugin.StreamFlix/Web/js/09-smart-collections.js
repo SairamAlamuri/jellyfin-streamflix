@@ -209,7 +209,23 @@
         });
 
         Array.prototype.forEach.call(containerEl.querySelectorAll('.streamflix-paddle'), function (paddle) {
-            paddle.addEventListener('click', function () {
+            paddle.addEventListener('mouseenter', function () {
+                if (typeof suppressHoverPreview === 'function') {
+                    suppressHoverPreview(220);
+                }
+            });
+            paddle.addEventListener('pointerdown', function (ev) {
+                ev.stopPropagation();
+                if (typeof suppressHoverPreview === 'function') {
+                    suppressHoverPreview(600);
+                }
+            });
+            paddle.addEventListener('click', function (ev) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                if (typeof suppressHoverPreview === 'function') {
+                    suppressHoverPreview(650);
+                }
                 var dir = parseInt(paddle.getAttribute('data-scroll-dir'), 10) || 1;
                 var track = paddle.parentNode && paddle.parentNode.querySelector('.streamflix-carousel-track');
                 if (track) {

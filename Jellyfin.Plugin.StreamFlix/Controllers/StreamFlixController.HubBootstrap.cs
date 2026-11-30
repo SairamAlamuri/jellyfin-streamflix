@@ -552,14 +552,18 @@ public partial class StreamFlixController
                         PermissionsInitialized = prevProf?.PermissionsInitialized ?? false,
                         LiveTvPermissionInitialized = prevProf?.LiveTvPermissionInitialized ?? false,
                         AutoProvisionedFromJellyfinLogin = src.AutoProvisionedFromJellyfinLogin || (prevProf?.AutoProvisionedFromJellyfinLogin ?? false),
-                        UiPrefsCustomized = src.UiPrefsCustomized,
-                        VisualPresetOverride = string.IsNullOrWhiteSpace(src.VisualPresetOverride) ? string.Empty : NormalizeVisualPreset(src.VisualPresetOverride),
-                        CardDensityOverride = string.IsNullOrWhiteSpace(src.CardDensityOverride) ? string.Empty : NormalizeCardDensity(src.CardDensityOverride),
-                        CustomHomeRowOrder = NormalizeHomeRowIds(src.CustomHomeRowOrder),
-                        CustomHomeHiddenRows = NormalizeHomeRowIds(src.CustomHomeHiddenRows),
-                        CustomNavHiddenBuiltIns = NormalizeNavHiddenBuiltIns(src.CustomNavHiddenBuiltIns),
-                        CustomNavLibraryIds = (src.CustomNavLibraryIds ?? new List<string>()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
-                        CustomNavLibrariesConfigured = src.CustomNavLibrariesConfigured,
+                        UiPrefsCustomized = src.UiPrefsCustomized || ((request.BackupSchema ?? 1) < 2 && prevProf is { UiPrefsCustomized: true }),
+                        VisualPresetOverride = !string.IsNullOrWhiteSpace(src.VisualPresetOverride)
+                            ? NormalizeVisualPreset(src.VisualPresetOverride)
+                            : (((request.BackupSchema ?? 1) < 2 && !src.UiPrefsCustomized && prevProf is { UiPrefsCustomized: true }) ? (prevProf.VisualPresetOverride ?? string.Empty) : string.Empty),
+                        CardDensityOverride = !string.IsNullOrWhiteSpace(src.CardDensityOverride)
+                            ? NormalizeCardDensity(src.CardDensityOverride)
+                            : (((request.BackupSchema ?? 1) < 2 && !src.UiPrefsCustomized && prevProf is { UiPrefsCustomized: true }) ? (prevProf.CardDensityOverride ?? string.Empty) : string.Empty),
+                        CustomHomeRowOrder = src.UiPrefsCustomized ? NormalizeHomeRowIds(src.CustomHomeRowOrder) : (((request.BackupSchema ?? 1) < 2 && prevProf is { UiPrefsCustomized: true }) ? NormalizeHomeRowIds(prevProf.CustomHomeRowOrder) : NormalizeHomeRowIds(src.CustomHomeRowOrder)),
+                        CustomHomeHiddenRows = src.UiPrefsCustomized ? NormalizeHomeRowIds(src.CustomHomeHiddenRows) : (((request.BackupSchema ?? 1) < 2 && prevProf is { UiPrefsCustomized: true }) ? NormalizeHomeRowIds(prevProf.CustomHomeHiddenRows) : NormalizeHomeRowIds(src.CustomHomeHiddenRows)),
+                        CustomNavHiddenBuiltIns = src.UiPrefsCustomized ? NormalizeNavHiddenBuiltIns(src.CustomNavHiddenBuiltIns) : (((request.BackupSchema ?? 1) < 2 && prevProf is { UiPrefsCustomized: true }) ? NormalizeNavHiddenBuiltIns(prevProf.CustomNavHiddenBuiltIns) : NormalizeNavHiddenBuiltIns(src.CustomNavHiddenBuiltIns)),
+                        CustomNavLibraryIds = (src.UiPrefsCustomized ? src.CustomNavLibraryIds : (((request.BackupSchema ?? 1) < 2 && prevProf is { UiPrefsCustomized: true }) ? prevProf.CustomNavLibraryIds : src.CustomNavLibraryIds) ?? new List<string>()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+                        CustomNavLibrariesConfigured = src.CustomNavLibrariesConfigured || ((request.BackupSchema ?? 1) < 2 && !src.UiPrefsCustomized && prevProf is { UiPrefsCustomized: true, CustomNavLibrariesConfigured: true }),
                     });
                 }
 
@@ -819,7 +823,7 @@ public partial class StreamFlixController
                 {
                     using var oidcCts = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted);
                     oidcCts.CancelAfter(TimeSpan.FromSeconds(5));
-                    var cbUri = $"{(effectiveHttps ? "https" : Request.Scheme)}://{Request.Host}/StreamFlix/Oidc/Callback";
+                    var cbUri = $"{(effectiveHttps ? "https" : Request.Scheme)}://{Request.Host}{subpathDetected}/StreamFlix/Oidc/Callback";
                     var (oSt, oSum, _) = await StreamFlixOidcService.TestDiscoveryAsync(
                         config.OidcIssuerUrl,
                         config.OidcClientId,

@@ -113,8 +113,14 @@
     /* ----------------------------------------------------------------------
        v7.2 — Hover previews (desktop pointers only)
        ---------------------------------------------------------------------- */
-    var hoverPreview = { el: null, card: null, item: null, pending: null, showTimer: null, hideTimer: null, mx: -1, my: -1, lastClosedAt: 0, dismissedCard: null };
+    var hoverPreview = { el: null, card: null, item: null, pending: null, showTimer: null, hideTimer: null, mx: -1, my: -1, lastClosedAt: 0, dismissedCard: null, suppressUntil: 0 };
     var PREVIEW_CARD_SEL = '.streamflix-poster-card, .streamflix-top10-card, .streamflix-wide-card';
+    var PREVIEW_BLOCKER_SEL = '.streamflix-paddle, .streamflix-row-link';
+
+    function suppressHoverPreview(durationMs) {
+        hoverPreview.suppressUntil = Math.max(hoverPreview.suppressUntil || 0, Date.now() + (durationMs || 450));
+        hidePreviewNow();
+    }
 
     // Closes only the currently open preview popup without cancelling a pending showTimer for the next movie card
     function clearPreviewSourceCardClass() {
@@ -165,7 +171,11 @@
         if (document.elementsFromPoint) {
             var stack = document.elementsFromPoint(x, y);
             for (var i = 0; i < stack.length; i++) {
-                if (card === stack[i] || card.contains(stack[i])) {
+                var node = stack[i];
+                if (node && node.closest && node.closest(PREVIEW_BLOCKER_SEL)) {
+                    return false;
+                }
+                if (card === node || card.contains(node)) {
                     return true;
                 }
             }
@@ -191,6 +201,9 @@
             var node = stack[i];
             if (hoverPreview.el && (node === hoverPreview.el || hoverPreview.el.contains(node))) {
                 continue;
+            }
+            if (node && node.closest && node.closest(PREVIEW_BLOCKER_SEL)) {
+                return null;
             }
             var cand = node && node.closest ? node.closest(PREVIEW_CARD_SEL) : null;
             if (cand && cand !== curCard && (!hoverPreview.item || cand.getAttribute('data-item-id') !== hoverPreview.item.Id)) {
@@ -328,14 +341,38 @@
         return el;
     }
 
+    function isCardMostlyClippedInCarousel(card, artRect) {
+        if (!card || !card.closest || !card.closest('.streamflix-carousel-track')) {
+            return false;
+        }
+        var vw = window.innerWidth || document.documentElement.clientWidth || 1280;
+        var visLeft = Math.max(0, artRect.left);
+        var visRight = Math.min(vw, artRect.right);
+        var visWidth = Math.max(0, visRight - visLeft);
+        if (artRect.width > 0 && visWidth < artRect.width * 0.62) {
+            return true;
+        }
+        var wrap = card.closest('.streamflix-carousel-wrap');
+        if (wrap) {
+            if (!wrap.classList.contains('at-start') && artRect.right <= 76) {
+                return true;
+            }
+            if (!wrap.classList.contains('at-end') && artRect.left >= vw - 76) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     function showPreviewFor(card, item) {
         if (!card || !item || !card.isConnected || state.accountDropdownOpen || isGateOpen() || isVideoPlayerActive()
+            || (hoverPreview.suppressUntil && Date.now() < hoverPreview.suppressUntil)
             || document.querySelector('.streamflix-modal-backdrop')) {
             return;
         }
         var artEl = card.querySelector('.streamflix-poster-img-wrap, .streamflix-wide-img-wrap, .streamflix-top10-poster') || card;
         var rect = artEl.getBoundingClientRect();
-        if (rect.width < 40 || rect.bottom < 0 || rect.top > window.innerHeight) {
+        if (rect.width < 40 || rect.bottom < 0 || rect.top > window.innerHeight || isCardMostlyClippedInCarousel(card, rect)) {
             return;
         }
         var el = ensurePreviewEl();
@@ -432,11 +469,22 @@
         }
         document.body.classList.add('bfx-hover-previews');
         document.addEventListener('mouseover', function (ev) {
+            if (hoverPreview.suppressUntil && Date.now() < hoverPreview.suppressUntil) {
+                return;
+            }
+            if (ev.target && ev.target.closest && ev.target.closest(PREVIEW_BLOCKER_SEL)) {
+                hidePreviewNow();
+                return;
+            }
             var card = ev.target && ev.target.closest ? ev.target.closest(PREVIEW_CARD_SEL) : null;
             if (!card) {
                 return;
             }
             if (card === hoverPreview.dismissedCard) {
+                return;
+            }
+            var artEl = card.querySelector('.streamflix-poster-img-wrap, .streamflix-wide-img-wrap, .streamflix-top10-poster') || card;
+            if (isCardMostlyClippedInCarousel(card, artEl.getBoundingClientRect())) {
                 return;
             }
             queuePreviewForCard(card);
@@ -445,6 +493,13 @@
             var moved = hoverPreview.mx >= 0 && (Math.abs(ev.clientX - hoverPreview.mx) + Math.abs(ev.clientY - hoverPreview.my) >= 2);
             hoverPreview.mx = ev.clientX;
             hoverPreview.my = ev.clientY;
+            if (hoverPreview.suppressUntil && Date.now() < hoverPreview.suppressUntil) {
+                return;
+            }
+            if (ev.target && ev.target.closest && ev.target.closest(PREVIEW_BLOCKER_SEL)) {
+                hidePreviewNow();
+                return;
+            }
             var isOpen = Boolean(hoverPreview.el && hoverPreview.el.classList.contains('is-open'));
             if (isOpen && hoverPreview.el && ev.target && ev.target.nodeType && hoverPreview.el.contains(ev.target)) {
                 // Inside the action/body area of the open preview, keep the current preview rock-solid so every button is easy to click

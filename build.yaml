@@ -1,7 +1,7 @@
 ---
 name: "StreamFlix"
 guid: "7cc1a505-91f6-4661-b4f9-7eee8be33b19"
-version: "1.0.0.0"
+version: "1.0.0.1"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
 owner: "StreamFlix"
@@ -20,4 +20,4 @@ imageUrl: "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/
 artifacts:
   - "Jellyfin.Plugin.StreamFlix.dll"
 changelog: >
-  - v1.0.0-rc.1 (1.0.0.0 — 1.0-dev): Zero-Flash boot curtain & Brotli/Gzip pre-compressed bundles, Admin-Only fail-open dead-man's recovery (?sf_admin_recovery=1), full Jellyfin BaseUrl subpath support, Guided 60-Second First-Run Setup Wizard, server-side synced per-profile UI themes & row/nav layouts, 10-point System Health & Proxy Doctor with 1-click Profile Link Repair, Schema v2 1-click JSON Export/Import (with optional includeSecrets), structured SF-* error codes with 1-click sanitized Copy Report & searchable Error Codes reference tab, and UI polish.
+  - v1.0.5-rc.1 (1.0.0.1 — 1.0-dev RC): Fix ErrorCatalog camelCase JSON serialization under Jellyfin MVC, bypass Play On intermediary to launch Google Cast directly, fix Top 10 & carousel < / > scroll paddles triggering hover preview cards, rewrite loopback QR URLs to LAN IPv4 for Scan with Phone & Guest Passes, preserve v1 profile UI overrides on backup import, and add Scan with Phone showcase screenshot.

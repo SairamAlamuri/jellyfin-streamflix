@@ -3257,7 +3257,7 @@
     function buildTop10CardHtml(item, rank) {
         var posterUrl = getItemPosterUrl(item, 400);
         return ''
-            + '<div class="streamflix-top10-card" data-item-id="' + escapeHtml(item.Id) + '" tabindex="0" role="button" aria-label="' + escapeHtml('#' + rank + ' ' + item.Name) + '">'
+            + '<div class="streamflix-top10-card" data-rank="' + rank + '" data-item-id="' + escapeHtml(item.Id) + '" tabindex="0" role="button" aria-label="' + escapeHtml('#' + rank + ' ' + item.Name) + '">'
             + '  <span class="streamflix-top10-num" aria-hidden="true">' + rank + '</span>'
             + '  <div class="streamflix-top10-poster">'
             + '    <div class="streamflix-card-fallback">' + escapeHtml(item.Name) + '</div>'

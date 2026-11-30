@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 
@@ -159,11 +161,11 @@ public static class StreamFlixErrorCodes
     };
 
     public sealed record ErrorCodeInfo(
-        string Code,
-        string Category,
-        string Title,
-        string Meaning,
-        string HowToFix);
+        [property: JsonPropertyName("code")] string Code,
+        [property: JsonPropertyName("category")] string Category,
+        [property: JsonPropertyName("title")] string Title,
+        [property: JsonPropertyName("meaning")] string Meaning,
+        [property: JsonPropertyName("howToFix")] string HowToFix);
 
     private static readonly IReadOnlyList<ErrorCodeInfo> CatalogEntries = new[]
     {
@@ -414,9 +416,10 @@ public sealed class StreamFlixErrorEnvelopeAttribute : ResultFilterAttribute
                 continue;
             }
 
-            var camelName = p.Name.Length > 1 && char.IsUpper(p.Name[0]) && char.IsLower(p.Name[1])
-                ? char.ToLowerInvariant(p.Name[0]) + p.Name.Substring(1)
-                : p.Name;
+            var explicitJsonName = p.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name;
+            var camelName = !string.IsNullOrWhiteSpace(explicitJsonName)
+                ? explicitJsonName!
+                : JsonNamingPolicy.CamelCase.ConvertName(p.Name);
             dict[camelName] = p.GetValue(val);
         }
 

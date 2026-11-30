@@ -344,6 +344,8 @@ public class SaveAdminConfigRequest
 
 public class ImportConfigBackupRequest
 {
+    public int? BackupSchema { get; set; }
+
     public string? CustomBrandName { get; set; }
 
     public string? CustomAccentColor { get; set; }

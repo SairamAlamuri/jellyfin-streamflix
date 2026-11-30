@@ -2367,7 +2367,7 @@ public partial class StreamFlixController
 
     private string BuildExternalServerBaseUrl(string? clientOriginHint)
     {
-        return ResolveTrustedTvPairBaseUrl(BuildAbsolutePublicBaseUrl(), clientOriginHint);
+        return RewriteLoopbackBaseUrlToLanIp(ResolveTrustedTvPairBaseUrl(BuildAbsolutePublicBaseUrl(), clientOriginHint));
     }
 
     private string BuildTvPairPhoneApprovalHtml(PluginConfiguration config, string displayCode, bool isPending)
@@ -2377,7 +2377,10 @@ public partial class StreamFlixController
         var encBrand = System.Net.WebUtility.HtmlEncode(brand);
         var encBrandUpper = System.Net.WebUtility.HtmlEncode(brand.ToUpperInvariant());
         var encCode = System.Net.WebUtility.HtmlEncode(displayCode);
-        var basePath = Request.PathBase.HasValue ? Request.PathBase.Value.TrimEnd('/') : string.Empty;
+        var basePath = StreamFlixStartupFilter.ResolveSubpathPrefix(
+            Request.PathBase.Value,
+            Request.Path.Value,
+            Request.Headers["X-Forwarded-Prefix"].FirstOrDefault());
         var approveApi = $"{basePath}/StreamFlix/Auth/TvPair/Approve";
         var webEntry = $"{basePath}/web/index.html";
 
@@ -2391,7 +2394,7 @@ public partial class StreamFlixController
 <head>
 <meta charset=""utf-8"" />
 <meta name=""viewport"" content=""width=device-width, initial-scale=1"" />
-<title>Sign in TV · {encBrand}</title>
+<title>Scan with Phone · {encBrand}</title>
 <style>
   * {{ box-sizing: border-box; }}
   html, body {{
@@ -2434,9 +2437,9 @@ public partial class StreamFlixController
       <svg width=""28"" height=""28"" viewBox=""0 0 24 24"" fill=""none"" stroke=""currentColor"" stroke-width=""2.6"" stroke-linecap=""round"" stroke-linejoin=""round""><path d=""M5 12.5l4.5 4.5L19 7.5""/></svg>
     </div>
     <div class=""sf-code"" id=""sf-code-pill"">{encCode}</div>
-    <h1 id=""sf-title"">Sign in your TV?</h1>
-    <p id=""sf-desc"">Checking your {encBrand} session on this device…</p>
-    <button type=""button"" class=""sf-btn"" id=""sf-act-btn"">Unlock TV Now</button>
+    <h1 id=""sf-title"">Sign in this device?</h1>
+    <p id=""sf-desc"">Checking your {encBrand} session on this phone…</p>
+    <button type=""button"" class=""sf-btn"" id=""sf-act-btn"">Unlock Device Now</button>
     <div class=""sf-err"" id=""sf-err""></div>
   </div>
 <script>
@@ -2454,7 +2457,7 @@ public partial class StreamFlixController
 
   if (!isPending) {{
     titleEl.textContent = 'QR code expired';
-    descEl.textContent = 'This TV code has expired or was already used. Scan the fresh QR code shown on your TV.';
+    descEl.textContent = 'This pairing code has expired or was already used. Scan the fresh QR code shown on screen.';
     btnEl.classList.add('hide');
     return;
   }}
@@ -2484,20 +2487,20 @@ public partial class StreamFlixController
   var isGuestToken = Boolean(sess && sess.authKind === 'guest_pass');
   if (isGuestToken) {{
     titleEl.textContent = 'Household Account Required';
-    descEl.textContent = 'Temporary Guest Passes cannot sign in new TV devices. Open StreamFlix and sign in with a household account instead.';
+    descEl.textContent = 'Temporary Guest Passes cannot sign in new devices. Open StreamFlix and sign in with a household account instead.';
     btnEl.classList.add('hide');
     return;
   }}
   if (activeProf && activeProf.isKids) {{
     titleEl.textContent = 'Kids Mode Active';
-    descEl.textContent = 'Exit Kids mode on this phone first before signing in a TV.';
+    descEl.textContent = 'Exit Kids mode on this phone first before signing in another device.';
     btnEl.classList.add('hide');
     return;
   }}
   var hasSessionToken = Boolean(sess && sess.token && (!sess.expiresAt || Date.parse(sess.expiresAt) > Date.now()));
   var hasToken = Boolean(hasSessionToken || jfToken);
   if (!hasToken) {{
-    descEl.textContent = 'Sign in on your phone first — your TV (' + code + ') will unlock automatically right after.';
+    descEl.textContent = 'Sign in on your phone first — your screen (' + code + ') will unlock automatically right after.';
     btnEl.textContent = 'Continue to Sign In';
     btnEl.addEventListener('click', function() {{
       var pendingPayload = JSON.stringify({{ code: code, savedAt: Date.now() }});
@@ -2511,11 +2514,11 @@ public partial class StreamFlixController
   if (activeProf && activeProf.jellyfinUsername) jfUserLabel = String(activeProf.jellyfinUsername);
   var who = (hasSessionToken && (sess.email || sess.username || sess.name)) || jfUserLabel || (activeProf && activeProf.name) || 'your account';
   var safeWho = String(who).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/""/g, '&quot;');
-  descEl.innerHTML = 'Approve signing in your TV as <strong>' + safeWho + '</strong>.';
-  btnEl.textContent = 'Unlock TV Now';
+  descEl.innerHTML = 'Approve signing in this device as <strong>' + safeWho + '</strong>.';
+  btnEl.textContent = 'Unlock Device Now';
   btnEl.addEventListener('click', function() {{
     btnEl.disabled = true;
-    btnEl.textContent = 'Unlocking TV…';
+    btnEl.textContent = 'Unlocking…';
     errEl.textContent = '';
     var reqHeaders = {{ 'Content-Type': 'application/json' }};
     if (hasSessionToken && sess.token) reqHeaders['X-StreamFlix-Session'] = sess.token;
@@ -2536,8 +2539,8 @@ public partial class StreamFlixController
       if (res.ok && res.data && res.data.ok) {{
         okIco.classList.remove('hide');
         codePill.classList.add('hide');
-        titleEl.textContent = 'TV Unlocked!';
-        descEl.textContent = 'Your TV is now signed in — pick who is watching on your TV screen.';
+        titleEl.textContent = 'Device Unlocked!';
+        descEl.textContent = 'Your screen is now signed in — pick who is watching.';
         btnEl.classList.add('hide');
         return;
       }}
@@ -2550,12 +2553,12 @@ public partial class StreamFlixController
         return;
       }}
       btnEl.disabled = false;
-      btnEl.textContent = 'Unlock TV Now';
-      errEl.textContent = (res.data && res.data.message) || 'Could not approve TV sign-in.';
+      btnEl.textContent = 'Unlock Device Now';
+      errEl.textContent = (res.data && res.data.message) || 'Could not approve device sign-in.';
     }})
     .catch(function() {{
       btnEl.disabled = false;
-      btnEl.textContent = 'Unlock TV Now';
+      btnEl.textContent = 'Unlock Device Now';
       errEl.textContent = 'Network error — check your connection and try again.';
     }});
   }});

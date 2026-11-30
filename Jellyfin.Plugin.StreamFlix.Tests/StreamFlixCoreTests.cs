@@ -945,6 +945,25 @@ public class StreamFlixCoreTests
         Assert.Contains(catalog, c => c.Code == StreamFlixErrorCodes.OidcProxyHeaderMismatch && !string.IsNullOrWhiteSpace(c.Meaning));
         Assert.Equal(StreamFlixErrorCodes.BootBundleBlocked, StreamFlixErrorCodes.Resolve("boot_blocked", 500, "/StreamFlix/BootGuard"));
 
+        // Regression test: Jellyfin ASP.NET Core MVC uses PropertyNamingPolicy = null (PascalCase default).
+        // ErrorCodeInfo MUST still serialize camelCase keys ("code", "category", "title", "meaning", "howToFix").
+        var jellyfinJson = System.Text.Json.JsonSerializer.Serialize(
+            new { version = "1.0.0.1", codes = catalog },
+            new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = null });
+        Assert.Contains("\"code\":\"SF-BOOT-001\"", jellyfinJson);
+        Assert.Contains("\"category\":\"Boot\"", jellyfinJson);
+        Assert.Contains("\"title\":\"UI Bundle Blocked or Timed Out\"", jellyfinJson);
+        Assert.Contains("\"meaning\":", jellyfinJson);
+        Assert.Contains("\"howToFix\":", jellyfinJson);
+        Assert.DoesNotContain("\"Code\":", jellyfinJson);
+        Assert.DoesNotContain("\"HowToFix\":", jellyfinJson);
+
+        // Regression test: non-loopback public URLs remain untouched, while loopback URLs stay valid HTTP URIs
+        Assert.Equal("https://cinema.example.com", StreamFlixController.RewriteLoopbackBaseUrlToLanIp("https://cinema.example.com"));
+        var rewrittenLocal = StreamFlixController.RewriteLoopbackBaseUrlToLanIp("http://localhost:8096");
+        Assert.StartsWith("http://", rewrittenLocal);
+        Assert.EndsWith(":8096", rewrittenLocal);
+
         var freshCfg = new PluginConfiguration();
         Assert.False(freshCfg.SetupWizardCompleted);
         Assert.False(Plugin.HasMeaningfulUserConfig(freshCfg));

@@ -1682,8 +1682,14 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
         assert.match(combinedJs, /function syncProfileUiPreferencesToServer\b/, 'Client must sync per-profile UI preferences to server');
         assert.match(combinedJs, /function openErrorCodeReferenceModal\b/, 'Client must include searchable Error Code Reference modal');
         assert.match(combinedJs, /function buildDiagnosticReportMarkdown\b/, 'Client must build sanitized diagnostic Markdown reports');
+        assert.match(configHtmlV1, /function normalizeErrorCatalogItem\b/, 'Admin ErrorCatalog must normalize both camelCase and PascalCase keys');
+        assert.match(combinedJs, /function autoSelectGoogleCastFromPlayOnSheet\b/, 'Cast action must bypass single-step Play On -> Google Cast intermediary');
+        assert.match(css03, /body\.bfx-cast-probing\s+\.actionSheet/, 'CSS must hide transient Play On sheet during direct Google Cast probing');
+        assert.match(css03, /\.streamflix-paddle\s*\{[\s\S]*?z-index:\s*40;/, 'Carousel < / > paddles must sit above hovered Top 10 & poster cards');
+        assert.match(combinedJs, /function suppressHoverPreview\b/, 'Clicking or hovering carousel < / > paddles must suppress hover preview popups');
+        assert.match(combinedJs, /function isCardMostlyClippedInCarousel\b/, 'Clipped edge cards under carousel paddles must not open hover previews');
         assert.equal(doc99.documentElement.getAttribute('data-sf-ready'), '1', 'Bootstrap must set data-sf-ready="1" to lift zero-flash cloak');
-        console.log('[PASS] v1.0 Zero-Flash Cloak, Subpath Resolver, Server-Synced Profile Prefs, Error Code Guide & 60s Setup Wizard verified');
+        console.log('[PASS] v1.0 Zero-Flash Cloak, Subpath Resolver, Server-Synced Profile Prefs, Error Code Guide, Direct Cast & Top 10 Paddle Guards verified');
     }
 }
 

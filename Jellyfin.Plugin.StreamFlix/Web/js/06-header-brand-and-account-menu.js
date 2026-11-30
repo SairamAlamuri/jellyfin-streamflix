@@ -624,17 +624,183 @@
         return { connected: connected, deviceName: connected && nameEl ? (nameEl.textContent || '').trim() : '' };
     }
 
+    function anchorFloatingPlayOnSheetTopRight() {
+        var sheets = document.querySelectorAll('.actionSheet.opened, .dialog.opened, .dialogContainer .dialog');
+        for (var i = 0; i < sheets.length; i++) {
+            var sh = sheets[i];
+            var r = sh.getBoundingClientRect();
+            if (r.width > 0 && r.left < 60 && r.top < 80) {
+                sh.style.setProperty('left', 'auto', 'important');
+                sh.style.setProperty('right', '24px', 'important');
+                sh.style.setProperty('top', '64px', 'important');
+            }
+        }
+    }
+
+    function findGoogleCastMenuItemInDom(scopeNodes) {
+        var roots = scopeNodes && scopeNodes.length
+            ? scopeNodes
+            : document.querySelectorAll('.actionSheet, .dialogContainer, .MuiPopover-root, .MuiMenu-root');
+        for (var r = 0; r < roots.length; r++) {
+            var root = roots[r];
+            if (!root || !root.querySelectorAll) {
+                continue;
+            }
+            var byId = root.querySelector('[data-id="chromecast"], button[data-id*="chromecast"], .actionSheetMenuItem[data-id*="chromecast"]');
+            if (byId) {
+                return { item: byId, root: root };
+            }
+            var items = root.querySelectorAll('.actionSheetMenuItem, .listItem, button, [role="menuitem"]');
+            for (var i = 0; i < items.length; i++) {
+                var cand = items[i];
+                var labelNode = cand.querySelector ? cand.querySelector('.listItemBodyText, .actionSheetItemText') : null;
+                var txt = String((labelNode ? labelNode.textContent : cand.textContent) || '').replace(/\s+/g, ' ').trim();
+                if (/^(google\s*cast|chromecast)$/i.test(txt)) {
+                    return { item: cand, root: root };
+                }
+            }
+        }
+        return null;
+    }
+
+    function autoSelectGoogleCastFromPlayOnSheet(triggerClickFn) {
+        if (!document.body) {
+            if (typeof triggerClickFn === 'function') {
+                triggerClickFn();
+            }
+            return;
+        }
+        var existingSheets = Array.prototype.slice.call(
+            document.querySelectorAll('.actionSheet, .dialogContainer, .MuiPopover-root, .MuiMenu-root')
+        );
+        document.body.classList.add('bfx-cast-probing');
+        var done = false;
+        var pollId = null;
+        var timeoutId = null;
+        var obs = null;
+
+        function finish(keepSheetVisible) {
+            if (done) {
+                return;
+            }
+            done = true;
+            if (obs) {
+                try { obs.disconnect(); } catch (e0) {}
+                obs = null;
+            }
+            if (pollId) {
+                clearInterval(pollId);
+                pollId = null;
+            }
+            if (timeoutId) {
+                clearTimeout(timeoutId);
+                timeoutId = null;
+            }
+            if (keepSheetVisible) {
+                anchorFloatingPlayOnSheetTopRight();
+                document.body.classList.remove('bfx-cast-probing');
+            } else {
+                setTimeout(function () {
+                    if (document.body) {
+                        document.body.classList.remove('bfx-cast-probing');
+                    }
+                }, 140);
+            }
+        }
+
+        function inspectMenu() {
+            if (done) {
+                return;
+            }
+            var currentSheets = Array.prototype.slice.call(
+                document.querySelectorAll('.actionSheet, .dialogContainer, .MuiPopover-root, .MuiMenu-root')
+            );
+            var freshSheets = currentSheets.filter(function (n) { return existingSheets.indexOf(n) === -1; });
+            var searchSet = freshSheets.length ? freshSheets : currentSheets;
+            var found = findGoogleCastMenuItemInDom(searchSet);
+            if (found && found.item) {
+                finish(false);
+                try { found.item.click(); } catch (eClick) {}
+                return;
+            }
+            for (var s = 0; s < freshSheets.length; s++) {
+                var menuChoices = freshSheets[s].querySelectorAll('.actionSheetMenuItem, .listItem, [role="menuitem"]');
+                if (menuChoices.length > 0) {
+                    // Non-Chromecast remote players exist (e.g. Safari/Firefox remote control): show sheet cleanly top-right
+                    finish(true);
+                    return;
+                }
+            }
+        }
+
+        if (typeof MutationObserver === 'function') {
+            obs = new MutationObserver(inspectMenu);
+            obs.observe(document.body, { childList: true, subtree: true });
+        }
+        pollId = setInterval(inspectMenu, 25);
+        timeoutId = setTimeout(function () {
+            var anyFresh = Array.prototype.slice.call(
+                document.querySelectorAll('.actionSheet, .dialogContainer, .MuiPopover-root, .MuiMenu-root')
+            ).some(function (n) { return existingSheets.indexOf(n) === -1; });
+            finish(anyFresh);
+            if (!anyFresh && window.cast && window.cast.framework && typeof window.cast.framework.CastContext === 'function') {
+                try { window.cast.framework.CastContext.getInstance().requestSession(); } catch (eCast) {}
+            }
+        }, 850);
+
+        if (typeof triggerClickFn === 'function') {
+            triggerClickFn();
+        }
+    }
+
     function openNativeHeaderMenu(kind) {
         var b = findNativeHeaderButton(kind);
         if (!b) {
+            if (kind === 'cast' && window.cast && window.cast.framework && typeof window.cast.framework.CastContext === 'function') {
+                try {
+                    window.cast.framework.CastContext.getInstance().requestSession();
+                    return;
+                } catch (eDirect) {}
+            }
             showToast('Casting isn\'t available on this device.', 'info');
             return;
         }
-        // Let the menu's own click finish first so Jellyfin's popup doesn't treat it as an outside click
+        if (kind === 'cast') {
+            var castInfo = getNativeCastState();
+            if (!castInfo.connected) {
+                var runClick = window.requestAnimationFrame || function (fn) { return setTimeout(fn, 16); };
+                runClick(function () {
+                    autoSelectGoogleCastFromPlayOnSheet(function () {
+                        try { b.click(); } catch (e) {}
+                    });
+                });
+                return;
+            }
+            setTimeout(function () {
+                try { b.click(); } catch (e) {}
+                setTimeout(anchorFloatingPlayOnSheetTopRight, 40);
+                setTimeout(anchorFloatingPlayOnSheetTopRight, 140);
+            }, 40);
+            return;
+        }
         setTimeout(function () {
             try { b.click(); } catch (e) {}
         }, 60);
     }
+
+    document.addEventListener('click', function (ev) {
+        if (!isStreamFlixRuntimeEnabled() || !ev || !ev.isTrusted || !ev.target || !ev.target.closest) {
+            return;
+        }
+        var osdCastBtn = ev.target.closest('.osdHeader .btnCast, .osdHeader .headerCastButton, .osdHeader .castButton, #videoOsdPage .btnCast');
+        if (!osdCastBtn) {
+            return;
+        }
+        var castInfo = getNativeCastState();
+        if (!castInfo.connected && !osdCastBtn.classList.contains('castButton-active')) {
+            autoSelectGoogleCastFromPlayOnSheet(null);
+        }
+    }, true);
 
     function syncHeaderCastIndicator(btn) {
         if (!btn) {

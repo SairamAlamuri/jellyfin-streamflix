@@ -9,6 +9,30 @@
     "imageUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/main/Jellyfin.Plugin.StreamFlix/thumb.png",
     "versions": [
       {
+        "version": "0.9.10.1",
+        "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- **Fix OSD Audio & Subtitles Track Switching (`#24`)**: Session track-switch commands (`SetSubtitleStreamIndex` / `SetAudioStreamIndex`) now resolve and target the active user's `SupportsRemoteControl: true` WebSocket session when browsers maintain separate `NowPlayingItem` and WebSocket session records, without clobbering Jellyfin's subtitle track loader.\n- **Fix Settings Checkbox Label Overlap (`#25`)**: Added dedicated alignment and `44px` checkbox clearance when Jellyfin renders `<label class=\"checkboxContainer emby-checkbox-label\">` directly (`chkPlayDefaultAudioTrack` on *Playback* and `chkHidePlayedFromLatest` on *Libraries & Home*).\n- **Theme React / MUI Display Settings Page (`#26`)**: Styled Jellyfin's React/MUI *Display* preferences form (`#/mypreferencesdisplay`) — section cards, static uppercase field labels, dark filled/outlined selects & inputs, checkbox rows, menus, and the Save button — to match all other StreamFlix settings subpages.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/main/dist/Jellyfin.Plugin.StreamFlix_0.9.10.1_12.0.0.zip",
+        "checksum": "b4a13b20105698bf5f5b373d50802a7a",
+        "timestamp": "2026-11-30T15:03:06Z"
+      },
+      {
+        "version": "0.9.10.1",
+        "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- **Fix OSD Audio & Subtitles Track Switching (`#24`)**: Session track-switch commands (`SetSubtitleStreamIndex` / `SetAudioStreamIndex`) now resolve and target the active user's `SupportsRemoteControl: true` WebSocket session when browsers maintain separate `NowPlayingItem` and WebSocket session records, without clobbering Jellyfin's subtitle track loader.\n- **Fix Settings Checkbox Label Overlap (`#25`)**: Added dedicated alignment and `44px` checkbox clearance when Jellyfin renders `<label class=\"checkboxContainer emby-checkbox-label\">` directly (`chkPlayDefaultAudioTrack` on *Playback* and `chkHidePlayedFromLatest` on *Libraries & Home*).\n- **Theme React / MUI Display Settings Page (`#26`)**: Styled Jellyfin's React/MUI *Display* preferences form (`#/mypreferencesdisplay`) — section cards, static uppercase field labels, dark filled/outlined selects & inputs, checkbox rows, menus, and the Save button — to match all other StreamFlix settings subpages.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/main/dist/Jellyfin.Plugin.StreamFlix_0.9.10.1_10.11.0.zip",
+        "checksum": "dcf6d9dd268aa3b06dc98d67f84021b6",
+        "timestamp": "2026-11-30T15:03:06Z"
+      },
+      {
+        "version": "0.9.10.1",
+        "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- **Fix OSD Audio & Subtitles Track Switching (`#24`)**: Session track-switch commands (`SetSubtitleStreamIndex` / `SetAudioStreamIndex`) now resolve and target the active user's `SupportsRemoteControl: true` WebSocket session when browsers maintain separate `NowPlayingItem` and WebSocket session records, without clobbering Jellyfin's subtitle track loader.\n- **Fix Settings Checkbox Label Overlap (`#25`)**: Added dedicated alignment and `44px` checkbox clearance when Jellyfin renders `<label class=\"checkboxContainer emby-checkbox-label\">` directly (`chkPlayDefaultAudioTrack` on *Playback* and `chkHidePlayedFromLatest` on *Libraries & Home*).\n- **Theme React / MUI Display Settings Page (`#26`)**: Styled Jellyfin's React/MUI *Display* preferences form (`#/mypreferencesdisplay`) — section cards, static uppercase field labels, dark filled/outlined selects & inputs, checkbox rows, menus, and the Save button — to match all other StreamFlix settings subpages.",
+        "targetAbi": "10.9.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/main/dist/Jellyfin.Plugin.StreamFlix_0.9.10.1_10.9.0.zip",
+        "checksum": "f7b5f1dd1e88db7eed58caf1ab7a3ffc",
+        "timestamp": "2026-11-30T15:03:06Z"
+      },
+      {
         "version": "0.9.10.0",
         "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- **Skip Intro & Credits Support (`Intro Skipper` & `MediaSegments`)**: Automatically detects intro, recap, preview, commercial, and credits segments across Jellyfin 10.10+/12 `MediaSegments`, the **Intro Skipper** plugin (v1 & v2 endpoints), and MKV chapter markers — surfacing a frosted-glass Skip pill with live progress fill, countdown timer, `S` keyboard shortcut, `×` dismiss, and Smart TV D-pad focus.\n- **1-Click Visual Presets & Poster Card Density**: Personalize server defaults or individual profiles inside **Settings → Appearance & Home** with 4 curated themes (`Netflix Classic`, `OLED Pure Black`, `Cinema Glass`, `Prime Midnight`) and 3 card density sizes (`Compact`, `Standard`, `Large`).\n- **2-Column Editorial Title Details, Quality Badges & Audio Mini-Player**: Redesigned *More Info* modal with optional `4K UHD` / `Dolby Vision` / `HDR10+` / `Dolby Atmos` / `DTS:X` / `AV1` / `CC` / Critic `%` / Studio badges, `⋯` More Options menu, TV Series **Shuffle**, and a persistent frosted-glass **Music & Audiobook Mini-Player** while browsing.\n- **Reorganized 6-Tab Dashboard Console, Grouped User Settings & Touch Polish**: Organized **Dashboard → Plugins → StreamFlix** into 6 focused tabs (`Profiles`, `Appearance & Home`, `Sign-In & SSO`, `Features & Requests`, `Active Devices`, `System & Backup`), grouped `#/mypreferencesmenu` into clean sections, streamlined the Account Menu, and restored crisp desktop & enlarged smartphone touch sizing.\n- **Auto-Closing Windows / Desktop SSO Browser Tab**: Signing in with Google or Custom OIDC from Jellyfin Media Player / Jellyfin Desktop on Windows now automatically closes both the auth popup and external browser tab via `/StreamFlix/Auth/DesktopLaunch` and fixes the **Close Tab** button.",
         "targetAbi": "12.0.0.0",

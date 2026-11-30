@@ -8,6 +8,7 @@
             return;
         }
         var opts = options || {};
+        abortNavigationEpoch('modal');
 
         // Cleanly close any active detail modal first so Escape listeners never leak
         if (state.activeDetailModal && typeof state.activeDetailModal.close === 'function') {
@@ -959,9 +960,11 @@
         }
 
         if (item.MediaStreams || item.People) {
-            renderEnrichedDetails(item);
+            safeRenderBoundary('detail-modal:enriched', function () { renderEnrichedDetails(item); });
         } else if (item.Id) {
-            fetchFullItemDetails(item.Id).then(renderEnrichedDetails).catch(function () {});
+            fetchFullItemDetails(item.Id).then(function (fullIt) {
+                safeRenderBoundary('detail-modal:enriched', function () { renderEnrichedDetails(fullIt); });
+            }).catch(function () {});
         }
 
         var auth = getJellyfinAuthContext();
@@ -1313,18 +1316,20 @@
             var simTargetId = (item.Type === 'Episode' && item.SeriesId) ? item.SeriesId : item.Id;
             var simContainer = qModal('#streamflix-detail-similar-section');
             if (simContainer) {
-                apiFetch('/Items/' + encodeURIComponent(simTargetId) + '/Similar?userId=' + encodeURIComponent(auth.userId) + '&Limit=8&Fields=Overview,Genres')
+                apiFetch('/Items/' + encodeURIComponent(simTargetId) + '/Similar?userId=' + encodeURIComponent(auth.userId) + '&Limit=8&Fields=Overview,Genres', { epochScope: 'modal' })
                     .then(function (res) {
                         var sims = (res && res.Items) || [];
                         if (!sims.length || !modalBackdrop.parentNode || modalClosed) {
                             return;
                         }
-                        var cards = sims.map(buildPosterCardHtml).join('');
-                        simContainer.innerHTML = ''
-                            + '<h3 class="streamflix-detail-h3">' + escapeHtml(sfT('more_like_this')) + '</h3>'
-                            + '<div class="streamflix-grid streamflix-detail-grid">' + cards + '</div>';
-                        bindInteractiveCardsInContainer(simContainer, sims, function () {
-                            closeModal(true);
+                        safeRenderBoundary('detail-modal:similar', function () {
+                            var cards = sims.map(buildPosterCardHtml).join('');
+                            simContainer.innerHTML = ''
+                                + '<h3 class="streamflix-detail-h3">' + escapeHtml(sfT('more_like_this')) + '</h3>'
+                                + '<div class="streamflix-grid streamflix-detail-grid">' + cards + '</div>';
+                            bindInteractiveCardsInContainer(simContainer, sims, function () {
+                                closeModal(true);
+                            });
                         });
                     })
                     .catch(function () {});

@@ -937,26 +937,24 @@ public class StreamFlixCoreTests
     }
 
     [Fact]
-    public void ErrorCodeCatalog_AndV1ProfilePrefs_HaveCompleteMetadataAndSafeDefaults()
+    public void ErrorCodeDocs_AndV1ProfilePrefs_HaveExternalGitHubRedirectsAndSafeDefaults()
     {
-        var catalog = StreamFlixErrorCodes.GetCatalog();
-        Assert.True(catalog.Count >= 40);
-        Assert.Contains(catalog, c => c.Code == StreamFlixErrorCodes.BootBundleBlocked && !string.IsNullOrWhiteSpace(c.HowToFix));
-        Assert.Contains(catalog, c => c.Code == StreamFlixErrorCodes.OidcProxyHeaderMismatch && !string.IsNullOrWhiteSpace(c.Meaning));
+        Assert.Equal(StreamFlixErrorCodes.GitHubErrorDocsBaseUrl, StreamFlixErrorCodes.GetDocsUrl(null));
+        Assert.Equal(
+            StreamFlixErrorCodes.GitHubErrorDocsBaseUrl + "#sf-boot-001",
+            StreamFlixErrorCodes.GetDocsUrl(StreamFlixErrorCodes.BootBundleBlocked));
+        Assert.Equal(
+            StreamFlixErrorCodes.GitHubErrorDocsBaseUrl + "#sf-oidc-208",
+            StreamFlixErrorCodes.GetDocsUrl("sf-oidc-208"));
+        Assert.Equal(
+            StreamFlixErrorCodes.GitHubErrorDocsBaseUrl + "#sf-pin-312",
+            StreamFlixErrorCodes.GetDocsUrl("pin_invalid"));
+        // Reject untrusted / injected strings and fall back strictly to canonical GitHub docs base URL
+        Assert.Equal(
+            StreamFlixErrorCodes.GitHubErrorDocsBaseUrl,
+            StreamFlixErrorCodes.GetDocsUrl("https://evil.example/#payload"));
         Assert.Equal(StreamFlixErrorCodes.BootBundleBlocked, StreamFlixErrorCodes.Resolve("boot_blocked", 500, "/StreamFlix/BootGuard"));
-
-        // Regression test: Jellyfin ASP.NET Core MVC uses PropertyNamingPolicy = null (PascalCase default).
-        // ErrorCodeInfo MUST still serialize camelCase keys ("code", "category", "title", "meaning", "howToFix").
-        var jellyfinJson = System.Text.Json.JsonSerializer.Serialize(
-            new { version = "1.0.0.1", codes = catalog },
-            new System.Text.Json.JsonSerializerOptions { PropertyNamingPolicy = null });
-        Assert.Contains("\"code\":\"SF-BOOT-001\"", jellyfinJson);
-        Assert.Contains("\"category\":\"Boot\"", jellyfinJson);
-        Assert.Contains("\"title\":\"UI Bundle Blocked or Timed Out\"", jellyfinJson);
-        Assert.Contains("\"meaning\":", jellyfinJson);
-        Assert.Contains("\"howToFix\":", jellyfinJson);
-        Assert.DoesNotContain("\"Code\":", jellyfinJson);
-        Assert.DoesNotContain("\"HowToFix\":", jellyfinJson);
+        Assert.Equal(StreamFlixErrorCodes.UiRenderFault, StreamFlixErrorCodes.Resolve("ui_render_fault", 400, "/StreamFlix/ClientScript"));
 
         // Regression test: non-loopback public URLs remain untouched, while loopback URLs stay valid HTTP URIs
         Assert.Equal("https://cinema.example.com", StreamFlixController.RewriteLoopbackBaseUrlToLanIp("https://cinema.example.com"));
@@ -1054,9 +1052,97 @@ public class StreamFlixCoreTests
         var rows = StreamFlixController.NormalizeHomeRowIds(new[] { "resume", "because", "personal", "top10", "unknown_row" });
         Assert.Equal(new[] { "resume", "because", "personal", "top10" }, rows);
 
-        var silentRelayHtml = StreamFlixController.BuildYouTubeEmbedRelayHtml("dQw4w9WgXcQ", autoplay: true, mute: false, controls: false, loop: false, startSeconds: 10, allowAudio: false);
+        var silentRelayHtml = StreamFlixController.BuildYouTubeEmbedRelayHtml("dQw4w9WgXcQ", autoplay: true, mute: false, controls: false, loop: false, startSeconds: 10, allowAudio: false, isHero: true);
         Assert.Contains("mute=1", silentRelayHtml);
         Assert.Contains("var allowAudio = false;", silentRelayHtml);
+        Assert.Contains("var isHero = true;", silentRelayHtml);
+        Assert.Contains("if (isHero && fn === 'pauseVideo') return;", silentRelayHtml);
+        Assert.Contains("pointer-events:none;", silentRelayHtml);
         Assert.Contains("if (ev.source !== window.parent) return;", silentRelayHtml);
+    }
+
+    [Fact]
+    public void Pbkdf2PinHashing_TrustedProxyGate_SsrfGuards_SelfSignedTls_AndAtomicWrites_Enforced()
+    {
+        // 1. Salted PBKDF2-SHA256 PIN hashing preserves 4-8 digit length, uses unique salts, and verifies in constant time
+        var hash4 = StreamFlixSessionService.HashPin("2580");
+        var hash4Second = StreamFlixSessionService.HashPin("2580");
+        var hash6 = StreamFlixSessionService.HashPin("918273");
+        Assert.StartsWith(StreamFlixSessionService.HashedPinPrefix, hash4);
+        Assert.NotEqual(hash4, hash4Second); // Unique CSPRNG salt per hash
+        Assert.DoesNotContain("2580", hash4);
+        Assert.True(StreamFlixSessionService.IsHashedPin(hash4));
+        Assert.True(StreamFlixSessionService.IsConfiguredPin(hash4));
+        Assert.Equal(4, StreamFlixSessionService.GetConfiguredPinLength(hash4));
+        Assert.Equal(6, StreamFlixSessionService.GetConfiguredPinLength(hash6));
+        Assert.True(StreamFlixSessionService.VerifyPin(hash4, "2580"));
+        Assert.False(StreamFlixSessionService.VerifyPin(hash4, "2581"));
+        Assert.False(StreamFlixSessionService.VerifyPin(hash4, "000000"));
+        Assert.True(StreamFlixSessionService.ConstantTimePinEquals(hash6, "918273"));
+        // Legacy unmigrated plaintext fallback remains compatible until migrated
+        Assert.True(StreamFlixSessionService.VerifyPin("1234", "1234"));
+        Assert.False(StreamFlixSessionService.VerifyPin("1234", "9999"));
+
+        // 2. Trusted-proxy gate ignores spoofed X-Forwarded-For / X-Real-IP on direct public WAN connections
+        var wanCtx = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        wanCtx.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("203.0.113.55");
+        wanCtx.Request.Headers["X-Forwarded-For"] = "192.168.1.10";
+        wanCtx.Request.Headers["X-Real-IP"] = "127.0.0.1";
+        Assert.False(StreamFlixSessionService.IsTrustedReverseProxyConnection(wanCtx.Connection.RemoteIpAddress));
+        Assert.False(StreamFlixSessionService.IsLocalLanRequest(wanCtx));
+        Assert.Equal("203.0.113.55", StreamFlixSessionService.GetTrustedClientIp(wanCtx));
+        Assert.Equal("203.0.113.55", StreamFlixSessionService.GetRateLimitClientKey(wanCtx));
+
+        var proxyCtx = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        proxyCtx.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("172.18.0.2");
+        proxyCtx.Request.Headers["X-Forwarded-For"] = "1.2.3.4, 198.51.100.77";
+        Assert.True(StreamFlixSessionService.IsTrustedReverseProxyConnection(proxyCtx.Connection.RemoteIpAddress));
+        Assert.Equal("198.51.100.77", StreamFlixSessionService.GetTrustedClientIp(proxyCtx));
+
+        // 3. Socket SSRF metadata & link-local IP blocking
+        Assert.True(StreamFlixSessionService.IsBlockedLinkLocalOrMetadataIp(System.Net.IPAddress.Parse("169.254.169.254")));
+        Assert.True(StreamFlixSessionService.IsBlockedLinkLocalOrMetadataIp(System.Net.IPAddress.Parse("100.100.100.200")));
+        Assert.True(StreamFlixSessionService.IsBlockedLinkLocalOrMetadataIp(System.Net.IPAddress.Parse("0.0.0.0")));
+        Assert.True(StreamFlixSessionService.IsBlockedLinkLocalOrMetadataIp(System.Net.IPAddress.Parse("fe80::1")));
+        Assert.True(StreamFlixSessionService.IsBlockedLinkLocalOrMetadataIp(System.Net.IPAddress.Parse("fd00:ec2::254")));
+        Assert.False(StreamFlixSessionService.IsBlockedLinkLocalOrMetadataIp(System.Net.IPAddress.Parse("192.168.1.50")));
+        Assert.False(StreamFlixSessionService.IsBlockedLinkLocalOrMetadataIp(System.Net.IPAddress.Parse("100.80.10.5")));
+
+        // 4. Explicit AllowSelfSignedSeerrCerts opt-in (rejected by default; permitted only on local/LAN targets when enabled)
+        Assert.False(new PluginConfiguration().AllowSelfSignedSeerrCerts);
+        Assert.False(StreamFlixSeerrService.IsSelfSignedCertPermittedForTarget(
+            "jellyseerr.local",
+            allowSelfSignedSetting: false,
+            System.Net.Security.SslPolicyErrors.RemoteCertificateChainErrors));
+        Assert.True(StreamFlixSeerrService.IsSelfSignedCertPermittedForTarget(
+            "jellyseerr.local",
+            allowSelfSignedSetting: true,
+            System.Net.Security.SslPolicyErrors.RemoteCertificateChainErrors));
+        Assert.True(StreamFlixSeerrService.IsSelfSignedCertPermittedForTarget(
+            "192.168.1.25",
+            allowSelfSignedSetting: true,
+            System.Net.Security.SslPolicyErrors.RemoteCertificateNameMismatch));
+        Assert.False(StreamFlixSeerrService.IsSelfSignedCertPermittedForTarget(
+            "requests.public-domain.example.com",
+            allowSelfSignedSetting: true,
+            System.Net.Security.SslPolicyErrors.RemoteCertificateChainErrors));
+
+        // 5. Durable atomic write leaves zero lingering .tmp files and overwrites atomically without BOM
+        var tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sf_atomic_test_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var targetPath = System.IO.Path.Combine(tempDir, "index.html");
+            Plugin.WriteFileAtomicallyDurable(targetPath, "<html>v1</html>", restrictUnixPermissions: false);
+            Plugin.WriteFileAtomicallyDurable(targetPath, "<html>v2-durable</html>", restrictUnixPermissions: true);
+            Assert.Equal("<html>v2-durable</html>", System.IO.File.ReadAllText(targetPath));
+            Assert.Empty(System.IO.Directory.GetFiles(tempDir, "*.tmp"));
+        }
+        finally
+        {
+            if (System.IO.Directory.Exists(tempDir))
+            {
+                System.IO.Directory.Delete(tempDir, recursive: true);
+            }
+        }
     }
 }

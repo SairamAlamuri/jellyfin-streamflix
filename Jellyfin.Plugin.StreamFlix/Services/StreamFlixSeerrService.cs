@@ -27,6 +27,8 @@ namespace Jellyfin.Plugin.StreamFlix.Services;
 /// </summary>
 public static class StreamFlixSeerrService
 {
+    private const long MaxSeerrHttpResponseBytes = 2L * 1024 * 1024;
+
     private static readonly HttpClient SeerrHttp = new(new SocketsHttpHandler
     {
         AllowAutoRedirect = false,
@@ -42,11 +44,15 @@ public static class StreamFlixSeerrService
     })
     {
         Timeout = Timeout.InfiniteTimeSpan,
+        MaxResponseContentBufferSize = MaxSeerrHttpResponseBytes,
         DefaultRequestVersion = HttpVersion.Version11,
         DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower,
     };
 
-    private static readonly Regex SafeTmdbImagePathRegex = new(@"^/[a-zA-Z0-9._-]+$", RegexOptions.Compiled);
+    private static readonly Regex SafeTmdbImagePathRegex = new(
+        @"^/[a-zA-Z0-9._-]+$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(250));
 
     private static readonly ConcurrentDictionary<string, CachedHostAddresses> DnsCache = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, CachedApiAuthContext> ApiAuthCache = new(StringComparer.Ordinal);
@@ -1035,6 +1041,7 @@ public static class StreamFlixSeerrService
                 CanCancel: canCancelRow));
         }
 
+        PruneBoundedSeerrCache(RecentRequestsCache, 128, v => v.ExpiresAtUtc);
         RecentRequestsCache[reqCacheKey] = new CachedRequestsResult(entries, DateTime.UtcNow.AddSeconds(15));
         return entries;
     }
@@ -1583,6 +1590,7 @@ public static class StreamFlixSeerrService
         {
         }
 
+        PruneBoundedSeerrCache(ServersCache, 32, v => v.ExpiresAtUtc);
         ServersCache[cacheKey] = new CachedServiceServers(list, DateTime.UtcNow.AddMinutes(2));
         return list;
     }
@@ -1742,6 +1750,7 @@ public static class StreamFlixSeerrService
         {
         }
 
+        PruneBoundedSeerrCache(UsersCache, 32, v => v.ExpiresAtUtc);
         UsersCache[baseUrl] = new CachedSeerrUsers(list, DateTime.UtcNow.AddMinutes(5));
         return list;
     }
@@ -1765,6 +1774,33 @@ public static class StreamFlixSeerrService
             .Replace("*", "%2A", StringComparison.Ordinal);
     }
 
+    internal static bool IsSelfSignedCertPermittedForTarget(string? targetHost, bool allowSelfSignedSetting, SslPolicyErrors sslPolicyErrors)
+    {
+        if (sslPolicyErrors == SslPolicyErrors.None)
+        {
+            return true;
+        }
+
+        if (!allowSelfSignedSetting || string.IsNullOrWhiteSpace(targetHost))
+        {
+            return false;
+        }
+
+        // Even when opt-in AllowSelfSignedSeerrCerts is enabled, restrict self-signed TLS acceptance strictly to private/loopback/local hosts
+        var host = targetHost.Trim();
+        if (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(host, "host.docker.internal", StringComparison.OrdinalIgnoreCase)
+            || !host.Contains('.', StringComparison.Ordinal)
+            || host.EndsWith(".local", StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith(".lan", StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith(".internal", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return IPAddress.TryParse(host, out var ip) && IsPrivateOrLoopbackIp(ip);
+    }
+
     private static bool ValidateSeerrCertificate(object sender, X509Certificate? certificate, X509Chain? chain, SslPolicyErrors sslPolicyErrors)
     {
         if (sslPolicyErrors == SslPolicyErrors.None)
@@ -1772,27 +1808,9 @@ public static class StreamFlixSeerrService
             return true;
         }
 
-        // Allow self-signed / local reverse-proxy certificates ONLY on private RFC1918, loopback, or internal single-label Docker hosts
-        if (sender is SslStream sslStream)
-        {
-            var targetHost = sslStream.TargetHostName ?? string.Empty;
-            if (string.Equals(targetHost, "localhost", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(targetHost, "host.docker.internal", StringComparison.OrdinalIgnoreCase)
-                || (!string.IsNullOrEmpty(targetHost) && !targetHost.Contains('.', StringComparison.Ordinal))
-                || targetHost.EndsWith(".local", StringComparison.OrdinalIgnoreCase)
-                || targetHost.EndsWith(".lan", StringComparison.OrdinalIgnoreCase)
-                || targetHost.EndsWith(".internal", StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-
-            if (IPAddress.TryParse(targetHost, out var ip) && IsPrivateOrLoopbackIp(ip))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        var allowSelfSigned = Plugin.Instance?.Configuration?.AllowSelfSignedSeerrCerts ?? false;
+        var targetHost = (sender as SslStream)?.TargetHostName;
+        return IsSelfSignedCertPermittedForTarget(targetHost, allowSelfSigned, sslPolicyErrors);
     }
 
     private static bool IsPrivateOrLoopbackIp(IPAddress rawIp)
@@ -1882,11 +1900,7 @@ public static class StreamFlixSeerrService
             .OrderBy(a => a.AddressFamily == AddressFamily.InterNetwork ? 0 : 1)
             .ToArray();
 
-        if (DnsCache.Count > 64)
-        {
-            DnsCache.Clear();
-        }
-
+        PruneBoundedSeerrCache(DnsCache, 128, v => v.ExpiresAtUtc);
         DnsCache[host] = new CachedHostAddresses(sorted, DateTime.UtcNow.AddMinutes(2));
         return sorted;
     }
@@ -2072,22 +2086,37 @@ public static class StreamFlixSeerrService
         Interlocked.Exchange(ref _unreachableUntilTicks, DateTime.UtcNow.AddSeconds(12).Ticks);
     }
 
-    private static void PruneSearchCacheIfNeeded()
+    private static void PruneBoundedSeerrCache<TValue>(
+        ConcurrentDictionary<string, TValue> map,
+        int maxEntries,
+        Func<TValue, DateTime> getExpiresUtc)
     {
-        if (SearchCache.Count <= 96)
+        if (map.Count < maxEntries)
         {
             return;
         }
 
         var now = DateTime.UtcNow;
-        foreach (var kv in SearchCache)
+        foreach (var kv in map)
         {
-            if (kv.Value.ExpiresAtUtc <= now)
+            if (getExpiresUtc(kv.Value) <= now)
             {
-                SearchCache.TryRemove(kv.Key, out _);
+                map.TryRemove(kv.Key, out _);
+            }
+        }
+
+        if (map.Count >= maxEntries)
+        {
+            var excess = Math.Max(16, (map.Count - maxEntries) + (maxEntries / 4));
+            foreach (var oldestKey in map.OrderBy(kv => getExpiresUtc(kv.Value)).Take(excess).Select(kv => kv.Key).ToList())
+            {
+                map.TryRemove(oldestKey, out _);
             }
         }
     }
+
+    private static void PruneSearchCacheIfNeeded() =>
+        PruneBoundedSeerrCache(SearchCache, 256, v => v.ExpiresAtUtc);
 
     private static void StoreCachedMediaMeta(
         string mediaType,
@@ -2105,17 +2134,7 @@ public static class StreamFlixSeerrService
             return;
         }
 
-        if (MediaMetaCache.Count > 500)
-        {
-            var now = DateTime.UtcNow;
-            foreach (var kv in MediaMetaCache)
-            {
-                if (kv.Value.ExpiresAtUtc <= now)
-                {
-                    MediaMetaCache.TryRemove(kv.Key, out _);
-                }
-            }
-        }
+        PruneBoundedSeerrCache(MediaMetaCache, 1024, v => v.ExpiresAtUtc);
 
         var key = $"{mediaType}:{tmdbId.ToString(CultureInfo.InvariantCulture)}";
         MediaMetaCache.TryGetValue(key, out var existing);

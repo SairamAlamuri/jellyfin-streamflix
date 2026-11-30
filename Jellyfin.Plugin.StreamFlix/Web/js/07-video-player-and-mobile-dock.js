@@ -1298,7 +1298,7 @@
                 }
             }
 
-            renderDrawerSeason();
+            safeRenderBoundary('osd:episodes-drawer', renderDrawerSeason);
         });
     }
 
@@ -1766,6 +1766,12 @@
     }
 
     function checkOsdSkipSegment() {
+        return safeRenderBoundary('osd:skip-segment', function () {
+            checkOsdSkipSegmentInner();
+        });
+    }
+
+    function checkOsdSkipSegmentInner() {
         if (state.config && state.config.enableSkipIntro === false) {
             hideOsdSkipPill();
             return;

@@ -351,6 +351,8 @@ public class SaveAdminConfigRequest
 
     public bool SeerrAllowGuests { get; set; }
 
+    public bool AllowSelfSignedSeerrCerts { get; set; }
+
     public bool? SetupWizardCompleted { get; set; }
 }
 
@@ -451,6 +453,8 @@ public class ImportConfigBackupRequest
     public bool? SeerrAllowKids { get; set; }
 
     public bool? SeerrAllowGuests { get; set; }
+
+    public bool? AllowSelfSignedSeerrCerts { get; set; }
 
     public bool? SetupWizardCompleted { get; set; }
 

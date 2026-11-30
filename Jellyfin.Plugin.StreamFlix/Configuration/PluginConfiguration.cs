@@ -215,6 +215,7 @@ public class PluginConfiguration : BasePluginConfiguration
         SeerrApiKey = string.Empty;
         SeerrAllowKids = false;
         SeerrAllowGuests = false;
+        AllowSelfSignedSeerrCerts = false;
         SetupWizardCompleted = false;
         MigratedV7 = false;
     }
@@ -417,7 +418,7 @@ public class PluginConfiguration : BasePluginConfiguration
     public List<string> NavLibraryIds { get; set; }
 
     /// <summary>
-    /// Gets or sets a value indicating whether Beta Custom OpenID Connect (OIDC) SSO sign-in is enabled.
+    /// Gets or sets a value indicating whether Custom OpenID Connect (OIDC) SSO sign-in is enabled.
     /// Disabled by default.
     /// </summary>
     public bool EnableCustomOidc { get; set; }
@@ -503,6 +504,12 @@ public class PluginConfiguration : BasePluginConfiguration
     /// Gets or sets a value indicating whether Guest Pass viewers are allowed to see and submit Seerr requests.
     /// </summary>
     public bool SeerrAllowGuests { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether self-signed or private internal CA HTTPS certificates are explicitly permitted
+    /// when connecting to a private LAN/Docker Seerr instance. Disabled (<c>false</c>) by default.
+    /// </summary>
+    public bool AllowSelfSignedSeerrCerts { get; set; }
 
     /// <summary>
     /// Gets or sets a value indicating whether the one-time v7 configuration migration has run.

@@ -541,9 +541,19 @@ public partial class StreamFlixController
         }
 
         var autoRevokedPassIds = new List<string>();
+        var revokeUserIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         await SyncLock.WaitAsync().ConfigureAwait(false);
         try
         {
+            var prevPin = existing?.PinCode;
+            var prevLockEmail = existing?.GoogleAccountEmail;
+            var prevLockKind = existing?.AccountLockKind;
+            var prevIsKids = existing?.IsKids ?? false;
+            var prevLinkedUserId = existing?.JellyfinUserId;
+            var prevLibsSig = existing?.AllowedLibraryIds != null
+                ? string.Join(",", existing.AllowedLibraryIds.OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+                : string.Empty;
+
             if (existing == null)
             {
                 if (!effectiveAdmin)
@@ -599,9 +609,25 @@ public partial class StreamFlixController
                 existing.AutoProvisionedFromJellyfinLogin = false;
             }
 
+            var pinChanged = false;
             if (cleanPin != null)
             {
-                existing.PinCode = cleanPin == "__CLEAR__" ? null : cleanPin;
+                if (cleanPin == "__CLEAR__")
+                {
+                    pinChanged = StreamFlixSessionService.IsConfiguredPin(prevPin);
+                    existing.PinCode = null;
+                }
+                else
+                {
+                    pinChanged = string.IsNullOrWhiteSpace(prevPin) || !StreamFlixSessionService.VerifyPin(prevPin, cleanPin);
+                    existing.PinCode = StreamFlixSessionService.HashPin(cleanPin);
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(existing.PinCode)
+                && !StreamFlixSessionService.IsHashedPin(existing.PinCode)
+                && StreamFlixSessionService.IsPlaintextPin(existing.PinCode))
+            {
+                existing.PinCode = StreamFlixSessionService.HashPin(existing.PinCode);
             }
 
             existing.AutoplayNextEpisode = request.AutoplayNextEpisode;
@@ -662,6 +688,30 @@ public partial class StreamFlixController
                 existing.JellyfinUsername = targetUser.Username;
             }
 
+            if (!isNewProfile)
+            {
+                var lockChanged = !string.Equals(prevLockEmail ?? string.Empty, existing.GoogleAccountEmail ?? string.Empty, StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(prevLockKind ?? string.Empty, existing.AccountLockKind ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+                var kidsChanged = prevIsKids != existing.IsKids;
+                var linkChanged = !string.Equals(prevLinkedUserId ?? string.Empty, existing.JellyfinUserId ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+                var nextLibsSig = existing.AllowedLibraryIds != null
+                    ? string.Join(",", existing.AllowedLibraryIds.OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+                    : string.Empty;
+                var libsChanged = !string.Equals(prevLibsSig, nextLibsSig, StringComparison.OrdinalIgnoreCase);
+                if (pinChanged || lockChanged || kidsChanged || linkChanged || libsChanged)
+                {
+                    if (!string.IsNullOrWhiteSpace(prevLinkedUserId))
+                    {
+                        revokeUserIds.Add(prevLinkedUserId);
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(existing.JellyfinUserId))
+                    {
+                        revokeUserIds.Add(existing.JellyfinUserId);
+                    }
+                }
+            }
+
             if ((existing.IsKids || IsProfileLinkedToAdmin(existing)) && config.GuestPassManagerProfileIds != null)
             {
                 config.GuestPassManagerProfileIds.RemoveAll(id => string.Equals(id, existing.Id, StringComparison.OrdinalIgnoreCase));
@@ -693,6 +743,31 @@ public partial class StreamFlixController
         foreach (var revokedId in autoRevokedPassIds)
         {
             await RevokeGuestJellyfinSessionsAsync(revokedId).ConfigureAwait(false);
+        }
+
+        if (revokeUserIds.Count > 0)
+        {
+            string? callerActiveToken = null;
+            try
+            {
+                var callerAuth = await _authContext.GetAuthorizationInfo(HttpContext).ConfigureAwait(false);
+                if (callerAuth != null && !callerAuth.IsApiKey && !string.IsNullOrWhiteSpace(callerAuth.Token))
+                {
+                    callerActiveToken = callerAuth.Token;
+                }
+            }
+            catch
+            {
+            }
+
+            var callerUidNorm = caller.JellyfinUser?.Id.ToString("N");
+            foreach (var rUid in revokeUserIds)
+            {
+                var preserve = !string.IsNullOrEmpty(callerUidNorm) && string.Equals(callerUidNorm, rUid, StringComparison.OrdinalIgnoreCase)
+                    ? callerActiveToken
+                    : null;
+                await RevokeProfileUserJellyfinSessionsAsync(rUid, preserve).ConfigureAwait(false);
+            }
         }
 
         return Ok(BuildPublicState(config, caller));
@@ -843,6 +918,26 @@ public partial class StreamFlixController
         foreach (var passId in revokedForDeletedProfile)
         {
             await RevokeGuestJellyfinSessionsAsync(passId).ConfigureAwait(false);
+        }
+
+        if (!string.IsNullOrWhiteSpace(deletedUserId)
+            && !config.Profiles.Any(p => string.Equals(p.JellyfinUserId, deletedUserId, StringComparison.OrdinalIgnoreCase)))
+        {
+            var callerUidNorm = caller.JellyfinUser?.Id.ToString("N");
+            string? callerActiveToken = null;
+            if (!string.IsNullOrEmpty(callerUidNorm) && string.Equals(callerUidNorm, deletedUserId, StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    var callerAuth = await _authContext.GetAuthorizationInfo(HttpContext).ConfigureAwait(false);
+                    callerActiveToken = callerAuth?.Token;
+                }
+                catch
+                {
+                }
+            }
+
+            await RevokeProfileUserJellyfinSessionsAsync(deletedUserId, callerActiveToken).ConfigureAwait(false);
         }
 
         // Only delete the underlying Jellyfin user if an admin explicitly asked and it isn't shared by another profile
@@ -1122,7 +1217,7 @@ public partial class StreamFlixController
 
     private ObjectResult? CheckPin(StreamFlixProfileConfig profile, string suppliedPin)
     {
-        if (string.IsNullOrWhiteSpace(profile.PinCode))
+        if (!StreamFlixSessionService.IsConfiguredPin(profile.PinCode))
         {
             return null;
         }
@@ -1141,7 +1236,7 @@ public partial class StreamFlixController
             return StatusCode(403, new { code = "pin_required", message = "Enter the profile PIN." });
         }
 
-        if (!StreamFlixSessionService.ConstantTimePinEquals(profile.PinCode, suppliedPin))
+        if (!StreamFlixSessionService.VerifyPin(profile.PinCode, suppliedPin))
         {
             StreamFlixSessionService.RegisterPinFailure(lockKey);
             StreamFlixSessionService.RegisterPinTargetFailure(profile.Id);
@@ -1156,7 +1251,7 @@ public partial class StreamFlixController
     private ObjectResult? CheckAdultPin(PluginConfiguration config, string suppliedPin)
     {
         var adultPinProfiles = (config.Profiles ?? new List<StreamFlixProfileConfig>())
-            .Where(p => !p.IsKids && !string.IsNullOrWhiteSpace(p.PinCode))
+            .Where(p => !p.IsKids && StreamFlixSessionService.IsConfiguredPin(p.PinCode))
             .ToList();
         if (adultPinProfiles.Count == 0)
         {
@@ -1518,7 +1613,7 @@ public partial class StreamFlixController
         {
             var hasOwnedExplicitLock = !string.IsNullOrWhiteSpace(profile.GoogleAccountEmail)
                 && DoesCallerOwnExplicitLock(config, profile.GoogleAccountEmail, profile.AccountLockKind, caller);
-            var hasConfiguredPin = !string.IsNullOrWhiteSpace(profile.PinCode);
+            var hasConfiguredPin = StreamFlixSessionService.IsConfiguredPin(profile.PinCode);
             if (!hasOwnedExplicitLock && !hasConfiguredPin)
             {
                 errorResult = StatusCode(403, new
@@ -1630,8 +1725,8 @@ public partial class StreamFlixController
             canManageGuestPasses,
             allowLiveTv = !p.IsKids && StreamFlixStartupTask.HasLiveTvAccessCompat(linkedUser),
             maturityRating = p.MaturityRating,
-            hasPin = !isGuest && !string.IsNullOrWhiteSpace(p.PinCode),
-            pinLength = isGuest || string.IsNullOrWhiteSpace(p.PinCode) ? 0 : p.PinCode.Trim().Length,
+            hasPin = !isGuest && StreamFlixSessionService.IsConfiguredPin(p.PinCode),
+            pinLength = isGuest ? 0 : StreamFlixSessionService.GetConfiguredPinLength(p.PinCode),
             googleLocked = !isGuest && lockEmail != null,
             accountLockKind = effectiveLockKind,
             googleAccountEmail = lockEmail != null && (IsEffectiveActiveAdmin(caller) || callerOwnsLock) ? lockEmail : null,

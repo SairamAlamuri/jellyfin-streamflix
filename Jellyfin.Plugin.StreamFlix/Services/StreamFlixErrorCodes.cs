@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
@@ -85,6 +86,19 @@ public static class StreamFlixErrorCodes
     public const string RateLimitedGeneric = "SF-REQ-749";
     public const string InternalServerError = "SF-SRV-750";
 
+    // Client UI Render Fault Boundaries (800-899)
+    public const string UiRenderFault = "SF-UI-801";
+
+    /// <summary>
+    /// External GitHub documentation URL where all <c>SF-*</c> error explanations and remediation steps are hosted.
+    /// </summary>
+    public const string GitHubErrorDocsBaseUrl = "https://github.com/streamflix-dev/jellyfin-streamflix/blob/dev/docs/ERROR_CODES.md";
+
+    private static readonly Regex CanonicalErrorCodeRegex = new(
+        @"^SF-[A-Z]+-\d{2,3}$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(250));
+
     private static readonly Dictionary<string, string> BySymbolicCode = new(StringComparer.OrdinalIgnoreCase)
     {
         ["google_required"] = HouseholdSignInRequired,
@@ -161,89 +175,37 @@ public static class StreamFlixErrorCodes
         ["invalid_code"] = BadRequestPayload,
         ["code_expired"] = NotFoundGeneric,
         ["item_not_found"] = NotFoundGeneric,
+        ["ui_render_fault"] = UiRenderFault,
     };
 
-    public sealed record ErrorCodeInfo(
-        [property: JsonPropertyName("code")] string Code,
-        [property: JsonPropertyName("category")] string Category,
-        [property: JsonPropertyName("title")] string Title,
-        [property: JsonPropertyName("meaning")] string Meaning,
-        [property: JsonPropertyName("howToFix")] string HowToFix);
-
-    private static readonly IReadOnlyList<ErrorCodeInfo> CatalogEntries = new[]
+    /// <summary>
+    /// Builds the external GitHub reference URL for a given <c>SF-*</c> error code (or symbolic code),
+    /// validating strictly against <c>SF-[A-Z]+-\d{2,3}</c> so untrusted query strings cannot inject URLs.
+    /// </summary>
+    public static string GetDocsUrl(string? code = null)
     {
-        // Boot & Bundle (001-099)
-        new ErrorCodeInfo(BootBundleBlocked, "Boot", "UI Bundle Blocked or Timed Out", "ClientScript did not finish loading within 4.5 seconds (often caused by a browser script blocker, strict proxy CSP, or mismatched subpath rule).", "Check browser extensions, ensure your reverse proxy forwards /StreamFlix/*, or sign in via the Administrator Recovery prompt (?sf_admin_recovery=1) to run System Health Check."),
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            return GitHubErrorDocsBaseUrl;
+        }
 
-        // Auth & Household Session (100-199)
-        new ErrorCodeInfo(HouseholdSignInRequired, "Auth", "Household Sign-In Required", "This device does not have an active signed StreamFlix household session yet (or the session expired or was revoked).", "Sign in on the StreamFlix gate using Google, Custom OIDC, Jellyfin Login, or Scan with Phone."),
-        new ErrorCodeInfo(InvalidCredentials, "Auth", "Invalid Username or Password", "Jellyfin rejected the supplied username or password.", "Double-check your Jellyfin username and password, or reset the password in Jellyfin Dashboard -> Users."),
-        new ErrorCodeInfo(LoginRateLimited, "Auth", "Sign-In Temporarily Rate-Limited", "Too many failed login or pairing attempts came from this IP address within 5 minutes.", "Wait for the lockout timer to expire, and ensure your reverse proxy forwards X-Forwarded-For so all users do not share one proxy IP."),
-        new ErrorCodeInfo(GoogleSignInDisabled, "Auth", "Google Sign-In Disabled", "Google Sign-In is turned off or missing a Google OAuth Client ID.", "Enable Google Sign-In and paste your .apps.googleusercontent.com Client ID in Dashboard -> StreamFlix -> Sign-In & SSO."),
-        new ErrorCodeInfo(GoogleTokenUnverified, "Auth", "Google Token Verification Failed", "Google rejected the OAuth token or the token was issued for a different Client ID.", "Ensure your browser URL is listed under Authorized JavaScript Origins and Redirect URIs in Google Cloud Console."),
-        new ErrorCodeInfo(GoogleAccountNotApproved, "Auth", "Google Account Not on Allowlist", "Your Google email was verified, but it is not listed in Approved Google Accounts or locked to a profile.", "Ask the server administrator to add your Google email under Sign-In & SSO -> Approved Google Accounts."),
-        new ErrorCodeInfo(StandardLoginDisabled, "Auth", "Standard Jellyfin Login Disabled", "Username/password household login is currently disabled in StreamFlix settings.", "Sign in with SSO/Guest Pass, or enable Jellyfin Username & Password Login in Sign-In & SSO."),
-        new ErrorCodeInfo(AdminFallbackDisabled, "Auth", "Admin Fallback Restricted", "Admin-only fallback login is disabled or restricted to local LAN / Tailscale IPs.", "Connect from your home LAN/Tailscale or enable Admin-Only Password Fallback in Sign-In & SSO."),
-        new ErrorCodeInfo(GateUnconfiguredOrOwnerUnprotected, "Auth", "Sign-In Gate or Admin Lock Warning", "Either no household sign-in method is enabled yet, or an Administrator-linked profile has no PIN or account lock.", "Run the Setup Wizard or add a PIN / Account Lock to the Owner profile in Manage Profiles."),
-        new ErrorCodeInfo(JellyfinSessionRequired, "Auth", "Active Profile Session Required", "The underlying Jellyfin user token expired or was signed out on the server.", "Re-select your profile on 'Who's watching?' to mint a fresh Jellyfin token."),
-        new ErrorCodeInfo(RemoteAccessDisabled, "Auth", "Remote WAN Access Disabled for User", "This Jellyfin user does not have 'Allow remote connections to this server' enabled.", "Connect from the local network or enable remote access for that user in Jellyfin Dashboard -> Users."),
-        new ErrorCodeInfo(CrossOriginForbidden, "Auth", "Cross-Origin Request Blocked", "A state-changing StreamFlix request arrived from an untrusted external browser Origin or cross-site context.", "Open Jellyfin directly from its configured domain/LAN address and ensure your reverse proxy passes X-Forwarded-Host accurately."),
+        var trimmed = code.Trim();
+        if (BySymbolicCode.TryGetValue(trimmed, out var mapped))
+        {
+            trimmed = mapped;
+        }
+        else
+        {
+            trimmed = trimmed.ToUpperInvariant();
+        }
 
-        // Custom OIDC (200-299)
-        new ErrorCodeInfo(OidcNotConfigured, "OIDC", "OpenID Connect Not Configured", "Custom OIDC is off or missing its Issuer URL / Client ID.", "Configure OIDC Issuer URL and Client ID in Sign-In & SSO and click Test OIDC Discovery."),
-        new ErrorCodeInfo(OidcDiscoveryFailed, "OIDC", "OIDC Discovery Unreachable", "The Jellyfin server could not reach your identity provider's .well-known/openid-configuration or JWKS keys.", "Verify container DNS/outbound HTTPS from the Jellyfin host to your OIDC provider (Authentik, Authelia, Pocket ID, Keycloak)."),
-        new ErrorCodeInfo(OidcStateInvalidOrExpired, "OIDC", "OIDC Sign-In State Expired", "The 10-minute PKCE sign-in state expired or was opened in a different session.", "Start the SSO sign-in flow again from the StreamFlix Sign-In screen."),
-        new ErrorCodeInfo(OidcTokenExchangeFailed, "OIDC", "OIDC Token Exchange Failed", "The identity provider rejected the authorization code or client secret during token exchange.", "Check your OIDC Client Secret and ensure the exact /StreamFlix/Oidc/Callback URI is registered in your OIDC provider."),
-        new ErrorCodeInfo(OidcAccountNotApproved, "OIDC", "OIDC User Not on Allowlist", "OIDC allowlist enforcement is enabled and your verified email/username/sub is not listed.", "Add the user's email, username, or subject to Approved OIDC Users (or disable the allowlist if your IdP already restricts access)."),
-        new ErrorCodeInfo(OidcPollSecretInvalid, "OIDC", "Desktop/TV Relay Secret Invalid", "The one-time desktop or TV sign-in relay token expired or was already claimed.", "Start sign-in again from the app or refresh the QR code."),
-        new ErrorCodeInfo(OidcProxyHeaderMismatch, "OIDC", "Reverse Proxy HTTPS Header Missing", "Traffic reached Jellyfin over plain HTTP without X-Forwarded-Proto: https, causing http:// callback URLs.", "Configure your reverse proxy (Nginx, Caddy, Traefik, Cloudflare) to pass X-Forwarded-Proto and X-Forwarded-Host, and enable Known Proxies in Jellyfin Networking."),
+        if (CanonicalErrorCodeRegex.IsMatch(trimmed))
+        {
+            return $"{GitHubErrorDocsBaseUrl}#{trimmed.ToLowerInvariant()}";
+        }
 
-        // Profiles & PINs (300-399)
-        new ErrorCodeInfo(ProfileNotFound, "Profiles", "Profile Not Found", "The selected StreamFlix profile was deleted or no longer exists.", "Refresh the page and choose an active profile."),
-        new ErrorCodeInfo(ProfileUnlinked, "Profiles", "Profile Missing Linked Jellyfin User", "This profile is not linked to an existing Jellyfin Server User (for example, after deleting a user in Jellyfin Dashboard).", "Open Dashboard -> StreamFlix -> System & Backup and click 'Repair Profile Links' (or re-link it in Manage Profiles)."),
-        new ErrorCodeInfo(ProfileJellyfinAuthFailed, "Profiles", "Jellyfin Direct Session Failed", "Jellyfin could not create a session for the profile's linked server user.", "Verify the linked user is active in Jellyfin Dashboard -> Users and check Jellyfin server logs."),
-        new ErrorCodeInfo(ProfileJellyfinUserDisabled, "Profiles", "Linked Jellyfin User Disabled", "The Jellyfin Server User mapped to this profile is currently disabled.", "Re-enable the user in Jellyfin Dashboard -> Users -> Profile."),
-        new ErrorCodeInfo(ProfileAccountLocked, "Profiles", "Profile Locked to Another Account", "This profile is locked to a specific Google, OIDC, or Jellyfin account that does not match your signed-in identity.", "Sign out and sign back in with the account linked to that profile."),
-        new ErrorCodeInfo(ProfileAdminLinkForbidden, "Profiles", "Administrator Account Required", "Only an active Jellyfin Administrator can create, delete, or re-link Administrator profiles.", "Switch to your Owner/Administrator profile first."),
-        new ErrorCodeInfo(ProfileValidationFailed, "Profiles", "Profile Validation Error", "A profile setting (name, PIN format, bedtime HH:mm, or library list) failed validation.", "Ensure PINs are 4-8 digits and profile names are 1-40 characters."),
-        new ErrorCodeInfo(ProfileActivationForbidden, "Profiles", "Profile Switch Not Permitted", "Your current sign-in session is not permitted to activate this profile (e.g. Admin profile or unguarded account with open OIDC).", "Sign in with the matching account or set a PIN/Account Lock on the profile."),
-        new ErrorCodeInfo(PinRequired, "Profiles", "Profile PIN Required", "This profile is protected by a 4-8 digit PIN.", "Enter the profile's PIN to continue."),
-        new ErrorCodeInfo(AdultPinRequired, "Profiles", "Adult PIN Required to Exit Kids Mode", "Kids Exit Lock is active on the current Kids profile.", "Enter any adult profile's PIN to exit Kids Mode."),
-        new ErrorCodeInfo(PinInvalid, "Profiles", "Incorrect PIN", "The entered PIN did not match.", "Try again carefully or have a Jellyfin Administrator reset the profile PIN in Manage Profiles."),
-        new ErrorCodeInfo(PinLockedOut, "Profiles", "PIN Pad Temporarily Locked", "Too many incorrect PIN attempts triggered brute-force protection.", "Wait 5 minutes before trying again."),
-
-        // Seerr (400-499)
-        new ErrorCodeInfo(SeerrForbidden, "Seerr", "Media Requests Not Permitted", "Media requests via Seerr are disabled for this profile, Kids profile, or Guest Pass, or the API key was rejected.", "Check Seerr permissions in Features & Requests and click 'Test Seerr Connection'."),
-        new ErrorCodeInfo(SeerrUnreachable, "Seerr", "Seerr Server Unreachable", "The Jellyfin server could not connect to the configured Seerr / Jellyseerr URL.", "Ensure the Seerr URL (e.g. http://jellyseerr:5055) is reachable from inside the Jellyfin container/host."),
-        new ErrorCodeInfo(SeerrTimeout, "Seerr", "Seerr Request Timed Out", "Seerr took too long while talking to TMDB, Radarr, or Sonarr.", "Retry in a moment and verify Radarr/Sonarr connectivity inside Seerr."),
-        new ErrorCodeInfo(SeerrRequestFailed, "Seerr", "Seerr Request Rejected", "Seerr returned an error for this title or season request (for example, already requested or missing root folder).", "Open Seerr directly to check quality profiles and root folders."),
-        new ErrorCodeInfo(SeerrQuotaExceeded, "Seerr", "7-Day Request Quota Reached", "This profile has used all of its allowed media requests for the rolling 7-day window.", "Wait for older requests to age past 7 days or raise the profile's quota in Manage Profiles."),
-        new ErrorCodeInfo(SeerrRateLimited, "Seerr", "Too Many Requests Submitted", "Burst rate limit triggered due to rapid request submissions.", "Wait a minute before submitting more media requests."),
-
-        // Guest Passes (500-599)
-        new ErrorCodeInfo(GuestPassDisabled, "Guest Pass", "Guest Passes Disabled", "Temporary Guest Passes are turned off on this server.", "Enable Temporary Guest Passes in Dashboard -> StreamFlix -> Features & Requests."),
-        new ErrorCodeInfo(GuestPassInvalidOrExpired, "Guest Pass", "Guest Pass Invalid, Revoked, or Expired", "The Guest Pass link/code has expired, reached its device cap, or was revoked by the host.", "Ask the server host to generate a fresh Guest Pass QR or invite link."),
-        new ErrorCodeInfo(GuestPassRateLimited, "Guest Pass", "Guest Pass Attempts Rate-Limited", "Too many invalid Guest Pass codes were tried from this IP.", "Wait 5 minutes and paste the exact invite link or code."),
-        new ErrorCodeInfo(GuestPassRestricted, "Guest Pass", "Action Restricted on Guest Pass", "Temporary Guest Passes are locked to one viewer profile and cannot change household profiles, settings, or layout.", "Sign in with a full household account to manage profiles or preferences."),
-        new ErrorCodeInfo(GuestPassAdminForbidden, "Guest Pass", "Guest Pass Cannot Target Admin", "For security, Guest Passes can never be linked to a Jellyfin Administrator profile.", "Assign the Guest Pass to a standard non-admin viewer profile."),
-
-        // Admin & Watch Together (600-699)
-        new ErrorCodeInfo(AdminRequired, "Admin", "Administrator Privileges Required", "This action or page is restricted to an active Jellyfin Administrator.", "Switch to your Owner / Administrator profile first."),
-        new ErrorCodeInfo(ConfigValidationFailed, "Admin", "Configuration Save Validation Failed", "One or more settings sent to AdminConfig were invalid or malformed.", "Review highlighted fields in StreamFlix Settings and save again."),
-        new ErrorCodeInfo(WatchPartyError, "Watch Together", "Watch Together Error", "Could not create or update the Watch Together room.", "Verify Watch Together is enabled and try starting the room again."),
-        new ErrorCodeInfo(WatchPartyForbidden, "Watch Together", "Watch Together Action Locked", "Playback controls in this room are locked to the room host (or Watch Together is disabled for Kids).", "Ask the room host to unlock guest controls or control playback."),
-        new ErrorCodeInfo(WatchPartyNotFound, "Watch Together", "Watch Together Room Closed", "That Watch Together room code was not found or has ended.", "Ask the host for the active room link or start a new Watch Together room."),
-
-        // Hub & Generic (700-799)
-        new ErrorCodeInfo(HubBootstrapFailed, "System", "Home Hub Bootstrap Failed", "StreamFlix could not load initial library data from Jellyfin.", "Run the 10-Point Health Check in System & Backup and verify your profile's Jellyfin user has library access."),
-        new ErrorCodeInfo(BadRequestPayload, "System", "Malformed Request Payload", "The server rejected a request because a required parameter or JSON field was missing or invalid.", "Refresh the browser tab so your cached UI bundle matches the server version."),
-        new ErrorCodeInfo(ForbiddenGeneric, "System", "Access Denied (HTTP 403)", "Your current profile or session does not have permission for this resource.", "Check profile parental/library restrictions or switch to an authorized profile."),
-        new ErrorCodeInfo(NotFoundGeneric, "System", "Item or Endpoint Not Found (HTTP 404)", "The requested media item was removed from Jellyfin, or a reverse proxy blocked a /StreamFlix/* route.", "Rescan libraries if media moved, and confirm /StreamFlix/* routes reach Jellyfin."),
-        new ErrorCodeInfo(RateLimitedGeneric, "System", "Rate Limit Reached (HTTP 429)", "Too many requests were sent in a short window.", "Wait a moment and retry."),
-        new ErrorCodeInfo(InternalServerError, "System", "Server Error (HTTP 500)", "An unexpected exception occurred on the Jellyfin server or upstream proxy.", "Copy the diagnostic report and check Jellyfin Dashboard -> Logs for lines starting with 'StreamFlix:'."),
-    };
-
-    public static IReadOnlyList<ErrorCodeInfo> GetCatalog() => CatalogEntries;
+        return GitHubErrorDocsBaseUrl;
+    }
 
     public static string Resolve(string? symbolicCode, int statusCode, string? routePath = null)
     {
@@ -461,9 +423,15 @@ public sealed class StreamFlixSameOriginGuardAttribute : ActionFilterAttribute
             return;
         }
 
+        var remoteIp = context.HttpContext.Connection?.RemoteIpAddress;
+        var allowTailscale = Plugin.Instance?.Configuration?.TreatTailscaleAsLocalLan ?? true;
+        var trustedForwardedHost = StreamFlixSessionService.IsTrustedReverseProxyConnection(remoteIp, allowTailscale)
+            ? req.Headers["X-Forwarded-Host"].ToString()
+            : string.Empty;
+
         if (!IsSameOriginOrNativeRequest(
             req.Host.Value,
-            req.Headers["X-Forwarded-Host"].ToString(),
+            trustedForwardedHost,
             req.Headers["Origin"].ToString(),
             req.Headers["Sec-Fetch-Site"].ToString()))
         {

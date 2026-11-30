@@ -126,7 +126,6 @@
             #StreamFlixConfigPage .bfx-oauth-pill.ok { background:rgba(70,211,105,.2); color:#7ef09d; }
             #StreamFlixConfigPage .bfx-oauth-pill.warn { background:rgba(245,176,65,.22); color:#ffd280; }
             #StreamFlixConfigPage .bfx-oauth-pill.error { background:rgba(229,9,20,.28); color:#ff8a80; }
-            #StreamFlixConfigPage .bfx-beta-tag { display:inline-flex; align-items:center; vertical-align:middle; padding:2px 8px; border-radius:999px; font-size:.66em; font-weight:800; letter-spacing:.08em; text-transform:uppercase; background:rgba(245,176,65,.18); color:#ffd280; border:1px solid rgba(245,176,65,.42); }
             #StreamFlixConfigPage .bfx-save-bar { position:sticky; bottom:0; padding:12px 0; background:linear-gradient(to top, rgba(16,16,16,.95) 60%, rgba(16,16,16,0)); z-index:2; }
             #StreamFlixConfigPage .bfx-skeleton { height:66px; border-radius:8px; background:linear-gradient(90deg, rgba(255,255,255,.04) 25%, rgba(255,255,255,.09) 50%, rgba(255,255,255,.04) 75%); background-size:200% 100%; animation:bfxShimmer 1.3s ease-in-out infinite; }
             #StreamFlixConfigPage .bfx-confirm-backdrop, .bfx-portal-backdrop { position:fixed; top:0; right:0; bottom:0; left:0; inset:0; z-index:2147483000; background:rgba(0,0,0,.78); backdrop-filter:blur(8px); -webkit-backdrop-filter:blur(8px); display:flex; align-items:center; justify-content:center; padding:20px; box-sizing:border-box; }
@@ -655,7 +654,7 @@
                                         <div class="checkboxContainer checkboxContainer-withDescription">
                                             <label class="emby-checkbox-label">
                                                 <input id="EnableCustomOidc" name="EnableCustomOidc" type="checkbox" is="emby-checkbox" />
-                                                <span>Custom OpenID Connect (OIDC) <span class="bfx-beta-tag" style="margin-left:4px;">Beta</span></span>
+                                                <span>Custom OpenID Connect (OIDC)</span>
                                             </label>
                                             <div class="fieldDescription checkboxFieldDescription">Self-hosted &amp; cloud SSO (Authentik, Authelia, Pocket ID, Keycloak, Kanidm, Zitadel, Okta) via Authorization Code + PKCE (<code>S256</code>).</div>
                                         </div>
@@ -960,12 +959,20 @@
                                     <div class="fieldDescription checkboxFieldDescription">Off by default. Filters out adult and Horror/Crime TMDB genres automatically when enabled.</div>
                                 </div>
 
-                                <div class="checkboxContainer checkboxContainer-withDescription" id="SeerrAllowGuestsRow" style="margin-bottom:0;">
+                                <div class="checkboxContainer checkboxContainer-withDescription" id="SeerrAllowGuestsRow">
                                     <label class="emby-checkbox-label">
                                         <input id="SeerrAllowGuests" name="SeerrAllowGuests" type="checkbox" is="emby-checkbox" />
                                         <span>Allow Temporary Guest Pass viewers to submit media requests</span>
                                     </label>
                                     <div class="fieldDescription checkboxFieldDescription">Off by default so guests can watch your existing library without queuing downloads unless permitted.</div>
+                                </div>
+
+                                <div class="checkboxContainer checkboxContainer-withDescription" style="margin-bottom:0;">
+                                    <label class="emby-checkbox-label">
+                                        <input id="AllowSelfSignedSeerrCerts" name="AllowSelfSignedSeerrCerts" type="checkbox" is="emby-checkbox" />
+                                        <span>Allow self-signed HTTPS certificates for private LAN / Docker Seerr</span>
+                                    </label>
+                                    <div class="fieldDescription checkboxFieldDescription">Off by default (strict TLS verification). Enable only if your internal Seerr reverse proxy uses a self-signed certificate.</div>
                                 </div>
                             </div>
                         </div>
@@ -1046,34 +1053,27 @@
                         </div>
                     </div>
 
-                    <!-- 7. Error Code Reference & Issue Reporter -->
+                    <!-- 7. Error Code Reference & Issue Reporter (External GitHub Redirect) -->
                     <div class="bfx-section bfx-tab-hidden" id="StreamFlixErrorsSection" data-cfg-section="errors">
                         <div class="bfx-section-head">
                             <div>
                                 <h3>Error Code Reference &amp; Issue Reporting</h3>
-                                <div class="fieldDescription">Look up any <code>SF-*</code> error code shown on a toast, sign-in card, or health check, and copy a sanitized report with zero secrets or emails.</div>
+                                <div class="fieldDescription">All <code>SF-*</code> error code explanations and troubleshooting guides are hosted in the official StreamFlix GitHub repository rather than stored inside the plugin binary.</div>
                             </div>
                             <button type="button" class="bfx-btn" id="StreamFlixCopyServerDiagBtn">📋 Copy Server Diagnostic Summary</button>
                         </div>
 
-                        <div class="bfx-devices-toolbar" style="margin-top:4px;">
-                            <input id="StreamFlixErrorSearchInput" type="text" is="emby-input" placeholder="Search error code or topic (e.g. SF-OIDC-208, PIN, Seerr, subpath, 403)…" style="flex:1; min-width:230px;" />
-                            <div class="bfx-dev-filters" id="StreamFlixErrorCategoryFilters">
-                                <button type="button" class="bfx-dev-filter is-active" data-err-filter="all">All</button>
-                                <button type="button" class="bfx-dev-filter" data-err-filter="Boot">Boot</button>
-                                <button type="button" class="bfx-dev-filter" data-err-filter="Auth">Auth</button>
-                                <button type="button" class="bfx-dev-filter" data-err-filter="OIDC">OIDC</button>
-                                <button type="button" class="bfx-dev-filter" data-err-filter="Profiles">Profiles &amp; PIN</button>
-                                <button type="button" class="bfx-dev-filter" data-err-filter="Seerr">Seerr</button>
-                                <button type="button" class="bfx-dev-filter" data-err-filter="Guest Pass">Guest Pass</button>
-                                <button type="button" class="bfx-dev-filter" data-err-filter="Admin">Admin</button>
-                                <button type="button" class="bfx-dev-filter" data-err-filter="Watch Together">Watch Together</button>
-                                <button type="button" class="bfx-dev-filter" data-err-filter="System">System</button>
+                        <div class="bfx-subbox" style="margin-top:6px;">
+                            <div class="bfx-row" style="justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap;">
+                                <div style="flex:1; min-width:240px;">
+                                    <label class="inputLabel inputLabelUnfocused" for="StreamFlixErrorSearchInput">Jump to a specific <code>SF-*</code> error code on GitHub (optional)</label>
+                                    <input id="StreamFlixErrorSearchInput" type="text" is="emby-input" placeholder="e.g. SF-OIDC-208, SF-PIN-312, SF-SEERR-402, SF-UI-801" autocomplete="off" />
+                                </div>
+                                <div class="bfx-row" style="gap:8px;">
+                                    <button type="button" class="bfx-btn bfx-btn-red" id="StreamFlixOpenGitHubErrorsBtn">Open Error Reference on GitHub &#8599;</button>
+                                    <a class="bfx-btn" id="StreamFlixDirectGitHubErrorsLink" href="https://github.com/streamflix-dev/jellyfin-streamflix/blob/dev/docs/ERROR_CODES.md" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">View All Codes &#8599;</a>
+                                </div>
                             </div>
-                        </div>
-
-                        <div class="bfx-err-grid" id="StreamFlixErrorCatalogList">
-                            <div class="bfx-empty">Loading error code reference…</div>
                         </div>
                     </div>
 
@@ -1368,9 +1368,6 @@
 
                     if (next === 'devices') {
                         loadActiveDevices();
-                    }
-                    if (next === 'errors' || next === 'all') {
-                        loadErrorCatalogOnce();
                     }
                     if (tabName === 'guests') {
                         var gpBox = $('#StreamFlixGuestPassesSection');
@@ -1890,7 +1887,7 @@
                     } else if (googleReady && oidcReady) {
                         setStatus('StreamFlixStatusGateDot', 'StreamFlixStatusGate', 'ok', lanBypass ? 'Google + OIDC + LAN' : 'Google + OIDC');
                     } else if (oidcReady) {
-                        setStatus('StreamFlixStatusGateDot', 'StreamFlixStatusGate', 'ok', lanBypass ? oidcLabel + ' + LAN bypass' : oidcLabel + ' (Beta)');
+                        setStatus('StreamFlixStatusGateDot', 'StreamFlixStatusGate', 'ok', lanBypass ? oidcLabel + ' + LAN bypass' : oidcLabel + ' (OIDC)');
                     } else if (allowStandard) {
                         setStatus('StreamFlixStatusGateDot', 'StreamFlixStatusGate', 'ok', lanBypass ? 'Jellyfin + LAN bypass' : 'Jellyfin password');
                     } else if (googleReady) {
@@ -3419,117 +3416,26 @@
                     secretState.seerrClear = false;
                     $('#SeerrAllowKids').checked = Boolean(cfg.seerrAllowKids);
                     $('#SeerrAllowGuests').checked = Boolean(cfg.seerrAllowGuests);
+                    $('#AllowSelfSignedSeerrCerts').checked = Boolean(cfg.allowSelfSignedSeerrCerts);
 
                     syncSecretUi();
                     onAuthOrStatusChange();
                 }
 
-                var errorCatalogItems = [];
-                var errorCatalogLoaded = false;
-                var activeErrorCategory = 'all';
-
-                function renderErrorCatalog() {
-                    var host = $('#StreamFlixErrorCatalogList');
-                    if (!host) {
-                        return;
-                    }
-                    var q = String(($('#StreamFlixErrorSearchInput') && $('#StreamFlixErrorSearchInput').value) || '').trim().toLowerCase();
-                    var filtered = errorCatalogItems.filter(function (it) {
-                        if (activeErrorCategory !== 'all' && it.category !== activeErrorCategory) {
-                            return false;
-                        }
-                        if (!q) {
-                            return true;
-                        }
-                        var hay = [it.code, it.category, it.title, it.meaning, it.howToFix].join(' ').toLowerCase();
-                        return hay.indexOf(q) !== -1;
-                    });
-                    if (!filtered.length) {
-                        host.innerHTML = '<div class="bfx-empty">No matching error codes found.</div>';
-                        return;
-                    }
-                    host.innerHTML = filtered.map(function (it) {
-                        return ''
-                            + '<div class="bfx-err-item">'
-                            + '  <div class="bfx-err-item-head">'
-                            + '    <div class="bfx-row" style="gap:8px;">'
-                            + '      <code class="bfx-err-code">' + esc(it.code) + '</code>'
-                            + '      <span class="bfx-badge">' + esc(it.category) + '</span>'
-                            + '      <strong>' + esc(it.title) + '</strong>'
-                            + '    </div>'
-                            + '    <button type="button" class="bfx-btn bfx-btn-sm" data-copy-err-template="' + esc(it.code) + '">Copy Report</button>'
-                            + '  </div>'
-                            + '  <div style="font-size:.89em; opacity:.84; line-height:1.45;">' + esc(it.meaning) + '</div>'
-                            + '  <div class="bfx-err-fix"><strong>How to fix:</strong> ' + esc(it.howToFix) + '</div>'
-                            + '</div>';
-                    }).join('');
-
-                    Array.prototype.forEach.call(host.querySelectorAll('[data-copy-err-template]'), function (b) {
-                        b.addEventListener('click', function () {
-                            var code = b.getAttribute('data-copy-err-template');
-                            var item = errorCatalogItems.filter(function (x) { return x.code === code; })[0];
-                            var ver = ($('#StreamFlixVersionLabel') && $('#StreamFlixVersionLabel').textContent) || 'v1.0.0.0';
-                            var md = [
-                                '### StreamFlix Issue Report',
-                                '- **Error Code:** `' + code + '`' + (item ? (' — ' + item.title) : ''),
-                                '- **Version:** `' + ver.replace(/[()]/g, '').trim() + '`',
-                                '- **Origin:** `' + window.location.pathname + '`',
-                                '- **Timestamp (UTC):** `' + new Date().toISOString() + '`'
-                            ].join('\n');
-                            copyPlainText(md).then(function (ok) {
-                                toast(ok ? ('Copied ' + code + ' report template.') : md);
-                            });
-                        });
-                    });
+                function buildGitHubErrorRedirectUrl() {
+                    var raw = String(($('#StreamFlixErrorSearchInput') && $('#StreamFlixErrorSearchInput').value) || '').trim().toUpperCase();
+                    var m = /\b(SF-[A-Z]+-\d{2,3})\b/.exec(raw);
+                    return ApiClient.getUrl('StreamFlix/ErrorDocs' + (m ? ('?code=' + encodeURIComponent(m[1])) : ''));
                 }
 
-                function normalizeErrorCatalogItem(raw) {
-                    if (!raw || typeof raw !== 'object') {
-                        return null;
+                $('#StreamFlixOpenGitHubErrorsBtn').addEventListener('click', function () {
+                    window.open(buildGitHubErrorRedirectUrl(), '_blank', 'noopener,noreferrer');
+                });
+                $('#StreamFlixErrorSearchInput').addEventListener('keydown', function (ev) {
+                    if (ev.key === 'Enter') {
+                        ev.preventDefault();
+                        window.open(buildGitHubErrorRedirectUrl(), '_blank', 'noopener,noreferrer');
                     }
-                    var code = String(raw.code || raw.Code || '').trim();
-                    if (!code) {
-                        return null;
-                    }
-                    return {
-                        code: code,
-                        category: String(raw.category || raw.Category || 'System').trim(),
-                        title: String(raw.title || raw.Title || code).trim(),
-                        meaning: String(raw.meaning || raw.Meaning || '').trim(),
-                        howToFix: String(raw.howToFix || raw.HowToFix || '').trim()
-                    };
-                }
-
-                function loadErrorCatalogOnce() {
-                    if (errorCatalogLoaded) {
-                        renderErrorCatalog();
-                        return;
-                    }
-                    errorCatalogLoaded = true;
-                    streamflixApi('GET', 'ErrorCatalog').then(function (res) {
-                        var rawList = (res && (Array.isArray(res.codes) ? res.codes : (Array.isArray(res.Codes) ? res.Codes : null))) || [];
-                        errorCatalogItems = rawList.map(normalizeErrorCatalogItem).filter(Boolean);
-                        renderErrorCatalog();
-                    }).catch(function () {
-                        errorCatalogLoaded = false;
-                        var host = $('#StreamFlixErrorCatalogList');
-                        if (host) {
-                            host.innerHTML = '<div class="bfx-empty">Could not load error catalog.</div>';
-                        }
-                    });
-                }
-
-                $('#StreamFlixErrorSearchInput').addEventListener('input', renderErrorCatalog);
-                $('#StreamFlixErrorCategoryFilters').addEventListener('click', function (e) {
-                    var btn = e.target.closest('button[data-err-filter]');
-                    if (!btn) {
-                        return;
-                    }
-                    activeErrorCategory = btn.getAttribute('data-err-filter') || 'all';
-                    Array.prototype.forEach.call($('#StreamFlixErrorCategoryFilters').querySelectorAll('button[data-err-filter]'), function (b) {
-                        b.classList.toggle('is-active', b === btn);
-                    });
-                    renderErrorCatalog();
                 });
 
                 $('#StreamFlixCopyServerDiagBtn').addEventListener('click', function () {
@@ -3842,6 +3748,7 @@
                         clearSeerrApiKey: Boolean(secretState.seerrClear && !seerrKeyTyped),
                         seerrAllowKids: $('#SeerrAllowKids').checked,
                         seerrAllowGuests: $('#SeerrAllowGuests').checked,
+                        allowSelfSignedSeerrCerts: $('#AllowSelfSignedSeerrCerts').checked,
                         setupWizardCompleted: true
                     };
                     if (overrides) {
@@ -4048,7 +3955,8 @@
                         seerrApiKey: seerrKeyTyped || '__KEEP__',
                         clearSeerrApiKey: Boolean(secretState.seerrClear && !seerrKeyTyped),
                         seerrAllowKids: $('#SeerrAllowKids').checked,
-                        seerrAllowGuests: $('#SeerrAllowGuests').checked
+                        seerrAllowGuests: $('#SeerrAllowGuests').checked,
+                        allowSelfSignedSeerrCerts: $('#AllowSelfSignedSeerrCerts').checked
                     };
 
                     streamflixApi('POST', 'AdminConfig', payload).then(function (saved) {

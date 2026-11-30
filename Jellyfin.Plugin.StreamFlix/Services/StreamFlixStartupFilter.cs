@@ -150,10 +150,15 @@ public class StreamFlixStartupFilter : IStartupFilter
             return;
         }
 
+        var remoteIp = context.Connection?.RemoteIpAddress;
+        var allowTailscale = Plugin.Instance?.Configuration?.TreatTailscaleAsLocalLan ?? true;
+        var trustedPrefixHeader = StreamFlixSessionService.IsTrustedReverseProxyConnection(remoteIp, allowTailscale)
+            ? context.Request.Headers["X-Forwarded-Prefix"].ToString()
+            : string.Empty;
         var subpathPrefix = ResolveSubpathPrefix(
             context.Request.PathBase.Value,
             reqPath,
-            context.Request.Headers["X-Forwarded-Prefix"].ToString());
+            trustedPrefixHeader);
         var injectedHtml = InjectBundleIfNeeded(html, subpathPrefix);
         if (!ReferenceEquals(html, injectedHtml) && Interlocked.Exchange(ref _loggedOnce, 1) == 0)
         {

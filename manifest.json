@@ -9,6 +9,30 @@
     "imageUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/main/Jellyfin.Plugin.StreamFlix/thumb.png",
     "versions": [
       {
+        "version": "1.0.0.4",
+        "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- v1.0.6-rc.2 (1.0.0.4 — StreamFlix 1.0-dev Pre-Release): Fix Slide 1 Hero Billboard trailer starting paused and remove all Hero pause/unpause UI, graduate Custom OpenID Connect (OIDC) out of Beta, externalize all SF-* error code guides to docs/ERROR_CODES.md on GitHub with direct redirects, and ship 13 stability & security upgrades: durable atomic .tmp + Flush(true) + File.Move writes with 0600 backup permissions, salted PBKDF2-SHA256 profile PIN hashing with transparent migration, instant Jellyfin session revocation on profile policy changes, trusted-proxy header gating against WAN spoofing, socket-level SSRF/metadata IP blocking & 2 MB response caps, bounded server caches, explicit AllowSelfSignedSeerrCerts TLS opt-in, 250ms regex timeouts, 3-tier QuotaExceededError storage eviction with in-memory auth fallback, 12s AbortController timeouts & navigation-epoch cancellation, granular safeRenderBoundary UI fault isolation (SF-UI-801), strict URL/CSS scheme sanitization, 3.5s self-healing BootGuard recovery banner, and Node 24 GitHub Actions workflows.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/dev/dist/Jellyfin.Plugin.StreamFlix_1.0.0.4_12.0.0.zip",
+        "checksum": "8b93328ed6b6a182b368fe73aa32c336",
+        "timestamp": "2026-11-30T20:51:37Z"
+      },
+      {
+        "version": "1.0.0.4",
+        "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- v1.0.6-rc.2 (1.0.0.4 — StreamFlix 1.0-dev Pre-Release): Fix Slide 1 Hero Billboard trailer starting paused and remove all Hero pause/unpause UI, graduate Custom OpenID Connect (OIDC) out of Beta, externalize all SF-* error code guides to docs/ERROR_CODES.md on GitHub with direct redirects, and ship 13 stability & security upgrades: durable atomic .tmp + Flush(true) + File.Move writes with 0600 backup permissions, salted PBKDF2-SHA256 profile PIN hashing with transparent migration, instant Jellyfin session revocation on profile policy changes, trusted-proxy header gating against WAN spoofing, socket-level SSRF/metadata IP blocking & 2 MB response caps, bounded server caches, explicit AllowSelfSignedSeerrCerts TLS opt-in, 250ms regex timeouts, 3-tier QuotaExceededError storage eviction with in-memory auth fallback, 12s AbortController timeouts & navigation-epoch cancellation, granular safeRenderBoundary UI fault isolation (SF-UI-801), strict URL/CSS scheme sanitization, 3.5s self-healing BootGuard recovery banner, and Node 24 GitHub Actions workflows.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/dev/dist/Jellyfin.Plugin.StreamFlix_1.0.0.4_10.11.0.zip",
+        "checksum": "f59ead73f2f8600b5e3141e49ad4534b",
+        "timestamp": "2026-11-30T20:51:37Z"
+      },
+      {
+        "version": "1.0.0.4",
+        "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- v1.0.6-rc.2 (1.0.0.4 — StreamFlix 1.0-dev Pre-Release): Fix Slide 1 Hero Billboard trailer starting paused and remove all Hero pause/unpause UI, graduate Custom OpenID Connect (OIDC) out of Beta, externalize all SF-* error code guides to docs/ERROR_CODES.md on GitHub with direct redirects, and ship 13 stability & security upgrades: durable atomic .tmp + Flush(true) + File.Move writes with 0600 backup permissions, salted PBKDF2-SHA256 profile PIN hashing with transparent migration, instant Jellyfin session revocation on profile policy changes, trusted-proxy header gating against WAN spoofing, socket-level SSRF/metadata IP blocking & 2 MB response caps, bounded server caches, explicit AllowSelfSignedSeerrCerts TLS opt-in, 250ms regex timeouts, 3-tier QuotaExceededError storage eviction with in-memory auth fallback, 12s AbortController timeouts & navigation-epoch cancellation, granular safeRenderBoundary UI fault isolation (SF-UI-801), strict URL/CSS scheme sanitization, 3.5s self-healing BootGuard recovery banner, and Node 24 GitHub Actions workflows.",
+        "targetAbi": "10.9.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/dev/dist/Jellyfin.Plugin.StreamFlix_1.0.0.4_10.9.0.zip",
+        "checksum": "3aa1195aed8bf7e38ed3d44580da6b1a",
+        "timestamp": "2026-11-30T20:51:37Z"
+      },
+      {
         "version": "1.0.0.3",
         "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- v1.0.6-rc.1 (1.0.0.3 — StreamFlix 1.0-dev Pre-Release): Unify the Hero Billboard slide progress bar with live trailer playback (zero reset on trailer start/end, hover-synced pause, configurable 4s–15s snippet length, smooth cosine audio fade-in/out, and per-profile + server-wide Hero trailer audio off controls), add dynamic live-updating 'Because You Watched' rows, add per-series audio & subtitle track memory in the OSD player, expand the dark cinema theme across all non-dashboard pages (excluding Dashboard), add loop-safe stale service-worker auto-refresh & offline reconnect pill, add an interactive Backup & Restore preview/scope assistant, and include all v0.9.10.1 bug fixes (#24, #25, #26).",
         "targetAbi": "12.0.0.0",

@@ -415,7 +415,7 @@ html.layout-tv .streamflix-hero-arrow .bfx-icon {
 }
 
 /* ==========================================================================
-   v0.6.0 — Custom OpenID Connect (Beta), Surprise Me & Interactive More Info
+   v0.6.0 — Custom OpenID Connect (OIDC), Surprise Me & Interactive More Info
    ========================================================================== */
 .streamflix-sso-stack {
     display: flex;

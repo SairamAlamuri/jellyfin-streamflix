@@ -59,20 +59,29 @@ public partial class StreamFlixController : ControllerBase
     private const int MaxStoredGuestPasses = 100;
     private const int MaxActiveGuestPasses = 50;
 
-    private static readonly HttpClient HttpClient = new() { Timeout = TimeSpan.FromSeconds(8) };
+    private static readonly HttpClient HttpClient = new(new SocketsHttpHandler
+    {
+        PooledConnectionLifetime = TimeSpan.FromMinutes(10),
+        ConnectTimeout = TimeSpan.FromSeconds(5),
+        ConnectCallback = StreamFlixSessionService.ConnectSafeExternalSocketAsync,
+    })
+    {
+        Timeout = TimeSpan.FromSeconds(8),
+        MaxResponseContentBufferSize = 2L * 1024 * 1024,
+    };
 
     private static readonly SemaphoreSlim SyncLock = new(1, 1);
 
     private static readonly ConcurrentDictionary<string, ConcurrentBag<string>> ActiveGuestTokens = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, (int Count, DateTimeOffset WindowReset)> SeerrRequestRateMap = new(StringComparer.OrdinalIgnoreCase);
 
-    private static readonly Regex EmailRegex = new(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", RegexOptions.Compiled);
+    private static readonly Regex EmailRegex = new(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", RegexOptions.Compiled, TimeSpan.FromMilliseconds(250));
 
-    private static readonly Regex PinRegex = new(@"^\d{4,8}$", RegexOptions.Compiled);
+    private static readonly Regex PinRegex = new(@"^\d{4,8}$", RegexOptions.Compiled, TimeSpan.FromMilliseconds(250));
 
-    private static readonly Regex HexColorRegex = new(@"^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$", RegexOptions.Compiled);
+    private static readonly Regex HexColorRegex = new(@"^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$", RegexOptions.Compiled, TimeSpan.FromMilliseconds(250));
 
-    private static readonly Regex GoogleClientIdRegex = new(@"^[0-9]{6,}-[a-zA-Z0-9_-]{8,}\.apps\.googleusercontent\.com$", RegexOptions.Compiled);
+    private static readonly Regex GoogleClientIdRegex = new(@"^[0-9]{6,}-[a-zA-Z0-9_-]{8,}\.apps\.googleusercontent\.com$", RegexOptions.Compiled, TimeSpan.FromMilliseconds(250));
 
     private static readonly object PopularCacheLock = new();
 
@@ -135,16 +144,25 @@ public partial class StreamFlixController : ControllerBase
         return ServeAsset(Plugin.GetEmbeddedStylesheetBundle(), "text/css; charset=utf-8");
     }
 
+    [HttpGet("ErrorDocs")]
+    [AllowAnonymous]
+    public IActionResult RedirectToErrorDocs([FromQuery] string? code = null)
+    {
+        Response.Headers["Cache-Control"] = "no-store";
+        return Redirect(StreamFlixErrorCodes.GetDocsUrl(code));
+    }
+
     [HttpGet("ErrorCatalog")]
     [AllowAnonymous]
     [Produces(MediaTypeNames.Application.Json)]
-    public ActionResult<object> GetErrorCatalog()
+    public ActionResult<object> GetErrorCatalog([FromQuery] string? code = null)
     {
         Response.Headers["Cache-Control"] = "no-cache";
         return Ok(new
         {
             version = Plugin.VersionString,
-            codes = StreamFlixErrorCodes.GetCatalog(),
+            external = true,
+            docsUrl = StreamFlixErrorCodes.GetDocsUrl(code),
         });
     }
 
@@ -368,6 +386,7 @@ public partial class StreamFlixController : ControllerBase
 
             config.SeerrAllowKids = request.SeerrAllowKids;
             config.SeerrAllowGuests = request.SeerrAllowGuests;
+            config.AllowSelfSignedSeerrCerts = request.AllowSelfSignedSeerrCerts;
             StreamFlixSeerrService.ResetTransientCaches();
 
             var wasGuestPassesEnabled = config.EnableGuestPasses;
@@ -808,7 +827,7 @@ public partial class StreamFlixController : ControllerBase
             guestPassManagerProfileIds = hasAccess && effectiveAdmin ? (config.GuestPassManagerProfileIds ?? new List<string>()).ToList() : new List<string>(),
             enableWatchTogether = config.EnableWatchTogether,
             enableLiveTv = config.EnableLiveTv,
-            hasAnyAdultPin = hasAccess && !isGuestPass && (config.Profiles ?? new List<StreamFlixProfileConfig>()).Any(p => !p.IsKids && !string.IsNullOrWhiteSpace(p.PinCode)),
+            hasAnyAdultPin = hasAccess && !isGuestPass && (config.Profiles ?? new List<StreamFlixProfileConfig>()).Any(p => !p.IsKids && StreamFlixSessionService.IsConfiguredPin(p.PinCode)),
             isGuestPass,
             guestPassLabel = activeGuestPass?.Label,
             guestPassExpiresAt = activeGuestPass?.ExpiresAtUtc ?? caller.Session?.ExpiresAt.ToString("O"),
@@ -1049,6 +1068,7 @@ public partial class StreamFlixController : ControllerBase
             hasSeerrApiKey = !string.IsNullOrWhiteSpace(config.SeerrApiKey),
             seerrAllowKids = config.SeerrAllowKids,
             seerrAllowGuests = config.SeerrAllowGuests,
+            allowSelfSignedSeerrCerts = config.AllowSelfSignedSeerrCerts,
             setupWizardCompleted = config.SetupWizardCompleted,
         };
     }

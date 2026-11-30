@@ -3662,7 +3662,7 @@
 
             rowPlan.order.forEach(function (rowId) {
                 if (!rowPlan.hiddenMap[rowId] && typeof homeRowBuilders[rowId] === 'function') {
-                    rowsHtml += homeRowBuilders[rowId]();
+                    rowsHtml += safeRenderBoundary('home-row:' + rowId, homeRowBuilders[rowId], '');
                 }
             });
         }
@@ -3679,6 +3679,7 @@
         var bindCategoryPills = function (scopeNode) {
             Array.prototype.forEach.call(scopeNode.querySelectorAll('[data-cat-id]'), function (btn) {
                 btn.addEventListener('click', function () {
+                    abortNavigationEpoch('category');
                     cancelPendingSearch();
                     disconnectLibraryBrowserObserver();
                     var pickedCat = btn.getAttribute('data-cat-id') || 'all';
@@ -3703,6 +3704,7 @@
         var bindRowsInteractive = function (rowsScope) {
             Array.prototype.forEach.call(rowsScope.querySelectorAll('[data-cat-link]'), function (btn) {
                 btn.addEventListener('click', function () {
+                    abortNavigationEpoch('category');
                     cancelPendingSearch();
                     disconnectLibraryBrowserObserver();
                     state.activeCategory = btn.getAttribute('data-cat-link') || 'all';
@@ -4009,12 +4011,7 @@
             if (nextBtn) {
                 nextBtn.addEventListener('click', function () { stepHeroSlide(1); });
             }
-            hero.addEventListener('mouseenter', function () { state.heroPaused = true; });
-            hero.addEventListener('mouseleave', function () { state.heroPaused = false; });
-            hero.addEventListener('focusin', function () { state.heroPaused = true; });
-            hero.addEventListener('focusout', function (ev) {
-                state.heroPaused = Boolean(ev && ev.relatedTarget && hero.contains(ev.relatedTarget));
-            });
+            state.heroPaused = false;
             // Touch swipe left/right on phones & tablets to flip hero slides
             var touchStartX = 0;
             var touchStartY = 0;
@@ -4458,44 +4455,30 @@
             }
 
             var hardPaused = heroHardPaused();
-            var userPaused = hardPaused || Boolean(state.heroPaused) || curHero.length <= 1;
-            if (hardPaused && (state.heroVideoActive || heroPreviewTimer)) {
-                stopHeroVideoPreview(false);
-            } else if (!hardPaused && !state.heroVideoActive && !heroPreviewTimer && curHero.length > 0) {
+            if (hardPaused) {
+                if (state.heroVideoActive || heroPreviewTimer) {
+                    stopHeroVideoPreview(false);
+                }
+                heroEl.classList.add('is-paused');
+                return;
+            }
+            if (!state.heroVideoActive && !heroPreviewTimer && curHero.length > 0) {
                 var activeSlideItem = curHero[state.heroIndex % curHero.length];
                 if (activeSlideItem && activeSlideItem.Id && state.heroTrailerAttemptedSlide !== activeSlideItem.Id && canAutoplayHeroVideoPreview()) {
                     scheduleHeroVideoPreview(activeSlideItem);
                 }
             }
-            // Only dim/pause the progress bar when the viewer or page actually pauses it — NEVER because a trailer is playing
-            heroEl.classList.toggle('is-paused', Boolean(userPaused));
-            if (userPaused) {
-                if (state.heroVideoActive && !heroFadeOutTimer && !state.heroVideoPausedByHover) {
-                    state.heroVideoPausedByHover = true;
-                    if (activeHeroYtIframe) {
-                        sendCommandToYouTubeRelay(activeHeroYtIframe, 'pauseVideo', []);
-                    }
-                    var vPause = heroEl.querySelector('video.bfx-hero-preview-video');
-                    if (vPause && !vPause.paused) {
-                        try { vPause.pause(); } catch (eVp) {}
+            // Hero trailers never pause mid-play and expose zero pause/unpause UI; single-item slides still run trailer preview cap cleanly
+            heroEl.classList.toggle('is-paused', curHero.length <= 1);
+            if (curHero.length <= 1) {
+                if (state.heroVideoActive && !state.heroFadeOutStarted) {
+                    state.heroVideoPlayElapsedMs = (state.heroVideoPlayElapsedMs || 0) + dt;
+                    if (state.heroVideoPlayElapsedMs >= (state.heroVideoPlayCapMs || getHeroTrailerPreviewDurationMs())) {
+                        state.heroFadeOutStarted = true;
+                        beginHeroTrailerCrossfadeOut(state.heroVideoItemId);
                     }
                 }
                 return;
-            }
-            if (state.heroVideoPausedByHover) {
-                state.heroVideoPausedByHover = false;
-                if (state.heroVideoActive && !heroFadeOutTimer) {
-                    if (activeHeroYtIframe) {
-                        sendCommandToYouTubeRelay(activeHeroYtIframe, 'playVideo', []);
-                    }
-                    var vRes = heroEl.querySelector('video.bfx-hero-preview-video');
-                    if (vRes && vRes.paused) {
-                        try {
-                            var rp = vRes.play();
-                            if (rp && typeof rp.catch === 'function') { rp.catch(function () {}); }
-                        } catch (eVr) {}
-                    }
-                }
             }
 
             state.heroElapsed = (state.heroElapsed || 0) + dt;
@@ -4948,7 +4931,6 @@
     function stopHeroVideoPreview(endedNaturally) {
         clearHeroAudioFadeTimer();
         heroCurrentVolume = 0;
-        state.heroVideoPausedByHover = false;
         if (heroPreviewTimer) {
             clearTimeout(heroPreviewTimer);
             heroPreviewTimer = null;

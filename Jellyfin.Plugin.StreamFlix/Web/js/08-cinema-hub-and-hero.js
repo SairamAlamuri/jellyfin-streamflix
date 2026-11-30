@@ -3188,87 +3188,102 @@
     }
 
     function buildPosterCardHtml(item) {
-        var posterUrl = getItemPosterUrl(item, 400);
-        var year = item.ProductionYear ? String(item.ProductionYear) : '';
-        var isPlayed = item.UserData && item.UserData.Played;
-        var genres = Array.isArray(item.Genres) ? item.Genres.slice(0, 2).join(' · ') : '';
-        var rating = item.CommunityRating ? Number(item.CommunityRating).toFixed(1) : '';
-        var topRank = getTop10Rank(item && item.Id);
+        if (!item || !item.Id) {
+            return '';
+        }
+        return safeRenderBoundary('card:poster', function () {
+            var posterUrl = getItemPosterUrl(item, 400);
+            var year = item.ProductionYear ? String(item.ProductionYear) : '';
+            var isPlayed = item.UserData && item.UserData.Played;
+            var genres = Array.isArray(item.Genres) ? item.Genres.slice(0, 2).join(' · ') : '';
+            var rating = item.CommunityRating ? Number(item.CommunityRating).toFixed(1) : '';
+            var topRank = getTop10Rank(item && item.Id);
 
-        return ''
-            + '<div class="streamflix-poster-card" data-item-id="' + escapeHtml(item.Id) + '" tabindex="0" role="button" aria-label="' + escapeHtml((topRank ? '#' + topRank + ' ' : '') + item.Name) + '">'
-            + '  <div class="streamflix-poster-img-wrap">'
-            + '    <div class="streamflix-card-fallback">' + escapeHtml(item.Name) + '</div>'
-            + (posterUrl ? '    <img class="streamflix-poster-img" loading="lazy" src="' + escapeHtml(posterUrl) + '" alt="" data-bfx-img="fade" />' : '')
-            + (topRank
-                ? '<span class="streamflix-top10-rank-badge" title="Ranked #' + topRank + ' in Top 10">#' + topRank + '</span>'
-                : (isRecentlyAdded(item) ? '<span class="streamflix-card-flag">New</span>' : ''))
-            + (isPlayed ? '<span class="streamflix-card-watched" title="Watched">' + icon('check') + '</span>' : '')
-            + '    <div class="streamflix-card-hover-overlay">'
-            + '      <div class="streamflix-card-info">'
-            + '        <div class="streamflix-card-title">' + escapeHtml(item.Name) + '</div>'
-            + '        <div class="streamflix-card-meta">'
-            + (rating ? '<span class="streamflix-card-rating">' + icon('star') + escapeHtml(rating) + '</span>' : '')
-            + '<span>' + escapeHtml(buildCardMetaText(item)) + '</span></div>'
-            + (genres ? '<div class="streamflix-card-genres">' + escapeHtml(genres) + '</div>' : '')
-            + '      </div>'
-            + buildCardQuickButtons(item, true)
-            + '    </div>'
-            + '  </div>'
-            + '  <div class="streamflix-poster-footer">'
-            + '    <div class="streamflix-poster-name">' + escapeHtml(item.Name) + '</div>'
-            + '    <div class="streamflix-poster-sub"><span>' + escapeHtml(year) + '</span>' + (rating ? '<span class="streamflix-card-rating">' + icon('star') + escapeHtml(rating) + '</span>' : '') + '</div>'
-            + '  </div>'
-            + '</div>';
+            return ''
+                + '<div class="streamflix-poster-card" data-item-id="' + escapeHtml(item.Id) + '" tabindex="0" role="button" aria-label="' + escapeHtml((topRank ? '#' + topRank + ' ' : '') + item.Name) + '">'
+                + '  <div class="streamflix-poster-img-wrap">'
+                + '    <div class="streamflix-card-fallback">' + escapeHtml(item.Name) + '</div>'
+                + (posterUrl ? '    <img class="streamflix-poster-img" loading="lazy" src="' + escapeHtml(posterUrl) + '" alt="" data-bfx-img="fade" />' : '')
+                + (topRank
+                    ? '<span class="streamflix-top10-rank-badge" title="Ranked #' + topRank + ' in Top 10">#' + topRank + '</span>'
+                    : (isRecentlyAdded(item) ? '<span class="streamflix-card-flag">New</span>' : ''))
+                + (isPlayed ? '<span class="streamflix-card-watched" title="Watched">' + icon('check') + '</span>' : '')
+                + '    <div class="streamflix-card-hover-overlay">'
+                + '      <div class="streamflix-card-info">'
+                + '        <div class="streamflix-card-title">' + escapeHtml(item.Name) + '</div>'
+                + '        <div class="streamflix-card-meta">'
+                + (rating ? '<span class="streamflix-card-rating">' + icon('star') + escapeHtml(rating) + '</span>' : '')
+                + '<span>' + escapeHtml(buildCardMetaText(item)) + '</span></div>'
+                + (genres ? '<div class="streamflix-card-genres">' + escapeHtml(genres) + '</div>' : '')
+                + '      </div>'
+                + buildCardQuickButtons(item, true)
+                + '    </div>'
+                + '  </div>'
+                + '  <div class="streamflix-poster-footer">'
+                + '    <div class="streamflix-poster-name">' + escapeHtml(item.Name) + '</div>'
+                + '    <div class="streamflix-poster-sub"><span>' + escapeHtml(year) + '</span>' + (rating ? '<span class="streamflix-card-rating">' + icon('star') + escapeHtml(rating) + '</span>' : '') + '</div>'
+                + '  </div>'
+                + '</div>';
+        }, '');
     }
 
     function buildWideCardHtml(item, opts) {
-        var backdropUrl = getItemBackdropUrl(item, 640);
-        var pct = (item.UserData && item.UserData.PlayedPercentage) ? Math.min(100, Math.max(2, Math.round(item.UserData.PlayedPercentage))) : 0;
-        var hasResumePos = Boolean((opts && typeof opts === 'object' && opts.removable) || pct > 0 || (item.UserData && item.UserData.PlaybackPositionTicks > 0));
-        var title = item.SeriesName ? item.SeriesName : item.Name;
-        var timeLeft = formatTimeLeft(item);
-        var sub = item.SeriesName
-            ? ('S' + (item.ParentIndexNumber || 1) + ' E' + (item.IndexNumber || 1) + ' · ' + item.Name)
-            : (timeLeft || buildCardMetaText(item));
+        if (!item || !item.Id) {
+            return '';
+        }
+        return safeRenderBoundary('card:wide', function () {
+            var backdropUrl = getItemBackdropUrl(item, 640);
+            var pct = (item.UserData && item.UserData.PlayedPercentage) ? Math.min(100, Math.max(2, Math.round(item.UserData.PlayedPercentage))) : 0;
+            var hasResumePos = Boolean((opts && typeof opts === 'object' && opts.removable) || pct > 0 || (item.UserData && item.UserData.PlaybackPositionTicks > 0));
+            var title = item.SeriesName ? item.SeriesName : item.Name;
+            var timeLeft = formatTimeLeft(item);
+            var sub = item.SeriesName
+                ? ('S' + (item.ParentIndexNumber || 1) + ' E' + (item.IndexNumber || 1) + ' · ' + item.Name)
+                : (timeLeft || buildCardMetaText(item));
 
-        return ''
-            + '<div class="streamflix-wide-card' + (pct > 0 ? ' has-progress' : '') + '" data-item-id="' + escapeHtml(item.Id) + '" tabindex="0" role="button" aria-label="' + escapeHtml(title) + '">'
-            + '  <div class="streamflix-wide-img-wrap">'
-            + '    <div class="streamflix-card-fallback">' + escapeHtml(title) + '</div>'
-            + '    <img class="streamflix-wide-img" loading="lazy" src="' + escapeHtml(backdropUrl) + '" alt="" data-bfx-img="fade" />'
-            + '    <div class="streamflix-wide-scrim"></div>'
-            + '    <button type="button" class="streamflix-wide-play" data-action="play" title="' + (pct > 0 ? 'Resume' : 'Play') + '" aria-label="Play">' + icon('play') + '</button>'
-            + '    <div class="streamflix-wide-actions">'
-            + (hasResumePos ? '      <button type="button" class="streamflix-qbtn streamflix-qbtn-remove-resume" data-action="remove-resume" title="Remove from Continue Watching" aria-label="Remove from Continue Watching">' + icon('close') + '</button>' : '')
-            + '      <button type="button" class="streamflix-qbtn" data-action="info" title="Details" aria-label="Details">' + icon('info') + '</button>'
-            + '    </div>'
-            + '    <div class="streamflix-wide-caption">'
-            + '      <div class="streamflix-wide-title">' + escapeHtml(title) + '</div>'
-            + '      <div class="streamflix-wide-sub">' + escapeHtml(sub) + '</div>'
-            + '    </div>'
-            + (pct > 0
-                ? '<div class="streamflix-progress-track"><div class="streamflix-progress-fill" style="width:' + pct + '%;"></div></div>'
-                : '')
-            + '  </div>'
-            + '</div>';
+            return ''
+                + '<div class="streamflix-wide-card' + (pct > 0 ? ' has-progress' : '') + '" data-item-id="' + escapeHtml(item.Id) + '" tabindex="0" role="button" aria-label="' + escapeHtml(title) + '">'
+                + '  <div class="streamflix-wide-img-wrap">'
+                + '    <div class="streamflix-card-fallback">' + escapeHtml(title) + '</div>'
+                + '    <img class="streamflix-wide-img" loading="lazy" src="' + escapeHtml(backdropUrl) + '" alt="" data-bfx-img="fade" />'
+                + '    <div class="streamflix-wide-scrim"></div>'
+                + '    <button type="button" class="streamflix-wide-play" data-action="play" title="' + (pct > 0 ? 'Resume' : 'Play') + '" aria-label="Play">' + icon('play') + '</button>'
+                + '    <div class="streamflix-wide-actions">'
+                + (hasResumePos ? '      <button type="button" class="streamflix-qbtn streamflix-qbtn-remove-resume" data-action="remove-resume" title="Remove from Continue Watching" aria-label="Remove from Continue Watching">' + icon('close') + '</button>' : '')
+                + '      <button type="button" class="streamflix-qbtn" data-action="info" title="Details" aria-label="Details">' + icon('info') + '</button>'
+                + '    </div>'
+                + '    <div class="streamflix-wide-caption">'
+                + '      <div class="streamflix-wide-title">' + escapeHtml(title) + '</div>'
+                + '      <div class="streamflix-wide-sub">' + escapeHtml(sub) + '</div>'
+                + '    </div>'
+                + (pct > 0
+                    ? '<div class="streamflix-progress-track"><div class="streamflix-progress-fill" style="width:' + pct + '%;"></div></div>'
+                    : '')
+                + '  </div>'
+                + '</div>';
+        }, '');
     }
 
     function buildTop10CardHtml(item, rank) {
-        var posterUrl = getItemPosterUrl(item, 400);
-        return ''
-            + '<div class="streamflix-top10-card" data-rank="' + rank + '" data-item-id="' + escapeHtml(item.Id) + '" tabindex="0" role="button" aria-label="' + escapeHtml('#' + rank + ' ' + item.Name) + '">'
-            + '  <span class="streamflix-top10-num" aria-hidden="true">' + rank + '</span>'
-            + '  <div class="streamflix-top10-poster">'
-            + '    <div class="streamflix-card-fallback">' + escapeHtml(item.Name) + '</div>'
-            + (posterUrl ? '    <img loading="lazy" src="' + escapeHtml(posterUrl) + '" alt="" data-bfx-img="fade" />' : '')
-            + '    <span class="streamflix-top10-rank-badge" aria-hidden="true">#' + rank + '</span>'
-            + '    <div class="streamflix-card-hover-overlay">'
-            + '      <div class="streamflix-card-info"><div class="streamflix-card-title">' + escapeHtml(item.Name) + '</div></div>'
-            + buildCardQuickButtons(item, false)
-            + '    </div>'
-            + '  </div>'
-            + '</div>';
+        if (!item || !item.Id) {
+            return '';
+        }
+        return safeRenderBoundary('card:top10', function () {
+            var posterUrl = getItemPosterUrl(item, 400);
+            return ''
+                + '<div class="streamflix-top10-card" data-rank="' + rank + '" data-item-id="' + escapeHtml(item.Id) + '" tabindex="0" role="button" aria-label="' + escapeHtml('#' + rank + ' ' + item.Name) + '">'
+                + '  <span class="streamflix-top10-num" aria-hidden="true">' + rank + '</span>'
+                + '  <div class="streamflix-top10-poster">'
+                + '    <div class="streamflix-card-fallback">' + escapeHtml(item.Name) + '</div>'
+                + (posterUrl ? '    <img loading="lazy" src="' + escapeHtml(posterUrl) + '" alt="" data-bfx-img="fade" />' : '')
+                + '    <span class="streamflix-top10-rank-badge" aria-hidden="true">#' + rank + '</span>'
+                + '    <div class="streamflix-card-hover-overlay">'
+                + '      <div class="streamflix-card-info"><div class="streamflix-card-title">' + escapeHtml(item.Name) + '</div></div>'
+                + buildCardQuickButtons(item, false)
+                + '    </div>'
+                + '  </div>'
+                + '</div>';
+        }, '');
     }
 
     function buildRowHtml(rowId, title, cardsHtml, opts) {

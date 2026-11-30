@@ -246,6 +246,78 @@ public partial class StreamFlixController
         return Math.Max(revokedUsers, loggedOutTokens);
     }
 
+    private async Task<int> RevokeProfileUserJellyfinSessionsAsync(string? jellyfinUserId, string? preserveAccessToken = null)
+    {
+        if (string.IsNullOrWhiteSpace(jellyfinUserId) || !Guid.TryParse(jellyfinUserId.Trim(), out var targetGuid) || targetGuid == Guid.Empty)
+        {
+            return 0;
+        }
+
+        var tokensToLogout = new HashSet<string>(StringComparer.Ordinal);
+        try
+        {
+            var liveSessions = _sessionManager.Sessions?.ToList();
+            if (liveSessions != null)
+            {
+                foreach (var sess in liveSessions)
+                {
+                    if (sess == null || sess.UserId != targetGuid)
+                    {
+                        continue;
+                    }
+
+                    if (sess.GetType().GetProperty("AccessToken")?.GetValue(sess) is string liveTok
+                        && !string.IsNullOrWhiteSpace(liveTok)
+                        && !string.Equals(liveTok, preserveAccessToken, StringComparison.Ordinal))
+                    {
+                        tokensToLogout.Add(liveTok);
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "StreamFlix: non-fatal error enumerating live sessions for user {UserId}.", targetGuid);
+        }
+
+        var revokedCount = 0;
+        // When no active caller token needs to be preserved on this user, revoke all persisted device tokens for the user as well
+        if (string.IsNullOrWhiteSpace(preserveAccessToken))
+        {
+            try
+            {
+                var revoke2 = typeof(ISessionManager).GetMethod("RevokeUserTokens", new[] { typeof(Guid), typeof(string) })
+                    ?? _sessionManager.GetType().GetMethod("RevokeUserTokens", new[] { typeof(Guid), typeof(string) });
+                var revoke1 = revoke2 == null
+                    ? (typeof(ISessionManager).GetMethod("RevokeUserTokens", new[] { typeof(Guid) })
+                        ?? _sessionManager.GetType().GetMethod("RevokeUserTokens", new[] { typeof(Guid) }))
+                    : null;
+                var task = revoke2 != null
+                    ? revoke2.Invoke(_sessionManager, new object?[] { targetGuid, null }) as Task
+                    : revoke1?.Invoke(_sessionManager, new object[] { targetGuid }) as Task;
+                if (task != null)
+                {
+                    await task.ConfigureAwait(false);
+                    revokedCount++;
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "StreamFlix: non-fatal error revoking persisted tokens for user {UserId}.", targetGuid);
+            }
+        }
+
+        foreach (var tok in tokensToLogout)
+        {
+            if (await LogoutSingleJellyfinTokenAsync(tok).ConfigureAwait(false))
+            {
+                revokedCount++;
+            }
+        }
+
+        return revokedCount;
+    }
+
     private sealed class MergedDeviceRecord
     {
         public string DeviceId { get; set; } = string.Empty;

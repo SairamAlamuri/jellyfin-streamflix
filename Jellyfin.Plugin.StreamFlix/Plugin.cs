@@ -60,6 +60,8 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         _appPaths = applicationPaths;
         _logger = logger;
 
+        CleanupOrphanedTempFilesSafe();
+
         // Snapshot any pre-existing XML before BasePlugin lazy-loads Configuration (BasePlugin overwrites XML on parse error)
         SnapshotExistingXmlBeforeLoad();
         EnsureConfigurationRecoveredOnStartup();
@@ -348,6 +350,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
             || !string.IsNullOrWhiteSpace(cfg.OidcIssuerUrl)
             || !string.IsNullOrWhiteSpace(cfg.OidcClientId)
             || cfg.EnableSeerr
+            || cfg.AllowSelfSignedSeerrCerts
             || !string.IsNullOrWhiteSpace(cfg.SeerrUrl)
             || !string.IsNullOrWhiteSpace(cfg.SeerrApiKey)
             || !string.IsNullOrWhiteSpace(cfg.CustomBrandName)
@@ -405,7 +408,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
                 || xmlText.Contains("<EnableLiveTv>true</EnableLiveTv>", StringComparison.OrdinalIgnoreCase)
                 || xmlText.Contains("<MigratedV7>true</MigratedV7>", StringComparison.OrdinalIgnoreCase))
             {
-                File.WriteAllText(XmlBackupFilePath, xmlText, Encoding.UTF8);
+                WriteFileAtomicallyDurable(XmlBackupFilePath, xmlText, restrictUnixPermissions: true);
             }
         }
         catch (Exception ex)
@@ -446,19 +449,16 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         try
         {
             var jsonPath = PersistentBackupJsonPath;
-            var jsonDir = Path.GetDirectoryName(jsonPath);
-            if (!string.IsNullOrEmpty(jsonDir))
-            {
-                Directory.CreateDirectory(jsonDir);
-            }
-
-            var tmpJson = jsonPath + ".tmp";
-            File.WriteAllText(tmpJson, JsonSerializer.Serialize(config, BackupJsonOptions), Encoding.UTF8);
-            File.Move(tmpJson, jsonPath, overwrite: true);
+            var jsonContent = JsonSerializer.Serialize(config, BackupJsonOptions);
+            WriteFileAtomicallyDurable(jsonPath, jsonContent, restrictUnixPermissions: true);
 
             if (File.Exists(ConfigurationFilePath))
             {
-                File.Copy(ConfigurationFilePath, XmlBackupFilePath, overwrite: true);
+                var xmlContent = File.ReadAllText(ConfigurationFilePath, Encoding.UTF8);
+                if (!string.IsNullOrWhiteSpace(xmlContent))
+                {
+                    WriteFileAtomicallyDurable(XmlBackupFilePath, xmlContent, restrictUnixPermissions: true);
+                }
             }
         }
         catch (Exception ex)
@@ -580,6 +580,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
                 SeerrApiKey = Val(root, nameof(PluginConfiguration.SeerrApiKey)) ?? string.Empty,
                 SeerrAllowKids = BoolVal(root, nameof(PluginConfiguration.SeerrAllowKids), false),
                 SeerrAllowGuests = BoolVal(root, nameof(PluginConfiguration.SeerrAllowGuests), false),
+                AllowSelfSignedSeerrCerts = BoolVal(root, nameof(PluginConfiguration.AllowSelfSignedSeerrCerts), false),
                 SetupWizardCompleted = BoolVal(root, nameof(PluginConfiguration.SetupWizardCompleted), false),
                 MigratedV7 = BoolVal(root, nameof(PluginConfiguration.MigratedV7), true),
             };
@@ -872,6 +873,28 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
                 dirty = true;
             }
 
+            if (cfg.Profiles != null)
+            {
+                foreach (var p in cfg.Profiles)
+                {
+                    if (p != null
+                        && !string.IsNullOrWhiteSpace(p.PinCode)
+                        && !Services.StreamFlixSessionService.IsHashedPin(p.PinCode))
+                    {
+                        if (Services.StreamFlixSessionService.IsPlaintextPin(p.PinCode))
+                        {
+                            p.PinCode = Services.StreamFlixSessionService.HashPin(p.PinCode);
+                            dirty = true;
+                        }
+                        else
+                        {
+                            p.PinCode = null;
+                            dirty = true;
+                        }
+                    }
+                }
+            }
+
             if (dirty)
             {
                 SaveConfiguration();
@@ -1020,11 +1043,102 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 
     public static EmbeddedAssetBundle GetEmbeddedConfigPageBundle() => EmbeddedConfigPage.Value;
 
-    private static void WriteFileAtomically(string path, string content)
+    internal static void WriteFileAtomicallyDurable(string path, string content, bool restrictUnixPermissions = false)
     {
-        var tmpPath = path + ".sf.tmp";
-        File.WriteAllText(tmpPath, content, new UTF8Encoding(encoderShouldEmitUTF8Identifier: false));
-        File.Move(tmpPath, path, overwrite: true);
+        var dir = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(dir))
+        {
+            Directory.CreateDirectory(dir);
+        }
+
+        var tmpPath = $"{path}.sf.{Environment.ProcessId}.{Guid.NewGuid():N}.tmp";
+        try
+        {
+            var utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+            var bytes = utf8NoBom.GetBytes(content ?? string.Empty);
+            using (var fs = new FileStream(tmpPath, FileMode.Create, FileAccess.Write, FileShare.None, 4096, FileOptions.WriteThrough))
+            {
+                fs.Write(bytes, 0, bytes.Length);
+                fs.Flush(flushToDisk: true);
+            }
+
+            if (restrictUnixPermissions && !OperatingSystem.IsWindows())
+            {
+                try
+                {
+                    File.SetUnixFileMode(tmpPath, UnixFileMode.UserRead | UnixFileMode.UserWrite);
+                }
+                catch
+                {
+                    // Ignore filesystems that do not support POSIX chmod (e.g. Docker bind-mounted SMB/NTFS/FAT)
+                }
+            }
+
+            File.Move(tmpPath, path, overwrite: true);
+        }
+        catch
+        {
+            try
+            {
+                if (File.Exists(tmpPath))
+                {
+                    File.Delete(tmpPath);
+                }
+            }
+            catch
+            {
+            }
+
+            throw;
+        }
+    }
+
+    private static void WriteFileAtomically(string path, string content) =>
+        WriteFileAtomicallyDurable(path, content, restrictUnixPermissions: false);
+
+    private void CleanupOrphanedTempFilesSafe()
+    {
+        try
+        {
+            var cutoffUtc = DateTime.UtcNow - TimeSpan.FromMinutes(5);
+            var candidateDirs = new[]
+            {
+                _appPaths.WebPath,
+                _appPaths.ConfigurationDirectoryPath,
+                Path.GetDirectoryName(ConfigurationFilePath),
+                Path.Combine(_appPaths.DataPath, "StreamFlix"),
+            }
+            .Where(d => !string.IsNullOrWhiteSpace(d) && Directory.Exists(d))
+            .Distinct(StringComparer.OrdinalIgnoreCase);
+
+            foreach (var dir in candidateDirs)
+            {
+                foreach (var file in Directory.EnumerateFiles(dir!, "*.tmp", SearchOption.TopDirectoryOnly))
+                {
+                    var name = Path.GetFileName(file);
+                    if (!name.Contains(".sf.", StringComparison.OrdinalIgnoreCase)
+                        && !name.EndsWith(".sf.tmp", StringComparison.OrdinalIgnoreCase)
+                        && !string.Equals(name, "config-backup.json.tmp", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    try
+                    {
+                        if (File.GetLastWriteTimeUtc(file) <= cutoffUtc)
+                        {
+                            File.Delete(file);
+                        }
+                    }
+                    catch
+                    {
+                    }
+                }
+            }
+        }
+        catch
+        {
+        }
     }
 
     public void CleanConflictingBrandingCssIfPresent()
@@ -1073,8 +1187,8 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
                 if (File.Exists(indexPath))
                 {
                     var content = File.ReadAllText(indexPath);
-                    var bodyCleanupRegex = new Regex($"{Regex.Escape(StartComment)}[\\s\\S]*?{Regex.Escape(EndComment)}\\s*", RegexOptions.Multiline);
-                    var headCleanupRegex = new Regex($"{Regex.Escape(HeadStartComment)}[\\s\\S]*?{Regex.Escape(HeadEndComment)}\\s*", RegexOptions.Multiline);
+                    var bodyCleanupRegex = new Regex($"{Regex.Escape(StartComment)}[\\s\\S]*?{Regex.Escape(EndComment)}\\s*", RegexOptions.Multiline, TimeSpan.FromMilliseconds(250));
+                    var headCleanupRegex = new Regex($"{Regex.Escape(HeadStartComment)}[\\s\\S]*?{Regex.Escape(HeadEndComment)}\\s*", RegexOptions.Multiline, TimeSpan.FromMilliseconds(250));
                     var cleaned = bodyCleanupRegex.Replace(content, string.Empty);
                     cleaned = headCleanupRegex.Replace(cleaned, string.Empty);
                     if (!string.Equals(content, cleaned, StringComparison.Ordinal)
@@ -1104,11 +1218,11 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
             if (File.Exists(indexPath))
             {
                 var content = File.ReadAllText(indexPath);
-                var cleanupRegex = new Regex($"{Regex.Escape(StartComment)}[\\s\\S]*?{Regex.Escape(EndComment)}\\s*", RegexOptions.Multiline);
+                var cleanupRegex = new Regex($"{Regex.Escape(StartComment)}[\\s\\S]*?{Regex.Escape(EndComment)}\\s*", RegexOptions.Multiline, TimeSpan.FromMilliseconds(250));
                 if (cleanupRegex.IsMatch(content))
                 {
                     content = cleanupRegex.Replace(content, string.Empty);
-                    File.WriteAllText(indexPath, content);
+                    WriteFileAtomicallyDurable(indexPath, content);
                 }
             }
 
@@ -1122,8 +1236,9 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
                         xml,
                         "<CustomCss>[\\s\\S]*?</CustomCss>",
                         "<CustomCss />",
-                        RegexOptions.IgnoreCase);
-                    File.WriteAllText(brandingPath, cleaned);
+                        RegexOptions.IgnoreCase,
+                        TimeSpan.FromMilliseconds(250));
+                    WriteFileAtomicallyDurable(brandingPath, cleaned);
                 }
             }
         }

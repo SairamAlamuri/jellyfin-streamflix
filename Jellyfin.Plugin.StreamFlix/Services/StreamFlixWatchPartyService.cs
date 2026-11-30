@@ -26,8 +26,14 @@ public static class StreamFlixWatchPartyService
     private static readonly TimeSpan MaxRoomIdleLifetime = TimeSpan.FromHours(8);
     private const string RoomCodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
-    private static readonly Regex SafeCodeRegex = new(@"^[A-Za-z0-9-]{4,36}$", RegexOptions.Compiled);
-    private static readonly Regex SafeHexColorRegex = new(@"^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$", RegexOptions.Compiled);
+    private static readonly Regex SafeCodeRegex = new(
+        @"^[A-Za-z0-9-]{4,36}$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(250));
+    private static readonly Regex SafeHexColorRegex = new(
+        @"^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(250));
 
     private static readonly ConcurrentDictionary<string, WatchPartyRoom> Rooms = new(StringComparer.OrdinalIgnoreCase);
     private static readonly object CreateRoomLock = new();

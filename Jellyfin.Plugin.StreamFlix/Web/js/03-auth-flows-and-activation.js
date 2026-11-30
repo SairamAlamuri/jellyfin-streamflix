@@ -730,7 +730,7 @@
     }
 
     /* ----------------------------------------------------------------------
-       1b. Custom OpenID Connect (OIDC) Authorization Code + PKCE Flow (Beta)
+       1b. Custom OpenID Connect (OIDC) Authorization Code + PKCE Flow
        ---------------------------------------------------------------------- */
     function getOidcProviderLabel() {
         var name = state.config && typeof state.config.oidcProviderName === 'string'
@@ -1477,6 +1477,7 @@
             }
 
             // Reset Cinema Hub, search, browse filter, and per-user item/episode caches for the newly selected profile
+            abortNavigationEpoch('profile');
             if (typeof cancelPendingSearch === 'function') {
                 cancelPendingSearch();
             }

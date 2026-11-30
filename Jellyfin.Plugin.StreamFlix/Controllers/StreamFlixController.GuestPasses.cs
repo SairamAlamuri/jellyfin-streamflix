@@ -492,7 +492,7 @@ public partial class StreamFlixController
         {
             var checkAdminProf = isAdminProfilePredicate ?? StreamFlixStartupTask.IsOwnerProfile;
             var adminProfiles = config.Profiles.Where(p => p != null && checkAdminProf(p)).ToList();
-            if (adminProfiles.Count > 0 && adminProfiles.All(p => !string.IsNullOrWhiteSpace(p.PinCode)))
+            if (adminProfiles.Count > 0 && adminProfiles.All(p => StreamFlixSessionService.IsConfiguredPin(p.PinCode)))
             {
                 return false;
             }

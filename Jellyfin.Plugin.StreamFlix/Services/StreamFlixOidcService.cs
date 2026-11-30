@@ -27,14 +27,18 @@ public static class StreamFlixOidcService
     public const string StateTokenPurpose = "oidc_state";
     public const string HandoffTokenPurpose = "oidc_handoff";
 
+    private const long MaxOidcHttpResponseBytes = 2L * 1024 * 1024;
+
     private static readonly HttpClient NoRedirectHttp = new(new SocketsHttpHandler
     {
         AllowAutoRedirect = false,
         PooledConnectionLifetime = TimeSpan.FromMinutes(5),
         ConnectTimeout = TimeSpan.FromSeconds(6),
+        ConnectCallback = StreamFlixSessionService.ConnectSafeExternalSocketAsync,
     })
     {
         Timeout = TimeSpan.FromSeconds(10),
+        MaxResponseContentBufferSize = MaxOidcHttpResponseBytes,
     };
 
     private static readonly ConcurrentDictionary<string, CachedDiscovery> DiscoveryCache = new(StringComparer.OrdinalIgnoreCase);
@@ -936,9 +940,24 @@ public static class StreamFlixOidcService
             JwksUri: jwksUri,
             UserInfoEndpoint: string.IsNullOrEmpty(userInfoEp) ? null : userInfoEp);
 
-        if (DiscoveryCache.Count > 64)
+        if (DiscoveryCache.Count >= 32)
         {
-            DiscoveryCache.Clear();
+            var cutoff = DateTimeOffset.UtcNow - TimeSpan.FromMinutes(15);
+            foreach (var kv in DiscoveryCache)
+            {
+                if (kv.Value.FetchedAt <= cutoff)
+                {
+                    DiscoveryCache.TryRemove(kv.Key, out _);
+                }
+            }
+
+            if (DiscoveryCache.Count >= 32)
+            {
+                foreach (var oldKey in DiscoveryCache.OrderBy(k => k.Value.FetchedAt).Take(16).Select(k => k.Key).ToList())
+                {
+                    DiscoveryCache.TryRemove(oldKey, out _);
+                }
+            }
         }
 
         DiscoveryCache[discoveryUrl] = new CachedDiscovery(doc, DateTimeOffset.UtcNow);
@@ -959,9 +978,24 @@ public static class StreamFlixOidcService
         }
 
         var jwks = await FetchJwksJsonAsync(doc.JwksUri, cancellationToken).ConfigureAwait(false);
-        if (JwksCache.Count > 64)
+        if (JwksCache.Count >= 32)
         {
-            JwksCache.Clear();
+            var cutoff = DateTimeOffset.UtcNow - TimeSpan.FromMinutes(15);
+            foreach (var kv in JwksCache)
+            {
+                if (kv.Value.FetchedAt <= cutoff)
+                {
+                    JwksCache.TryRemove(kv.Key, out _);
+                }
+            }
+
+            if (JwksCache.Count >= 32)
+            {
+                foreach (var oldKey in JwksCache.OrderBy(k => k.Value.FetchedAt).Take(16).Select(k => k.Key).ToList())
+                {
+                    JwksCache.TryRemove(oldKey, out _);
+                }
+            }
         }
 
         JwksCache[doc.JwksUri] = new CachedJwks(jwks, DateTimeOffset.UtcNow);

@@ -1,11 +1,15 @@
 using System;
 using System.Collections.Concurrent;
+using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using Jellyfin.Plugin.StreamFlix.Configuration;
 using Microsoft.AspNetCore.Http;
 
@@ -757,6 +761,179 @@ public static class StreamFlixSessionService
         return normalizedRemote.ToString();
     }
 
+    /// <summary>
+    /// Returns true ONLY when the direct TCP peer is loopback, RFC 1918 LAN, RFC 4193 ULA, or CGNAT (when enabled),
+    /// ensuring public WAN connections cannot spoof <c>X-Forwarded-For</c>, <c>X-Real-IP</c>, <c>X-Forwarded-Host</c>, or <c>X-Forwarded-Prefix</c>.
+    /// Null <paramref name="remoteIp"/> (in-process synthetic contexts without a TCP socket) is permitted for local test harnesses.
+    /// </summary>
+    public static bool IsTrustedReverseProxyConnection(IPAddress? remoteIp, bool allowTailscaleCgnat = true)
+    {
+        if (remoteIp == null)
+        {
+            return true;
+        }
+
+        return IsPrivateOrLoopbackIp(remoteIp, allowTailscaleCgnat);
+    }
+
+    /// <summary>
+    /// Resolves the effective client IP string safely: returns the direct TCP socket IP when connecting from the public internet
+    /// (ignoring any spoofed forwarded headers), and extracts the rightmost untrusted forwarded IP when behind a local/Docker/LAN reverse proxy.
+    /// </summary>
+    public static string GetTrustedClientIp(HttpContext? httpContext, bool allowTailscaleCgnat = true)
+    {
+        var remoteIp = httpContext?.Connection?.RemoteIpAddress;
+        if (remoteIp == null)
+        {
+            return "unknown";
+        }
+
+        var normalizedRemote = remoteIp.IsIPv4MappedToIPv6 ? remoteIp.MapToIPv4() : remoteIp;
+        if (!IsTrustedReverseProxyConnection(normalizedRemote, allowTailscaleCgnat))
+        {
+            return normalizedRemote.ToString();
+        }
+
+        var headers = httpContext!.Request.Headers;
+        var xff = headers["X-Forwarded-For"].ToString();
+        if (!string.IsNullOrWhiteSpace(xff))
+        {
+            var parts = xff.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            for (var i = parts.Length - 1; i >= 0; i--)
+            {
+                if (!IPAddress.TryParse(StripOptionalPort(parts[i]), out var hopIp))
+                {
+                    continue;
+                }
+
+                var normHop = hopIp.IsIPv4MappedToIPv6 ? hopIp.MapToIPv4() : hopIp;
+                if (!IsPrivateOrLoopbackIp(normHop, allowTailscaleCgnat))
+                {
+                    return normHop.ToString();
+                }
+            }
+        }
+
+        foreach (var singleHeader in new[] { "X-Real-IP", "CF-Connecting-IP", "True-Client-IP" })
+        {
+            var raw = headers[singleHeader].ToString();
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                continue;
+            }
+
+            var parts = raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (parts.Length > 0 && IPAddress.TryParse(StripOptionalPort(parts[^1]), out var fwdIp))
+            {
+                var normFwd = fwdIp.IsIPv4MappedToIPv6 ? fwdIp.MapToIPv4() : fwdIp;
+                return normFwd.ToString();
+            }
+        }
+
+        return normalizedRemote.ToString();
+    }
+
+    /// <summary>
+    /// Blocks cloud-instance metadata services, link-local ranges, unspecified addresses, broadcast, and multicast targets
+    /// (<c>0.0.0.0/8</c>, <c>169.254.0.0/16</c>, <c>100.100.100.200</c>, <c>224.0.0.0/4</c>, <c>fe80::/10</c>, <c>fd00:ec2::254</c>, <c>ff00::/8</c>)
+    /// at the socket connection layer to prevent SSRF and DNS rebinding attacks.
+    /// </summary>
+    public static bool IsBlockedLinkLocalOrMetadataIp(IPAddress rawIp)
+    {
+        var ip = rawIp.IsIPv4MappedToIPv6 ? rawIp.MapToIPv4() : rawIp;
+        if (ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any) || ip.Equals(IPAddress.Broadcast))
+        {
+            return true;
+        }
+
+        if (ip.AddressFamily == AddressFamily.InterNetwork)
+        {
+            var b = ip.GetAddressBytes();
+            if (b[0] == 0
+                || (b[0] == 169 && b[1] == 254)
+                || (b[0] == 100 && b[1] == 100 && b[2] == 100 && b[3] == 200)
+                || (b[0] >= 224))
+            {
+                return true;
+            }
+        }
+        else if (ip.AddressFamily == AddressFamily.InterNetworkV6)
+        {
+            if (ip.IsIPv6LinkLocal || ip.IsIPv6Multicast)
+            {
+                return true;
+            }
+
+            var b = ip.GetAddressBytes();
+            if (b[0] == 0xfd && b[1] == 0x00 && b[2] == 0x0e && b[3] == 0xc2)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// DNS-rebinding-safe <see cref="SocketsHttpHandler.ConnectCallback"/> that validates every resolved IP against
+    /// <see cref="IsBlockedLinkLocalOrMetadataIp"/> immediately before opening the TCP socket.
+    /// </summary>
+    public static async ValueTask<Stream> ConnectSafeExternalSocketAsync(
+        SocketsHttpConnectionContext context,
+        CancellationToken cancellationToken)
+    {
+        var host = context.DnsEndPoint.Host;
+        var port = context.DnsEndPoint.Port;
+        IPAddress[] addresses;
+        if (IPAddress.TryParse(host, out var literal))
+        {
+            addresses = new[] { literal };
+        }
+        else
+        {
+            addresses = await Dns.GetHostAddressesAsync(host, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (addresses.Length == 0)
+        {
+            throw new SocketException((int)SocketError.HostNotFound);
+        }
+
+        foreach (var raw in addresses)
+        {
+            if (IsBlockedLinkLocalOrMetadataIp(raw))
+            {
+                throw new InvalidOperationException("Outbound connection to link-local, multicast, or cloud metadata IP is blocked by StreamFlix SSRF policy.");
+            }
+        }
+
+        Exception? lastEx = null;
+        foreach (var raw in addresses.OrderBy(a => a.AddressFamily == AddressFamily.InterNetwork ? 0 : 1))
+        {
+            var ip = raw.IsIPv4MappedToIPv6 ? raw.MapToIPv4() : raw;
+            var socket = new Socket(ip.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+            try
+            {
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                cts.CancelAfter(TimeSpan.FromSeconds(5));
+                await socket.ConnectAsync(new IPEndPoint(ip, port), cts.Token).ConfigureAwait(false);
+                return new NetworkStream(socket, ownsSocket: true);
+            }
+            catch (Exception ex)
+            {
+                socket.Dispose();
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+
+                lastEx = ex;
+            }
+        }
+
+        throw lastEx ?? new SocketException((int)SocketError.HostUnreachable);
+    }
+
     public static bool IsPrivateOrLoopbackIp(IPAddress ip, bool allowTailscaleCgnat = true)
     {
         if (IPAddress.IsLoopback(ip))
@@ -821,14 +998,192 @@ public static class StreamFlixSessionService
             : local[0] + "•••" + local[^1] + domain;
     }
 
+    public const string HashedPinPrefix = "sfpin$v1$";
+    private const int PinPbkdf2Iterations = 100_000;
+    private const int PinSaltBytes = 16;
+    private const int PinHashBytes = 32;
+
     /// <summary>
-    /// Compares two PIN strings in constant time without leaking PIN length (4-8 digits).
+    /// Returns true when <paramref name="raw"/> is a valid salted PBKDF2-SHA256 PIN hash (<c>sfpin$v1$&lt;saltB64&gt;$&lt;hashB64&gt;$&lt;len&gt;</c>).
+    /// </summary>
+    public static bool IsHashedPin(string? raw) =>
+        TryParseHashedPin(raw, out _, out _, out _);
+
+    /// <summary>
+    /// Returns true when <paramref name="raw"/> is a legacy 4-to-8 ASCII digit plaintext PIN.
+    /// </summary>
+    public static bool IsPlaintextPin(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return false;
+        }
+
+        var s = raw.Trim();
+        if (s.Length < 4 || s.Length > 8)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < s.Length; i++)
+        {
+            if (s[i] < '0' || s[i] > '9')
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Returns true when a profile has either a valid PBKDF2 PIN hash or a legacy 4-to-8 digit PIN configured.
+    /// </summary>
+    public static bool IsConfiguredPin(string? raw) =>
+        IsHashedPin(raw) || IsPlaintextPin(raw);
+
+    /// <summary>
+    /// Returns the configured PIN digit length (<c>4</c>–<c>8</c>) for UI auto-submit without exposing any PIN digits.
+    /// </summary>
+    public static int GetConfiguredPinLength(string? raw)
+    {
+        if (TryParseHashedPin(raw, out _, out _, out var digitLen))
+        {
+            return digitLen;
+        }
+
+        return IsPlaintextPin(raw) ? raw!.Trim().Length : 0;
+    }
+
+    /// <summary>
+    /// Hashes a 4-to-8 digit profile PIN with a unique 128-bit CSPRNG salt and 100,000 PBKDF2-SHA256 iterations.
+    /// </summary>
+    public static string HashPin(string plainPin)
+    {
+        if (string.IsNullOrWhiteSpace(plainPin))
+        {
+            throw new ArgumentException("PIN cannot be empty.", nameof(plainPin));
+        }
+
+        var trimmed = plainPin.Trim();
+        if (IsHashedPin(trimmed))
+        {
+            return trimmed;
+        }
+
+        if (!IsPlaintextPin(trimmed))
+        {
+            throw new ArgumentException("PIN must be 4 to 8 ASCII digits.", nameof(plainPin));
+        }
+
+        var salt = RandomNumberGenerator.GetBytes(PinSaltBytes);
+        var hash = Rfc2898DeriveBytes.Pbkdf2(
+            Encoding.UTF8.GetBytes(trimmed),
+            salt,
+            PinPbkdf2Iterations,
+            HashAlgorithmName.SHA256,
+            PinHashBytes);
+        return $"{HashedPinPrefix}{Convert.ToBase64String(salt)}${Convert.ToBase64String(hash)}${trimmed.Length}";
+    }
+
+    /// <summary>
+    /// Verifies a candidate PIN against a stored PBKDF2 hash (or legacy plaintext PIN) in constant time.
+    /// </summary>
+    public static bool VerifyPin(string? storedPinOrHash, string? suppliedPin)
+    {
+        if (string.IsNullOrWhiteSpace(storedPinOrHash) || string.IsNullOrWhiteSpace(suppliedPin))
+        {
+            return false;
+        }
+
+        var cleanSupplied = suppliedPin.Trim();
+        if (cleanSupplied.Length > 16 || !IsPlaintextPin(cleanSupplied))
+        {
+            return false;
+        }
+
+        if (TryParseHashedPin(storedPinOrHash, out var salt, out var expectedHash, out _))
+        {
+            var derived = Rfc2898DeriveBytes.Pbkdf2(
+                Encoding.UTF8.GetBytes(cleanSupplied),
+                salt,
+                PinPbkdf2Iterations,
+                HashAlgorithmName.SHA256,
+                expectedHash.Length);
+            return CryptographicOperations.FixedTimeEquals(expectedHash, derived);
+        }
+
+        if (!IsPlaintextPin(storedPinOrHash))
+        {
+            return false;
+        }
+
+        var expectedPlainHash = SHA256.HashData(Encoding.UTF8.GetBytes(storedPinOrHash.Trim()));
+        var suppliedPlainHash = SHA256.HashData(Encoding.UTF8.GetBytes(cleanSupplied));
+        return CryptographicOperations.FixedTimeEquals(expectedPlainHash, suppliedPlainHash);
+    }
+
+    /// <summary>
+    /// Compares a stored PIN/hash and supplied PIN in constant time without leaking PIN digits.
     /// </summary>
     public static bool ConstantTimePinEquals(string expectedPin, string suppliedPin)
     {
-        var expectedHash = SHA256.HashData(Encoding.UTF8.GetBytes(expectedPin.Trim()));
-        var suppliedHash = SHA256.HashData(Encoding.UTF8.GetBytes(suppliedPin.Trim()));
+        if (IsHashedPin(expectedPin))
+        {
+            return VerifyPin(expectedPin, suppliedPin);
+        }
+
+        var expectedHash = SHA256.HashData(Encoding.UTF8.GetBytes((expectedPin ?? string.Empty).Trim()));
+        var suppliedHash = SHA256.HashData(Encoding.UTF8.GetBytes((suppliedPin ?? string.Empty).Trim()));
         return CryptographicOperations.FixedTimeEquals(expectedHash, suppliedHash);
+    }
+
+    private static bool TryParseHashedPin(string? raw, out byte[] salt, out byte[] hash, out int digitLen)
+    {
+        salt = Array.Empty<byte>();
+        hash = Array.Empty<byte>();
+        digitLen = 0;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return false;
+        }
+
+        var trimmed = raw.Trim();
+        if (!trimmed.StartsWith(HashedPinPrefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var parts = trimmed.Split('$');
+        // Format: sfpin $ v1 $ <saltB64> $ <hashB64> $ <digitLen>
+        if (parts.Length != 5
+            || !string.Equals(parts[0], "sfpin", StringComparison.Ordinal)
+            || !string.Equals(parts[1], "v1", StringComparison.Ordinal)
+            || !int.TryParse(parts[4], out var parsedLen)
+            || parsedLen < 4
+            || parsedLen > 8)
+        {
+            return false;
+        }
+
+        try
+        {
+            var sBytes = Convert.FromBase64String(parts[2]);
+            var hBytes = Convert.FromBase64String(parts[3]);
+            if (sBytes.Length < 12 || sBytes.Length > 64 || hBytes.Length != PinHashBytes)
+            {
+                return false;
+            }
+
+            salt = sBytes;
+            hash = hBytes;
+            digitLen = parsedLen;
+            return true;
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
     }
 
     public static bool IsPinLockedOut(string key, out TimeSpan retryAfter) =>

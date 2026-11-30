@@ -235,19 +235,24 @@ public partial class StreamFlixController
     c.style.opacity = '1';
     var base = detectBase();
     var code = reasonCode || 'SF-BOOT-001';
+    var docsHref = 'https://github.com/streamflix-dev/jellyfin-streamflix/blob/dev/docs/ERROR_CODES.md#' + String(code).toLowerCase();
     c.innerHTML = ''
-      + '<div style=""width:100%;max-width:430px;margin:20px;background:#14151b;border:1px solid rgba(255,255,255,.15);border-radius:16px;padding:24px 26px;box-shadow:0 24px 64px rgba(0,0,0,.78);color:#f5f5f7;box-sizing:border-box;"">'
+      + '<div style=""width:100%;max-width:440px;margin:20px;background:#14151b;border:1px solid rgba(255,255,255,.15);border-radius:16px;padding:24px 26px;box-shadow:0 24px 64px rgba(0,0,0,.78);color:#f5f5f7;box-sizing:border-box;"">'
       + '  <div style=""display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;"">'
       + '    <span style=""background:#E50914;color:#fff;font-weight:900;font-size:12px;letter-spacing:1.8px;padding:4px 9px;border-radius:6px;"">STREAMFLIX</span>'
-      + '    <code style=""font-size:12px;background:rgba(229,9,20,.18);color:#fca5a5;border:1px solid rgba(229,9,20,.4);padding:2px 8px;border-radius:999px;"">' + code + '</code>'
+      + '    <a href=""' + docsHref + '"" target=""_blank"" rel=""noopener noreferrer"" style=""font-family:monospace;font-size:12px;background:rgba(229,9,20,.18);color:#fca5a5;border:1px solid rgba(229,9,20,.4);padding:2px 8px;border-radius:999px;text-decoration:none;"" title=""View error code on GitHub"">' + code + ' &#8599;</a>'
       + '  </div>'
-      + '  <h2 style=""margin:0 0 8px;font-size:19px;font-weight:800;"">Administrator Recovery Sign-In</h2>'
-      + '  <p style=""margin:0 0 16px;font-size:13px;line-height:1.5;color:rgba(245,245,247,.74);"">'
+      + '  <h2 style=""margin:0 0 8px;font-size:19px;font-weight:800;"">StreamFlix Recovery &amp; Boot Watchdog</h2>'
+      + '  <p style=""margin:0 0 14px;font-size:13px;line-height:1.5;color:rgba(245,245,247,.74);"">'
       + (explicitRecovery
           ? 'Authenticate with a Jellyfin <strong>Administrator</strong> account to jump directly into Server Dashboard &amp; StreamFlix System Diagnostics.'
-          : 'StreamFlix ClientScript did not finish initializing within 4.5s. Household access remains locked — sign in as a Jellyfin <strong>Administrator</strong> to open Dashboard &amp; Diagnostics.')
+          : 'StreamFlix ClientScript did not finish initializing within 3.5s. Try <strong>Reload StreamFlix</strong> first, check the GitHub guide, or sign in as a Jellyfin <strong>Administrator</strong>.')
       + '  </p>'
-      + '  <form id=""sf-deadman-form"" style=""display:flex;flex-direction:column;gap:10px;"">'
+      + '  <div style=""display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;"">'
+      + '    <button id=""sf-dm-reload"" type=""button"" style=""flex:1;min-width:140px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.24);color:#fff;font-weight:700;font-size:13px;padding:9px 12px;border-radius:9px;cursor:pointer;"">↻ Reload StreamFlix</button>'
+      + '    <a href=""' + docsHref + '"" target=""_blank"" rel=""noopener noreferrer"" style=""display:inline-flex;align-items:center;justify-content:center;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.18);color:#fff;font-weight:600;font-size:12.5px;padding:9px 12px;border-radius:9px;text-decoration:none;"">Error Guide &#8599;</a>'
+      + '  </div>'
+      + '  <form id=""sf-deadman-form"" style=""display:flex;flex-direction:column;gap:10px;border-top:1px solid rgba(255,255,255,.1);padding-top:12px;"">'
       + '    <input id=""sf-dm-user"" type=""text"" autocomplete=""username"" placeholder=""Jellyfin Admin Username"" required style=""background:rgba(0,0,0,.42);border:1px solid rgba(255,255,255,.18);color:#fff;border-radius:9px;padding:10px 12px;font-size:14px;"" />'
       + '    <input id=""sf-dm-pass"" type=""password"" autocomplete=""current-password"" placeholder=""Administrator Password"" required style=""background:rgba(0,0,0,.42);border:1px solid rgba(255,255,255,.18);color:#fff;border-radius:9px;padding:10px 12px;font-size:14px;"" />'
       + '    <div id=""sf-dm-msg"" role=""alert"" style=""min-height:18px;font-size:12.5px;color:#fca5a5;""></div>'
@@ -262,11 +267,32 @@ public partial class StreamFlixController
     var msgEl = document.getElementById('sf-dm-msg');
     var submitBtn = document.getElementById('sf-dm-submit');
     var copyBtn = document.getElementById('sf-dm-copy');
+    var reloadBtn = document.getElementById('sf-dm-reload');
+    if (reloadBtn) {{
+      reloadBtn.addEventListener('click', function(){{
+        reloadBtn.disabled = true;
+        reloadBtn.textContent = 'Reloading…';
+        var finishReload = function(){{
+          var sep = window.location.search ? '&' : '?';
+          window.location.replace(window.location.pathname + window.location.search + sep + 'sf_retry=' + Date.now() + (window.location.hash || ''));
+        }};
+        try {{
+          if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {{
+            navigator.serviceWorker.getRegistrations().then(function(regs){{
+              return Promise.all((regs || []).map(function(r){{ return r.update().catch(function(){{}}); }}));
+            }}).then(finishReload, finishReload);
+            return;
+          }}
+        }} catch(eSw){{}}
+        finishReload();
+      }});
+    }}
     if (copyBtn) {{
       copyBtn.addEventListener('click', function(){{
         var report = [
           'StreamFlix Diagnostic Report',
           'Error Code: ' + code,
+          'Reference Guide: ' + docsHref,
           'Version: ' + VER,
           'Subpath Prefix: ' + (base || '(root)'),
           'Route: ' + String((window.location && window.location.pathname) || '') + String((window.location && window.location.hash) || ''),
@@ -332,7 +358,7 @@ public partial class StreamFlixController
       if (!window.__STREAMFLIX_BOOTSTRAPPED__) {{
         mountAdminDeadmanDialog('SF-BOOT-001');
       }}
-    }}, 4500);
+    }}, 3500);
   }}
 }})();";
     }
@@ -2481,10 +2507,14 @@ public partial class StreamFlixController
         var encBrand = System.Net.WebUtility.HtmlEncode(brand);
         var encBrandUpper = System.Net.WebUtility.HtmlEncode(brand.ToUpperInvariant());
         var encCode = System.Net.WebUtility.HtmlEncode(displayCode);
+        var remoteIp = HttpContext?.Connection?.RemoteIpAddress;
+        var trustedPrefix = StreamFlixSessionService.IsTrustedReverseProxyConnection(remoteIp, config.TreatTailscaleAsLocalLan)
+            ? Request.Headers["X-Forwarded-Prefix"].FirstOrDefault()
+            : null;
         var basePath = StreamFlixStartupFilter.ResolveSubpathPrefix(
             Request.PathBase.Value,
             Request.Path.Value,
-            Request.Headers["X-Forwarded-Prefix"].FirstOrDefault());
+            trustedPrefix);
         var approveApi = $"{basePath}/StreamFlix/Auth/TvPair/Approve";
         var webEntry = $"{basePath}/web/index.html";
 

@@ -106,7 +106,9 @@ public partial class StreamFlixController
             isKids = p.IsKids,
             kidsExitPinRequired = p.KidsExitPinRequired,
             maturityRating = p.MaturityRating,
-            pinCode = p.PinCode,
+            pinCode = StreamFlixSessionService.IsHashedPin(p.PinCode)
+                ? p.PinCode
+                : (StreamFlixSessionService.IsPlaintextPin(p.PinCode) ? StreamFlixSessionService.HashPin(p.PinCode!) : null),
             googleAccountEmail = p.GoogleAccountEmail,
             accountLockKind = p.AccountLockKind,
             autoplayNextEpisode = p.AutoplayNextEpisode,
@@ -186,6 +188,7 @@ public partial class StreamFlixController
             seerrApiKey = includeSecrets ? (config.SeerrApiKey ?? string.Empty) : null,
             seerrAllowKids = config.SeerrAllowKids,
             seerrAllowGuests = config.SeerrAllowGuests,
+            allowSelfSignedSeerrCerts = config.AllowSelfSignedSeerrCerts,
             profiles = exportedProfiles,
         });
     }
@@ -470,6 +473,11 @@ public partial class StreamFlixController
                 config.SeerrAllowGuests = request.SeerrAllowGuests.Value;
             }
 
+            if (request.AllowSelfSignedSeerrCerts.HasValue)
+            {
+                config.AllowSelfSignedSeerrCerts = request.AllowSelfSignedSeerrCerts.Value;
+            }
+
             if (request.SetupWizardCompleted.HasValue)
             {
                 config.SetupWizardCompleted = request.SetupWizardCompleted.Value;
@@ -525,9 +533,19 @@ public partial class StreamFlixController
                         cleanName = cleanName.Substring(0, 40).Trim();
                     }
 
-                    var cleanPin = !string.IsNullOrWhiteSpace(src.PinCode) && PinRegex.IsMatch(src.PinCode.Trim())
-                        ? src.PinCode.Trim()
-                        : prevProf?.PinCode;
+                    string? cleanPin = prevProf?.PinCode;
+                    if (!string.IsNullOrWhiteSpace(src.PinCode))
+                    {
+                        var trimmedSrcPin = src.PinCode.Trim();
+                        if (StreamFlixSessionService.IsHashedPin(trimmedSrcPin))
+                        {
+                            cleanPin = trimmedSrcPin;
+                        }
+                        else if (PinRegex.IsMatch(trimmedSrcPin))
+                        {
+                            cleanPin = StreamFlixSessionService.HashPin(trimmedSrcPin);
+                        }
+                    }
 
                     string? cleanLockEmail = null;
                     string? cleanLockKind = null;
@@ -776,7 +794,7 @@ public partial class StreamFlixController
         else
         {
             var unprotectedAdminProfiles = (config.Profiles ?? new List<StreamFlixProfileConfig>())
-                .Where(p => IsProfileLinkedToAdmin(p) && string.IsNullOrWhiteSpace(p.PinCode) && string.IsNullOrWhiteSpace(p.GoogleAccountEmail))
+                .Where(p => IsProfileLinkedToAdmin(p) && !StreamFlixSessionService.IsConfiguredPin(p.PinCode) && string.IsNullOrWhiteSpace(p.GoogleAccountEmail))
                 .Select(p => p.Name)
                 .ToList();
             if (unprotectedAdminProfiles.Count > 0)

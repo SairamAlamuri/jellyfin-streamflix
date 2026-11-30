@@ -1694,9 +1694,10 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
         assert.match(combinedJs, /function resolveDetectedSubpathPrefix\b/, 'Client must include Jellyfin subpath BaseUrl resolver');
         assert.match(combinedJs, /function dismissStreamFlixBootCurtain\b/, 'Client must dismiss zero-flash #sf-boot-curtain on mount');
         assert.match(combinedJs, /function syncProfileUiPreferencesToServer\b/, 'Client must sync per-profile UI preferences to server');
-        assert.match(combinedJs, /function openErrorCodeReferenceModal\b/, 'Client must include searchable Error Code Reference modal');
-        assert.match(combinedJs, /function buildDiagnosticReportMarkdown\b/, 'Client must build sanitized diagnostic Markdown reports');
-        assert.match(configHtmlV1, /function normalizeErrorCatalogItem\b/, 'Admin ErrorCatalog must normalize both camelCase and PascalCase keys');
+        assert.match(combinedJs, /function openErrorCodeReferenceModal\b/, 'Client must expose Error Code Reference redirect/lookup handler');
+        assert.match(combinedJs, /function getStreamFlixErrorDocsUrl\b/, 'Client must resolve external GitHub ERROR_CODES.md URLs');
+        assert.doesNotMatch(combinedJs, /STREAMFLIX_FALLBACK_ERROR_GUIDE/, 'Error code prose table must live on GitHub rather than inside the plugin bundle');
+        assert.match(configHtmlV1, /id="StreamFlixOpenGitHubErrorsBtn"/, 'Admin Error Codes tab must redirect to external GitHub ERROR_CODES.md');
         assert.match(combinedJs, /function autoSelectGoogleCastFromPlayOnSheet\b/, 'Cast action must bypass single-step Play On -> Google Cast intermediary');
         assert.match(combinedJs, /data-id="Google Cast"/, 'Cast matcher must match upstream Jellyfin Web actionSheet data-id="Google Cast"');
         assert.match(combinedJs, /#app-remote-play-menu:not\(\.MuiModal-hidden\)/, 'Cast matcher must handle keepMounted React #app-remote-play-menu');
@@ -1728,6 +1729,21 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
         assert.match(configHtmlV1, /id="AllowHeroTrailerAudio"/, 'Admin console must expose Allow Hero Trailer Audio toggle');
         assert.match(configHtmlV1, /id="StreamFlixImportPreviewModal"/, 'Admin console must expose interactive Import Preview & Scope modal');
         console.log('[PASS] v1.0 Zero-Flash Cloak, Unified Hero Progress Bar, Audio Fade, Dynamic Because You Watched, Series Track Memory, Non-Dashboard Theme & Backup Preview verified');
+
+        // 9. v1.0.6-rc.2 checks: Unpaused Slide 1 Hero Trailer, OIDC GA (Out of Beta), External GitHub Error Docs, Quota Eviction, AbortController Epochs, Fault Boundaries & Self-Signed Seerr Toggle
+        assert.doesNotMatch(combinedJs, /sendCommandToYouTubeRelay\(activeHeroYtIframe,\s*'pauseVideo'/, 'Hero trailer must never dispatch pauseVideo or start paused on Slide 1');
+        assert.doesNotMatch(combinedJs, /heroVideoPausedByHover/, 'Hero billboard must not pause trailers on mouse hover or show pause/unpause UI');
+        assert.doesNotMatch(configHtmlV1, /bfx-beta-tag/, 'Custom OpenID Connect (OIDC) must be graduated out of Beta in Admin UI');
+        assert.match(configHtmlV1, /id="AllowSelfSignedSeerrCerts"/, 'Admin Seerr section must expose explicit self-signed HTTPS opt-in toggle');
+        assert.match(combinedJs, /function pruneTransientStorageCaches\b/, 'Client must include multi-tier QuotaExceededError storage eviction');
+        assert.match(combinedJs, /function abortNavigationEpoch\b/, 'Client must cancel superseded in-flight category/modal/profile requests via AbortController');
+        assert.match(combinedJs, /function safeRenderBoundary\b/, 'Client must isolate card, row, modal, and OSD renders inside safeRenderBoundary');
+        assert.match(combinedJs, /function safeHttpOrRelativeUrl\b/, 'Client must enforce strict URL/CSS scheme sanitization');
+        const errorDocsMd = fs.readFileSync(path.join(cssDir, '../../../docs/ERROR_CODES.md'), 'utf8');
+        for (const requiredCode of ['SF-BOOT-001', 'SF-AUTH-101', 'SF-OIDC-208', 'SF-PIN-312', 'SF-SEERR-402', 'SF-UI-801']) {
+            assert.match(errorDocsMd, new RegExp('^##\\s+' + requiredCode + '\\b', 'm'), 'docs/ERROR_CODES.md must include heading anchor for ' + requiredCode);
+        }
+        console.log('[PASS] v1.0.6-rc.2 Hero Unpaused Autoplay, OIDC GA, GitHub Error Docs, Quota Eviction, AbortController Epochs & UI Fault Boundaries verified');
     }
 }
 

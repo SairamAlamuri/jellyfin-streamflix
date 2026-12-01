@@ -105,7 +105,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     public override string ConfigurationFileName => "Jellyfin.Plugin.StreamFlix.xml";
 
     public override string Description =>
-        "Transforms Jellyfin Web into StreamFlix with a Netflix UI, flexible Google OAuth / Jellyfin sign-in, and real Jellyfin Server User profiles with separate watch history.";
+        "Zero-flash cinema UI for Jellyfin (10.9–12.x) with Household SSO (OIDC, Google, Phone QR), real Jellyfin user profiles, synced Watch Together, QR Guest Passes, keyless Seerr requests, and a Custom Client REST API.";
 
     public string IndexHtmlPath => Path.Combine(_appPaths.WebPath, "index.html");
 
@@ -697,9 +697,34 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
                 SeerrAllowKids = BoolVal(root, nameof(PluginConfiguration.SeerrAllowKids), false),
                 SeerrAllowGuests = BoolVal(root, nameof(PluginConfiguration.SeerrAllowGuests), false),
                 AllowSelfSignedSeerrCerts = BoolVal(root, nameof(PluginConfiguration.AllowSelfSignedSeerrCerts), false),
+                EnableHoverVideoPreviews = BoolVal(root, nameof(PluginConfiguration.EnableHoverVideoPreviews), true),
+                EnableCommandPalette = BoolVal(root, nameof(PluginConfiguration.EnableCommandPalette), true),
+                EnableCollectionShowcase = BoolVal(root, nameof(PluginConfiguration.EnableCollectionShowcase), true),
+                EnableMyListTools = BoolVal(root, nameof(PluginConfiguration.EnableMyListTools), true),
+                EnablePlayerExtras = BoolVal(root, nameof(PluginConfiguration.EnablePlayerExtras), true),
+                AllowAutoSkipSegments = BoolVal(root, nameof(PluginConfiguration.AllowAutoSkipSegments), true),
+                EnablePlayerChapterStrip = BoolVal(root, nameof(PluginConfiguration.EnablePlayerChapterStrip), true),
+                EnableSeerrReadyBadge = BoolVal(root, nameof(PluginConfiguration.EnableSeerrReadyBadge), true),
+                DismissedWelcomeV1Banner = BoolVal(root, nameof(PluginConfiguration.DismissedWelcomeV1Banner), false),
+                EnableCustomClientApi = BoolVal(root, nameof(PluginConfiguration.EnableCustomClientApi), true),
+                ClientApiAllowAuth = BoolVal(root, nameof(PluginConfiguration.ClientApiAllowAuth), true),
+                ClientApiAllowDiscovery = BoolVal(root, nameof(PluginConfiguration.ClientApiAllowDiscovery), true),
+                ClientApiAllowSegments = BoolVal(root, nameof(PluginConfiguration.ClientApiAllowSegments), true),
+                ClientApiAllowProfileSync = BoolVal(root, nameof(PluginConfiguration.ClientApiAllowProfileSync), true),
+                ClientApiAllowWatchParty = BoolVal(root, nameof(PluginConfiguration.ClientApiAllowWatchParty), true),
+                ClientApiAllowSeerr = BoolVal(root, nameof(PluginConfiguration.ClientApiAllowSeerr), true),
                 SetupWizardCompleted = BoolVal(root, nameof(PluginConfiguration.SetupWizardCompleted), false),
                 MigratedV7 = BoolVal(root, nameof(PluginConfiguration.MigratedV7), true),
             };
+
+            var clientOriginsEl = root.Elements().FirstOrDefault(e => string.Equals(e.Name.LocalName, nameof(PluginConfiguration.CustomClientAllowedOrigins), StringComparison.OrdinalIgnoreCase));
+            if (clientOriginsEl != null)
+            {
+                cfg.CustomClientAllowedOrigins = clientOriginsEl.Elements()
+                    .Select(x => (x.Value ?? string.Empty).Trim())
+                    .Where(x => !string.IsNullOrEmpty(x))
+                    .ToList();
+            }
 
             var approvedOidcEl = root.Elements().FirstOrDefault(e => string.Equals(e.Name.LocalName, nameof(PluginConfiguration.ApprovedOidcUsers), StringComparison.OrdinalIgnoreCase));
             if (approvedOidcEl != null)
@@ -811,6 +836,8 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
                         AvatarIconIndex = IntVal(pEl, nameof(StreamFlixProfileConfig.AvatarIconIndex), 0),
                         AvatarEmoji = Val(pEl, nameof(StreamFlixProfileConfig.AvatarEmoji)) ?? "🎬",
                         AvatarColorHex = Val(pEl, nameof(StreamFlixProfileConfig.AvatarColorHex)) ?? "#E50914",
+                        UseCustomAvatarImage = BoolVal(pEl, nameof(StreamFlixProfileConfig.UseCustomAvatarImage), false),
+                        AvatarImageTag = Val(pEl, nameof(StreamFlixProfileConfig.AvatarImageTag)) ?? string.Empty,
                         IsKids = BoolVal(pEl, nameof(StreamFlixProfileConfig.IsKids), false),
                         KidsExitPinRequired = BoolVal(pEl, nameof(StreamFlixProfileConfig.KidsExitPinRequired), true),
                         MaturityRating = Val(pEl, nameof(StreamFlixProfileConfig.MaturityRating)) ?? "TV-MA / R (All Maturity Levels)",
@@ -819,6 +846,8 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
                         AccountLockKind = Val(pEl, nameof(StreamFlixProfileConfig.AccountLockKind)),
                         AutoplayNextEpisode = BoolVal(pEl, nameof(StreamFlixProfileConfig.AutoplayNextEpisode), true),
                         AutoplayPreviews = BoolVal(pEl, nameof(StreamFlixProfileConfig.AutoplayPreviews), true),
+                        AutoSkipIntroMode = Controllers.StreamFlixController.NormalizeAutoSkipIntroMode(Val(pEl, nameof(StreamFlixProfileConfig.AutoSkipIntroMode))),
+                        HideFromHouseholdPicker = BoolVal(pEl, nameof(StreamFlixProfileConfig.HideFromHouseholdPicker), false),
                         AllowedLibraryIds = allowedLibs,
                         SeerrRequestQuota = IntVal(pEl, nameof(StreamFlixProfileConfig.SeerrRequestQuota), 0),
                         BedtimeStart = Val(pEl, nameof(StreamFlixProfileConfig.BedtimeStart)) ?? string.Empty,

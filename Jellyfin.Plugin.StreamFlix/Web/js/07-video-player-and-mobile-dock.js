@@ -258,6 +258,10 @@
             checkOsdUpNext();
         }).catch(function () {
             osdState.fetching = false;
+            if (osdState.infoTries < 5) {
+                osdState.infoTries++;
+                osdState.infoFor = '';
+            }
         });
     }
 

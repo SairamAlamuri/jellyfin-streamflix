@@ -1015,14 +1015,24 @@ public partial class StreamFlixController
             return;
         }
 
+        var now = DateTimeOffset.UtcNow;
+        var cutoff = now.AddDays(-7);
         if (ProfileSeerrQuotaLog.Count > 256)
         {
-            ProfileSeerrQuotaLog.Clear();
+            foreach (var kv in ProfileSeerrQuotaLog)
+            {
+                lock (kv.Value)
+                {
+                    kv.Value.RemoveAll(ts => ts < cutoff);
+                    if (kv.Value.Count == 0)
+                    {
+                        ProfileSeerrQuotaLog.TryRemove(kv.Key, out _);
+                    }
+                }
+            }
         }
 
         var list = ProfileSeerrQuotaLog.GetOrAdd(profileId.Trim(), _ => new List<DateTimeOffset>());
-        var now = DateTimeOffset.UtcNow;
-        var cutoff = now.AddDays(-7);
         lock (list)
         {
             list.RemoveAll(ts => ts < cutoff);
@@ -1032,15 +1042,35 @@ public partial class StreamFlixController
 
     private static bool AllowSeerrSubmitRate(string key)
     {
-        if (SeerrRequestRateMap.Count > 512)
+        var safeKey = key.Length > 160 ? key.Substring(0, 160) : key;
+        var now = DateTimeOffset.UtcNow;
+        if (SeerrRequestRateMap.Count >= 1024)
         {
-            SeerrRequestRateMap.Clear();
+            foreach (var kv in SeerrRequestRateMap)
+            {
+                if (kv.Value.WindowReset <= now)
+                {
+                    SeerrRequestRateMap.TryRemove(kv.Key, out _);
+                }
+            }
+
+            if (SeerrRequestRateMap.Count >= 1024)
+            {
+                foreach (var oldestKey in SeerrRequestRateMap
+                    .OrderBy(kv => kv.Value.Count > 1 ? 1 : 0)
+                    .ThenBy(kv => kv.Value.WindowReset)
+                    .Take(128)
+                    .Select(kv => kv.Key)
+                    .ToList())
+                {
+                    SeerrRequestRateMap.TryRemove(oldestKey, out _);
+                }
+            }
         }
 
-        var now = DateTimeOffset.UtcNow;
         var window = TimeSpan.FromMinutes(5);
         var updated = SeerrRequestRateMap.AddOrUpdate(
-            key,
+            safeKey,
             _ => (1, now.Add(window)),
             (_, existing) => existing.WindowReset <= now
                 ? (1, now.Add(window))

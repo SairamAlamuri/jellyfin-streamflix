@@ -1829,6 +1829,17 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
         assert.doesNotMatch(readmeMd, /^##\s+SF-BOOT-001\b/m, 'README.md must link to GitHub Wiki Error-Codes rather than embedding raw SF-* tables');
         assert.match(readmeMd, /Feature Freeze/i, 'README.md must document the 1.0 Feature Freeze');
         console.log('[PASS] v1.0.6-rc.7 (1.0 Feature Freeze) Client API v1, GitHub Wiki, Seerr Footer, UI Size & Hero Progress checks verified');
+
+        // 12. v1.0.6-rc.8 checks: Setup Wizard + Sign-In & SSO Client API Disable Toggle, OSD Network Recovery & Repo Hygiene
+        assert.match(configHtmlV1, /id="WizClientApi"/, 'Guided Setup Wizard Step 4 must expose #WizClientApi enable/disable toggle');
+        assert.match(configHtmlV1, /id="AuthMirrorEnableCustomClientApi"/, 'Sign-In & SSO tab must expose mirrored #AuthMirrorEnableCustomClientApi toggle');
+        assert.match(configHtmlV1, /id="ClientApiDisabledHint"/, 'Admin Console must show #ClientApiDisabledHint confirmation callout when Client API is disabled');
+        assert.match(combinedJs, /\.catch\(function\s*\(\)\s*\{\s*osdState\.fetching\s*=\s*false;\s*if\s*\(osdState\.infoTries\s*<\s*5\)\s*\{\s*osdState\.infoTries\+\+;\s*osdState\.infoFor\s*=\s*'';/, 'Video player refreshOsdInfo must reset osdState.infoFor on transient fetch failures so metadata retries recover');
+        assert.ok(fs.existsSync(path.join(cssDir, '../../../.github/workflows/codeql.yml')), 'Repository must include CodeQL static security workflow');
+        assert.ok(fs.existsSync(path.join(cssDir, '../../../.github/dependabot.yml')), 'Repository must include Dependabot configuration');
+        assert.ok(fs.existsSync(path.join(cssDir, '../../../CONTRIBUTING.md')), 'Repository must include CONTRIBUTING.md');
+        assert.ok(fs.existsSync(path.join(cssDir, '../../../CHANGELOG.md')), 'Repository must include CHANGELOG.md');
+        console.log('[PASS] v1.0.6-rc.8 Setup Wizard & Dashboard API Disable Toggle, Player OSD Recovery & Repo Polish checks verified');
     }
 }
 

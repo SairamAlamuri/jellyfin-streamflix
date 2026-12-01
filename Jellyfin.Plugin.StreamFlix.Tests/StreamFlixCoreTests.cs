@@ -1286,4 +1286,31 @@ public class StreamFlixCoreTests
         Assert.Equal("SF-API-904", StreamFlixErrorCodes.Resolve("client_api_rate_limited", 429, "/StreamFlix/Api/v1/Items/x/Segments"));
         Assert.Equal("SF-API-905", StreamFlixErrorCodes.Resolve("client_api_origin_denied", 403, "/StreamFlix/Api/v1/Capabilities"));
     }
+
+    [Fact]
+    public void ClientApi_RateLimiter_EvictionNeverFlushesActiveBlockedCallerAndReturnsRetryAfter()
+    {
+        StreamFlixController.ResetClientApiRateLimiterForTests();
+        const string attackerBucket = "203.0.113.77:auth";
+
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.True(StreamFlixController.AllowClientApiRate(attackerBucket, maxPerMinute: 5, out var okRetry));
+            Assert.Equal(0, okRetry);
+        }
+
+        Assert.False(StreamFlixController.AllowClientApiRate(attackerBucket, maxPerMinute: 5, out var retrySecs));
+        Assert.InRange(retrySecs, 1, 61);
+
+        // Churning 4,200 distinct bucket keys must NEVER wipe the active attacker bucket via .Clear()
+        for (var k = 0; k < 4200; k++)
+        {
+            Assert.True(StreamFlixController.AllowClientApiRate($"198.51.100.{k % 250}:churn-{k}", maxPerMinute: 10, out _));
+        }
+
+        // Attacker bucket must STILL remain rate-limited after >4,096 keys!
+        Assert.False(StreamFlixController.AllowClientApiRate(attackerBucket, maxPerMinute: 5, out var retryAfterChurn));
+        Assert.InRange(retryAfterChurn, 1, 61);
+        StreamFlixController.ResetClientApiRateLimiterForTests();
+    }
 }

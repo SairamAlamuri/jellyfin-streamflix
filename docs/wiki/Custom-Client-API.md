@@ -6,9 +6,12 @@ StreamFlix includes an official, zero-trust **Custom Client REST API** rooted at
 
 ## 1. Quick Start & Admin Controls
 
-Administrators control the Custom Client API in **Jellyfin Dashboard → StreamFlix → Features & Requests → Custom Client & Third-Party App API (`/StreamFlix/Api/v1`)**:
+Administrators can enable or disable the Custom Client API in **three** places:
+1. **First-Run Guided Setup Wizard (`Step 4: Playback Extras & Launch`):** Toggle **Custom Client & Third-Party App API (`/StreamFlix/Api/v1`)** on or off during initial setup.
+2. **Sign-In & SSO (`Dashboard → StreamFlix → Sign-In & SSO → Network Rules & Admin Fallback`):** Quick master toggle to disable or re-enable external `/StreamFlix/Api/v1/*` access alongside your authentication rules.
+3. **Features & Requests (`Dashboard → StreamFlix → Features & Requests → Custom Client & Third-Party App API`):** Master switch plus granular per-scope controls and CORS allowlist:
 
-- **Master Kill-Switch (`EnableCustomClientApi`):** Disables all `/StreamFlix/Api/v1/*` routes immediately (`HTTP 403` · `SF-API-901`).
+- **Master Kill-Switch (`EnableCustomClientApi`):** Unchecking disables all `/StreamFlix/Api/v1/*` routes immediately (`HTTP 403` · `SF-API-901`) while StreamFlix Web and Jellyfin Desktop continue operating normally.
 - **6 Independent Capability Scopes** (inside the collapsible *API Endpoint Scopes & Browser CORS Allowlist* drawer):
   1. `Auth` — Household sign-in, Scan-with-Phone QR Device Pairing, OIDC PKCE Relay, Guest Pass redemption, and Profile Activation (`ClientApiAllowAuth`).
   2. `Segments` — Unified Skip Intro, Recap, Commercial, Preview, Credits, and Chapter markers + Intro Skipper compatibility dictionary (`ClientApiAllowSegments`).

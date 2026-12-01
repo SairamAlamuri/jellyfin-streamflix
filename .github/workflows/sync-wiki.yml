@@ -13,13 +13,16 @@ on:
 permissions:
   contents: write
 
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
 jobs:
   sync-wiki:
     name: Publish docs/wiki to GitHub Wiki
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Publish Wiki pages (if Wiki repository is initialized)
         env:

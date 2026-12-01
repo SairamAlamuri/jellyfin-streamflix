@@ -59,7 +59,8 @@ public partial class StreamFlixController
         var lockKey = "admin_recovery|" + StreamFlixSessionService.GetRateLimitClientKey(HttpContext);
         if (StreamFlixSessionService.IsLoginLockedOut(lockKey, out var retryAfter))
         {
-            var secs = (int)Math.Ceiling(retryAfter.TotalSeconds);
+            var secs = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
+            Response.Headers["Retry-After"] = secs.ToString(CultureInfo.InvariantCulture);
             return StatusCode(429, new
             {
                 verified = false,
@@ -771,7 +772,7 @@ public partial class StreamFlixController
         var lockKey = "tvpair_approve|" + StreamFlixSessionService.GetRateLimitClientKey(HttpContext);
         if (StreamFlixSessionService.IsLoginLockedOut(lockKey, out var retryAfter))
         {
-            var secs = (int)Math.Ceiling(retryAfter.TotalSeconds);
+            var secs = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
             Response.Headers["Retry-After"] = secs.ToString(CultureInfo.InvariantCulture);
             return StatusCode(429, new { ok = false, code = "login_locked", retryAfterSeconds = secs, message = "Too many attempts. Please wait and scan a fresh QR code." });
         }
@@ -963,7 +964,7 @@ public partial class StreamFlixController
         if (StreamFlixSessionService.IsLoginLockedOut(lockKey, out var retryAfter)
             || StreamFlixSessionService.IsLoginLockedOut(targetLockKey, out retryAfter))
         {
-            var secs = (int)Math.Ceiling(retryAfter.TotalSeconds);
+            var secs = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
             Response.Headers["Retry-After"] = secs.ToString(System.Globalization.CultureInfo.InvariantCulture);
             return StatusCode(429, new
             {
@@ -1091,7 +1092,7 @@ public partial class StreamFlixController
         if (StreamFlixSessionService.IsLoginLockedOut(lockKey, out var retryAfter)
             || StreamFlixSessionService.IsLoginLockedOut(targetLockKey, out retryAfter))
         {
-            var secs = (int)Math.Ceiling(retryAfter.TotalSeconds);
+            var secs = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
             Response.Headers["Retry-After"] = secs.ToString(System.Globalization.CultureInfo.InvariantCulture);
             return StatusCode(429, new
             {

@@ -879,6 +879,23 @@
                                         </div>
                                     </div>
                                 </div>
+
+                                <!-- Method 6: Custom Client & Third-Party App API Gate -->
+                                <div class="bfx-method-card" id="AuthClientApiMethodCard">
+                                    <div class="bfx-method-top">
+                                        <div class="checkboxContainer checkboxContainer-withDescription">
+                                            <label class="emby-checkbox-label">
+                                                <input id="AuthMirrorEnableCustomClientApi" type="checkbox" is="emby-checkbox" checked />
+                                                <span>Custom Client &amp; Third-Party App API (<code>/StreamFlix/Api/v1</code>)</span>
+                                            </label>
+                                            <div class="fieldDescription checkboxFieldDescription">Allow native TV, mobile &amp; desktop apps to call <code>/StreamFlix/Api/v1/*</code>. Uncheck to completely disable the external Custom Client API while keeping StreamFlix Web active.</div>
+                                        </div>
+                                        <div class="bfx-row" style="gap:6px;">
+                                            <button type="button" class="bfx-btn bfx-btn-sm" id="AuthJumpClientApiScopesBtn">Scopes &amp; CORS &rarr;</button>
+                                            <span class="bfx-pill ok" id="AuthClientApiCardPill">Enabled</span>
+                                        </div>
+                                    </div>
+                                </div>
                             </div>
 
                             <div class="bfx-callout hide" id="StreamFlixNoAuthMethodWarning">
@@ -1087,9 +1104,13 @@
                             <div class="checkboxContainer checkboxContainer-withDescription" style="margin:6px 0 8px;">
                                 <label class="emby-checkbox-label">
                                     <input id="EnableCustomClientApi" type="checkbox" is="emby-checkbox" checked />
-                                    <span>Enable StreamFlix Custom Client API for native TV, mobile &amp; desktop apps</span>
+                                    <span>Enable StreamFlix Custom Client API for native TV, mobile &amp; desktop apps (uncheck to disable)</span>
                                 </label>
-                                <div class="fieldDescription checkboxFieldDescription">Provides authenticated endpoints for QR pairing, OIDC PKCE relay, Guest Passes, unified Skip Intro segments, Cinema Hub discovery, Watch Together, and Seerr requests.</div>
+                                <div class="fieldDescription checkboxFieldDescription">Provides authenticated endpoints for QR pairing, OIDC PKCE relay, Guest Passes, unified Skip Intro segments, Cinema Hub discovery, Watch Together, and Seerr requests. Unchecking blocks all <code>/StreamFlix/Api/v1/*</code> routes (<code>403 SF-API-901</code>) without affecting StreamFlix Web.</div>
+                            </div>
+
+                            <div class="bfx-callout hide" id="ClientApiDisabledHint" style="margin:4px 0 0;">
+                                <strong>Custom Client API is disabled.</strong> All <code>/StreamFlix/Api/v1/*</code> endpoints return <code>403 SF-API-901</code> while StreamFlix Web and Jellyfin Desktop continue working normally.
                             </div>
 
                             <div id="ClientApiConfigBody">
@@ -3757,6 +3778,7 @@
                     enableSkipIntro: true,
                     enableWatchTogether: true,
                     enableGuestPasses: true,
+                    enableCustomClientApi: true,
                     seerrUrl: ''
                 };
 
@@ -3796,6 +3818,7 @@
                     wizardState.enableSkipIntro = Boolean($('#EnableSkipIntro').checked);
                     wizardState.enableWatchTogether = Boolean($('#EnableWatchTogether').checked);
                     wizardState.enableGuestPasses = Boolean($('#EnableGuestPasses').checked);
+                    wizardState.enableCustomClientApi = Boolean($('#EnableCustomClientApi').checked);
                     wizardState.seerrUrl = ($('#SeerrUrl').value || '').trim();
                 }
 
@@ -3932,9 +3955,13 @@
                             + '  <input type="checkbox" id="WizWatchParty"' + (wizardState.enableWatchTogether ? ' checked' : '') + ' style="accent-color:#E50914; margin-top:3px;" />'
                             + '  <div><div style="font-weight:700; font-size:.9em;">Watch Together Synced Rooms</div><div style="font-size:.8em; opacity:.7;">Host real-time synced movie nights with 1-click room links.</div></div>'
                             + '</label>'
-                            + '<label style="display:flex; align-items:flex-start; gap:9px; margin-bottom:11px; padding:10px 12px; border-radius:9px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1); cursor:pointer;">'
+                            + '<label style="display:flex; align-items:flex-start; gap:9px; margin-bottom:9px; padding:10px 12px; border-radius:9px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1); cursor:pointer;">'
                             + '  <input type="checkbox" id="WizGuestPass"' + (wizardState.enableGuestPasses ? ' checked' : '') + ' style="accent-color:#E50914; margin-top:3px;" />'
                             + '  <div><div style="font-weight:700; font-size:.9em;">Temporary QR Guest Passes</div><div style="font-size:.8em; opacity:.7;">Issue time-limited, revocable guest links locked to a viewer profile.</div></div>'
+                            + '</label>'
+                            + '<label style="display:flex; align-items:flex-start; gap:9px; margin-bottom:11px; padding:10px 12px; border-radius:9px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.1); cursor:pointer;">'
+                            + '  <input type="checkbox" id="WizClientApi"' + (wizardState.enableCustomClientApi ? ' checked' : '') + ' style="accent-color:#E50914; margin-top:3px;" />'
+                            + '  <div><div style="font-weight:700; font-size:.9em;">Custom Client &amp; Third-Party App API (<code>/StreamFlix/Api/v1</code>)</div><div style="font-size:.8em; opacity:.7;">Allow native TV, mobile &amp; desktop apps to connect — uncheck to disable external API endpoints.</div></div>'
                             + '</label>'
                             + '<div class="inputContainer" style="margin:0;">'
                             + '  <label class="inputLabel inputLabelUnfocused" for="WizSeerrUrl">Optional Seerr / Jellyseerr URL (can add API key later)</label>'
@@ -3943,6 +3970,7 @@
                         body.querySelector('#WizSkipIntro').addEventListener('change', function (e) { wizardState.enableSkipIntro = e.target.checked; });
                         body.querySelector('#WizWatchParty').addEventListener('change', function (e) { wizardState.enableWatchTogether = e.target.checked; });
                         body.querySelector('#WizGuestPass').addEventListener('change', function (e) { wizardState.enableGuestPasses = e.target.checked; });
+                        body.querySelector('#WizClientApi').addEventListener('change', function (e) { wizardState.enableCustomClientApi = e.target.checked; });
                         body.querySelector('#WizSeerrUrl').addEventListener('input', function (e) { wizardState.seerrUrl = e.target.value; });
                     }
                 }
@@ -3978,10 +4006,19 @@
                     setPill('ExtrasSummaryPill', enCount > 0 ? 'ok' : '', enCount + ' / ' + extraIds.length + ' Enabled');
 
                     var apiOn = Boolean($('#EnableCustomClientApi') && $('#EnableCustomClientApi').checked);
-                    setPill('ClientApiSectionPill', apiOn ? 'ok' : '', apiOn ? 'Enabled' : 'Off');
+                    setPill('ClientApiSectionPill', apiOn ? 'ok' : '', apiOn ? 'Enabled' : 'Disabled');
+                    setPill('AuthClientApiCardPill', apiOn ? 'ok' : '', apiOn ? 'Enabled' : 'Disabled');
+                    var mirrorCb = $('#AuthMirrorEnableCustomClientApi');
+                    if (mirrorCb && mirrorCb.checked !== apiOn) {
+                        mirrorCb.checked = apiOn;
+                    }
                     var apiBody = $('#ClientApiConfigBody');
                     if (apiBody) {
                         apiBody.classList.toggle('hide', !apiOn);
+                    }
+                    var apiDisabledHint = $('#ClientApiDisabledHint');
+                    if (apiDisabledHint) {
+                        apiDisabledHint.classList.toggle('hide', apiOn);
                     }
                     var scopeIds = [
                         '#ClientApiAllowAuth', '#ClientApiAllowSegments', '#ClientApiAllowDiscovery',
@@ -4008,6 +4045,21 @@
                         var b = $('#StreamFlixWelcomeV1Banner');
                         if (b) { b.classList.add('hide'); }
                         saveAdminConfigPayload({ dismissedWelcomeV1Banner: true }, true).catch(function () {});
+                    });
+                }
+                if ($('#AuthMirrorEnableCustomClientApi')) {
+                    $('#AuthMirrorEnableCustomClientApi').addEventListener('change', function (e) {
+                        if ($('#EnableCustomClientApi')) {
+                            $('#EnableCustomClientApi').checked = Boolean(e.target.checked);
+                        }
+                        syncExtrasAndClientApiUi();
+                    });
+                }
+                if ($('#AuthJumpClientApiScopesBtn')) {
+                    $('#AuthJumpClientApiScopesBtn').addEventListener('click', function () {
+                        setConfigTab('features');
+                        var sec = $('#StreamFlixClientApiSection');
+                        if (sec && sec.scrollIntoView) { sec.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
                     });
                 }
                 if ($('#StreamFlixJumpClientApiBtn')) {
@@ -4280,6 +4332,8 @@
                     $('#EnableSkipIntro').checked = wizardState.enableSkipIntro;
                     $('#EnableWatchTogether').checked = wizardState.enableWatchTogether;
                     $('#EnableGuestPasses').checked = wizardState.enableGuestPasses;
+                    $('#EnableCustomClientApi').checked = wizardState.enableCustomClientApi;
+                    syncExtrasAndClientApiUi();
                     if (wizardState.seerrUrl.trim()) {
                         $('#SeerrUrl').value = wizardState.seerrUrl.trim();
                         $('#EnableSeerr').checked = true;

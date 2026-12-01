@@ -51,6 +51,7 @@ namespace Jellyfin.Plugin.StreamFlix.Controllers;
 /// </remarks>
 [ApiController]
 [Route("StreamFlix")]
+[RequestSizeLimit(65_536)]
 [StreamFlixSameOriginGuard]
 [StreamFlixErrorEnvelope]
 public partial class StreamFlixController : ControllerBase
@@ -236,6 +237,7 @@ public partial class StreamFlixController : ControllerBase
 
     [HttpPost("AdminConfig")]
     [AllowAnonymous]
+    [RequestSizeLimit(524_288)]
     [Produces(MediaTypeNames.Application.Json)]
     public async Task<ActionResult<object>> SaveAdminConfig([FromBody] SaveAdminConfigRequest? request)
     {
@@ -845,10 +847,18 @@ public partial class StreamFlixController : ControllerBase
             var info = await _authContext.GetAuthorizationInfo(HttpContext).ConfigureAwait(false);
             if (info != null && info.IsAuthenticated && (info.IsApiKey || !StreamFlixStartupTask.IsUserDisabledCompat(info.User)))
             {
-                var isOrphanGuestDevice = !info.IsApiKey
-                    && session == null
+                var isGuestDeviceToken = !info.IsApiKey
                     && !string.IsNullOrEmpty(info.DeviceId)
                     && info.DeviceId.StartsWith("streamflix-guest-", StringComparison.OrdinalIgnoreCase);
+                var isMismatchedGuestSession = isGuestDeviceToken
+                    && session != null
+                    && string.Equals(session.AuthKind, StreamFlixSessionService.AuthKindGuestPass, StringComparison.Ordinal)
+                    && (!string.IsNullOrEmpty(session.GuestPassId)
+                        && !info.DeviceId!.StartsWith($"streamflix-guest-{session.GuestPassId}-", StringComparison.OrdinalIgnoreCase));
+                var isOrphanGuestDevice = isGuestDeviceToken
+                    && (session == null
+                        || !string.Equals(session.AuthKind, StreamFlixSessionService.AuthKindGuestPass, StringComparison.Ordinal)
+                        || isMismatchedGuestSession);
                 if (isOrphanGuestDevice)
                 {
                     if (!string.IsNullOrWhiteSpace(info.Token))
@@ -1211,6 +1221,8 @@ public partial class StreamFlixController : ControllerBase
         Response.Headers["X-Content-Type-Options"] = "nosniff";
         Response.Headers["Referrer-Policy"] = "no-referrer";
         Response.Headers["X-Frame-Options"] = "SAMEORIGIN";
+        Response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
+        Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()";
     }
 
     private void SetStrictAuthHtmlHeaders()

@@ -1475,6 +1475,7 @@ public static class StreamFlixSeerrService
                 }
 
                 var okCtx = new CachedApiAuthContext(null, adminId, DateTime.UtcNow.AddMinutes(15));
+                PruneBoundedSeerrCache(ApiAuthCache, 32, v => v.ExpiresAtUtc);
                 ApiAuthCache[cacheKey] = okCtx;
                 return okCtx;
             }
@@ -1499,6 +1500,7 @@ public static class StreamFlixSeerrService
                         {
                             var headerVal = uid.ToString(CultureInfo.InvariantCulture);
                             var recoveredFromList = new CachedApiAuthContext(headerVal, uid, DateTime.UtcNow.AddMinutes(15));
+                            PruneBoundedSeerrCache(ApiAuthCache, 32, v => v.ExpiresAtUtc);
                             ApiAuthCache[cacheKey] = recoveredFromList;
                             return recoveredFromList;
                         }
@@ -1529,6 +1531,7 @@ public static class StreamFlixSeerrService
                 if ((perms & 2) != 0 || candidateId == 2)
                 {
                     var recovered = new CachedApiAuthContext(headerVal, foundId, DateTime.UtcNow.AddMinutes(15));
+                    PruneBoundedSeerrCache(ApiAuthCache, 32, v => v.ExpiresAtUtc);
                     ApiAuthCache[cacheKey] = recovered;
                     return recovered;
                 }
@@ -1539,6 +1542,7 @@ public static class StreamFlixSeerrService
         }
 
         var unverifiedFallback = new CachedApiAuthContext(null, 1, DateTime.UtcNow.AddMinutes(1), Verified: false);
+        PruneBoundedSeerrCache(ApiAuthCache, 32, v => v.ExpiresAtUtc);
         ApiAuthCache[cacheKey] = unverifiedFallback;
         return null;
     }
@@ -1626,6 +1630,7 @@ public static class StreamFlixSeerrService
         {
         }
 
+        PruneBoundedSeerrCache(PublicSettingsCache, 32, v => v.ExpiresAtUtc);
         PublicSettingsCache[baseUrl] = new CachedPublicSettings(partialEnabled, DateTime.UtcNow.AddMinutes(5));
         return partialEnabled;
     }

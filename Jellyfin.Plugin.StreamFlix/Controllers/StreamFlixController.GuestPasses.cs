@@ -764,7 +764,10 @@ public partial class StreamFlixController
 
         if (ActiveGuestTokens.Count > 256)
         {
-            ActiveGuestTokens.Clear();
+            foreach (var staleKey in ActiveGuestTokens.Keys.Take(64).ToList())
+            {
+                ActiveGuestTokens.TryRemove(staleKey, out _);
+            }
         }
 
         var bag = ActiveGuestTokens.GetOrAdd(passId, _ => new ConcurrentBag<string>());

@@ -5,6 +5,8 @@
 **A zero-flash cinema streaming platform for self-hosted Jellyfin (`10.9` – `12.x`) — featuring Household SSO (`OIDC`, `Google`, `Scan with Phone`), real Jellyfin user profiles with custom photo avatars, synchronized Watch Together rooms, Temporary QR Guest Passes, keyless Seerr media requests, and a zero-trust Custom Client REST API (`/StreamFlix/Api/v1`).**
 
 [![Release](https://img.shields.io/github/v/release/streamflix-dev/jellyfin-streamflix?include_prereleases&style=flat-square&label=1.0-dev&color=E50914)](https://github.com/streamflix-dev/jellyfin-streamflix/releases)
+[![CI](https://img.shields.io/github/actions/workflow/status/streamflix-dev/jellyfin-streamflix/ci-dev.yml?branch=dev&style=flat-square&label=CI%20%283%20ABIs%20%2B%20Tests%29)](https://github.com/streamflix-dev/jellyfin-streamflix/actions/workflows/ci-dev.yml)
+[![CodeQL](https://img.shields.io/github/actions/workflow/status/streamflix-dev/jellyfin-streamflix/codeql.yml?branch=dev&style=flat-square&label=CodeQL%20Security)](https://github.com/streamflix-dev/jellyfin-streamflix/actions/workflows/codeql.yml)
 [![Downloads](https://img.shields.io/github/downloads/streamflix-dev/jellyfin-streamflix/total?style=flat-square&label=downloads&color=46d369)](https://github.com/streamflix-dev/jellyfin-streamflix/releases)
 [![Jellyfin](https://img.shields.io/badge/Jellyfin-10.9%20%E2%80%93%2012.x-00A4DC?style=flat-square)](manifest.json)
 [![.NET](https://img.shields.io/badge/.NET-8.0%20%7C%209.0%20%7C%2010.0-512BD4?style=flat-square)](Jellyfin.Plugin.StreamFlix/Jellyfin.Plugin.StreamFlix.csproj)
@@ -13,12 +15,12 @@
 
 Runs entirely inside your existing Jellyfin server (root `/` or any `/jellyfin` subpath) — zero sidecar containers, external databases, or manual HTML file edits required.
 
-**[GitHub Wiki](https://github.com/streamflix-dev/jellyfin-streamflix/wiki)** · **[Custom Client API (`v1`)](https://github.com/streamflix-dev/jellyfin-streamflix/wiki/Custom-Client-API)** · **[Security Architecture](https://github.com/streamflix-dev/jellyfin-streamflix/wiki/Security-Architecture)** · **[Reverse Proxy & `fail2ban`](https://github.com/streamflix-dev/jellyfin-streamflix/wiki/Reverse-Proxy-and-Fail2Ban)** · **[`SF-*` Error Codes](https://github.com/streamflix-dev/jellyfin-streamflix/wiki/Error-Codes)**
+**[GitHub Wiki](https://github.com/streamflix-dev/jellyfin-streamflix/wiki)** · **[Custom Client API (`v1`)](https://github.com/streamflix-dev/jellyfin-streamflix/wiki/Custom-Client-API)** · **[Security Architecture](https://github.com/streamflix-dev/jellyfin-streamflix/wiki/Security-Architecture)** · **[Reverse Proxy & `fail2ban`](https://github.com/streamflix-dev/jellyfin-streamflix/wiki/Reverse-Proxy-and-Fail2Ban)** · **[`SF-*` Error Codes](https://github.com/streamflix-dev/jellyfin-streamflix/wiki/Error-Codes)** · **[Changelog](CHANGELOG.md)**
 
 </div>
 
 > [!NOTE]
-> **`1.0` Feature Freeze (`v1.0.6-rc.7`):** This release marks the official **Feature Freeze** for the `1.0` update. All remaining pre-`1.0` updates on `dev` will focus strictly on **stability, compatibility, and security improvements** ahead of `1.0.0` General Availability.
+> **`1.0` Feature Freeze (`v1.0.6-rc.8`):** StreamFlix `1.0` is in **Feature Freeze**. All pre-`1.0` updates on `dev` focus strictly on **stability, compatibility (`10.9`–`12.x`), and security hardening** ahead of `1.0.0` General Availability.
 
 ---
 
@@ -247,32 +249,41 @@ node tests/smoke-ui-state.mjs
 ```text
 Jellyfin.Plugin.StreamFlix/
 ├── Configuration/
-│   ├── PluginConfiguration.cs           # Strongly-typed XML + atomic shadow-backup config model
-│   └── configPage.html                  # 7-tab Admin Console, Setup Wizard & Proxy/fail2ban Generator
+│   ├── PluginConfiguration.cs                  # Strongly-typed XML + atomic shadow-backup config model
+│   └── configPage.html                         # 7-tab Admin Console, Setup Wizard & Proxy/fail2ban Generator
 ├── Controllers/
-│   ├── StreamFlixController.cs          # Core config, session & asset endpoints
-│   ├── StreamFlixController.Auth.cs     # HMAC-SHA256 tokens, OIDC PKCE, Google OAuth, QR Pairing & Origin Guard
-│   ├── StreamFlixController.ClientApi.cs# /StreamFlix/Api/v1/* Custom Client REST API (24 endpoints, 6 scopes)
-│   ├── StreamFlixController.Profiles.cs # Profile CRUD, PBKDF2 PINs, Bedtime Lock & binary photo avatars
-│   ├── StreamFlixController.HubBootstrap.cs # Single-roundtrip Cinema Hub bootstrap & UI preferences
-│   ├── StreamFlixController.Seerr.cs    # Keyless Seerr / Jellyseerr proxy & 7-day per-profile quotas
-│   ├── StreamFlixController.Trailers.cs # Cached local & YouTube trailer resolver + embed relay
-│   ├── StreamFlixController.WatchParty.cs # Server-authoritative Watch Together sync engine
-│   └── StreamFlixDtos.cs                # Request & response DTO contracts
+│   ├── StreamFlixController.cs                 # Core config, session, security headers & asset endpoints
+│   ├── StreamFlixController.Auth.cs            # HMAC-SHA256 tokens, OIDC PKCE, Google OAuth, QR Pairing & Origin Guard
+│   ├── StreamFlixController.ClientApi.cs       # /StreamFlix/Api/v1/* Custom Client REST API (24 endpoints, 6 scopes)
+│   ├── StreamFlixController.DevicesAndSessions.cs # Active devices, global revocation & session diagnostics
+│   ├── StreamFlixController.GuestPasses.cs     # Temporary SVG QR Guest Passes & profile-locked sessions
+│   ├── StreamFlixController.HubBootstrap.cs    # Single-roundtrip Cinema Hub bootstrap, Health Check & JSON Backup
+│   ├── StreamFlixController.Profiles.cs        # Profile CRUD, PBKDF2 PINs, Bedtime Lock & binary photo avatars
+│   ├── StreamFlixController.SeerrAndShowcase.cs# Keyless Seerr / Jellyseerr proxy, 7-day quotas & Collection Showcase
+│   ├── StreamFlixController.Trailers.cs        # Cached local & YouTube trailer resolver + embed relay
+│   ├── StreamFlixController.WatchParty.cs      # Server-authoritative Watch Together sync endpoints
+│   └── StreamFlixDtos.cs                       # Request & response DTO contracts
 ├── Services/
-│   ├── IndexHtmlInjector.cs             # Zero-flash IStartupFilter boot curtain & Brotli asset pipeline
-│   ├── JellyfinCompat.cs                # Multi-ABI reflection layer (10.9 / 10.10 / 10.11 / 12.0)
-│   └── StreamFlixErrorCodes.cs          # Structured SF-* error catalog & GitHub Wiki deep-links
+│   ├── JellyfinCompat.cs                       # Multi-ABI reflection layer (10.9 / 10.10 / 10.11 / 12.0)
+│   ├── StreamFlixErrorCodes.cs                 # Structured SF-* error catalog & GitHub Wiki deep-links
+│   ├── StreamFlixOidcService.cs                # OpenID Connect discovery, PKCE & JWKS token verification
+│   ├── StreamFlixSeerrService.cs               # Bounded-cache Seerr / Jellyseerr / Radarr / Sonarr client
+│   ├── StreamFlixSessionService.cs             # HMAC-SHA256 sessions, PBKDF2 PINs, SSRF socket guard & fail2ban
+│   ├── StreamFlixStartupFilter.cs              # Zero-flash IStartupFilter boot curtain & ETag revalidation
+│   └── StreamFlixWatchPartyService.cs          # Monotonic Watch Together room & timeline state machine
 ├── Web/
-│   ├── css/                             # 01..09 modular stylesheets (presets, responsive & TV D-pad)
-│   └── js/                              # 01..14 modular client runtime (19 ordered modules, zero external deps)
+│   ├── css/                                    # 01..09 modular stylesheets (presets, responsive & TV D-pad)
+│   └── js/                                     # 01..14 modular client runtime (19 ordered modules, zero external deps)
+Jellyfin.Plugin.StreamFlix.Tests/               # xUnit security, auth, SSRF, Watch Party & Client API test suite
 docs/
-├── screenshots/                         # Real Chromium showcase captures (CC-BY Blender Open Movies)
-└── wiki/                                # Official GitHub Wiki source pages (auto-synced via Actions)
+├── screenshots/                                # Real Chromium showcase captures (CC-BY Blender Open Movies)
+└── wiki/                                       # Official GitHub Wiki source pages (auto-synced via Actions)
 ```
 
 ---
 
-## License
+## Contributing, Security & License
 
-Licensed under the [GNU General Public License v3.0](LICENSE).
+- **Contributing:** See [CONTRIBUTING.md](CONTRIBUTING.md) for multi-ABI build instructions and architecture guidelines.
+- **Security Policy:** Report vulnerabilities privately via [GitHub Private Vulnerability Reporting](SECURITY.md).
+- **License:** Licensed under the [GNU General Public License v3.0](LICENSE).

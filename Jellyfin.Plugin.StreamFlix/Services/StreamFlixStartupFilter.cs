@@ -40,7 +40,10 @@ public class StreamFlixStartupFilter : IStartupFilter
     private async Task InvokeAsync(HttpContext context, Func<Task> nextMw)
     {
         var reqPath = context.Request.Path.Value;
-        if (!HttpMethods.IsGet(reqPath != null ? context.Request.Method : string.Empty))
+        var method = reqPath != null ? context.Request.Method : string.Empty;
+        var isGet = HttpMethods.IsGet(method);
+        var isHead = !isGet && HttpMethods.IsHead(method);
+        if (!isGet && !isHead)
         {
             await nextMw().ConfigureAwait(false);
             return;
@@ -72,6 +75,12 @@ public class StreamFlixStartupFilter : IStartupFilter
         context.Request.Headers.Remove("If-Match");
         context.Request.Headers.Remove("If-Unmodified-Since");
 
+        var originalMethod = context.Request.Method;
+        if (isHead)
+        {
+            context.Request.Method = HttpMethods.Get;
+        }
+
         var originalBody = context.Response.Body;
         var originalBodyFeature = context.Features.Get<IHttpResponseBodyFeature>();
         using var buffer = new MemoryStream();
@@ -83,6 +92,11 @@ public class StreamFlixStartupFilter : IStartupFilter
         }
         finally
         {
+            if (isHead)
+            {
+                context.Request.Method = originalMethod;
+            }
+
             context.Response.Body = originalBody;
             if (originalBodyFeature != null)
             {
@@ -93,7 +107,19 @@ public class StreamFlixStartupFilter : IStartupFilter
         // Preserve redirects (e.g. /web -> /web/ so WebGPU Player's /web/ base path resolution stays intact) and non-200 responses
         if (context.Response.StatusCode != StatusCodes.Status200OK)
         {
-            if (buffer.Length > 0)
+            if (!isHead && buffer.Length > 0)
+            {
+                buffer.Seek(0, SeekOrigin.Begin);
+                await buffer.CopyToAsync(originalBody).ConfigureAwait(false);
+            }
+
+            return;
+        }
+
+        // Reject anomalous multi-megabyte non-index responses before string materialization
+        if (buffer.Length > 4L * 1024 * 1024)
+        {
+            if (!isHead)
             {
                 buffer.Seek(0, SeekOrigin.Begin);
                 await buffer.CopyToAsync(originalBody).ConfigureAwait(false);
@@ -168,21 +194,28 @@ public class StreamFlixStartupFilter : IStartupFilter
         var bytes = Utf8NoBom.GetBytes(injectedHtml);
         var computedEtag = ComputeStrongEtag(bytes);
 
-        context.Response.Headers.Remove("Last-Modified");
-        context.Response.Headers.Remove("Accept-Ranges");
-        context.Response.Headers["Cache-Control"] = "no-cache";
-        context.Response.Headers["ETag"] = computedEtag;
-
-        if (!string.IsNullOrEmpty(clientIfNoneMatch) && clientIfNoneMatch.Contains(computedEtag, StringComparison.Ordinal))
+        if (!context.Response.HasStarted)
         {
-            context.Response.StatusCode = StatusCodes.Status304NotModified;
-            context.Response.ContentLength = null;
-            return;
+            context.Response.Headers.Remove("Last-Modified");
+            context.Response.Headers.Remove("Accept-Ranges");
+            context.Response.Headers["Cache-Control"] = "no-cache";
+            context.Response.Headers["ETag"] = computedEtag;
+
+            if (!string.IsNullOrEmpty(clientIfNoneMatch) && clientIfNoneMatch.Contains(computedEtag, StringComparison.Ordinal))
+            {
+                context.Response.StatusCode = StatusCodes.Status304NotModified;
+                context.Response.ContentLength = null;
+                return;
+            }
+
+            context.Response.ContentType = "text/html;charset=utf-8";
+            context.Response.ContentLength = bytes.Length;
         }
 
-        context.Response.ContentType = "text/html;charset=utf-8";
-        context.Response.ContentLength = bytes.Length;
-        await originalBody.WriteAsync(bytes, 0, bytes.Length).ConfigureAwait(false);
+        if (!isHead)
+        {
+            await originalBody.WriteAsync(bytes, 0, bytes.Length).ConfigureAwait(false);
+        }
     }
 
     internal static string ResolveSubpathPrefix(string? pathBase, string? requestPath, string? forwardedPrefix = null)

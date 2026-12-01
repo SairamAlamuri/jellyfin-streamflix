@@ -1,7 +1,7 @@
 ---
 name: "StreamFlix"
 guid: "7cc1a505-91f6-4661-b4f9-7eee8be33b19"
-version: "1.0.0.9"
+version: "1.0.0.10"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
 owner: "StreamFlix"
@@ -14,10 +14,11 @@ description: >
   structured SF-* error codes with 1-click sanitized reporting, flexible authentication
   (Google Sign-In, Custom OpenID Connect SSO, Jellyfin login, LAN/Tailscale bypass & QR Guest Passes),
   dedicated Kids Mode, real-time synced Watch Together, Skip Intro & exact-credits Next Episode,
-  optional Live TV EPG, Seerr/Jellyseerr search requests, and household profiles backed by real Jellyfin users.
+  optional Live TV EPG, Seerr/Jellyseerr search requests, Custom Client REST API (/StreamFlix/Api/v1),
+  and household profiles backed by real Jellyfin users.
 category: "General"
 imageUrl: "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/main/Jellyfin.Plugin.StreamFlix/thumb.png"
 artifacts:
   - "Jellyfin.Plugin.StreamFlix.dll"
 changelog: >
-  - v1.0.6-rc.7 (1.0.0.9 — Official StreamFlix 1.0 Feature Freeze): Official Feature Freeze for the 1.0 update — all remaining pre-1.0 releases will focus strictly on stability and security improvements. Adds Custom Client REST API (/StreamFlix/Api/v1) with 6 granular scopes & strict Origin/CORS defense, Hover Video Previews, Ctrl+K Command Palette, Franchise Collection Timelines, Custom Photo Avatars, Player Speed/Sleep/PiP & Chapters, Proxy/fail2ban Config Generator, GitHub Wiki documentation, and fixes for UI Size switching, multi-season Seerr modal footer, and Hero progress animation & post-playback sync.
+  - v1.0.6-rc.8 (1.0.0.10 — Security Hardening, Stability Bug Fixes & Repo Polish): Eviction-proof rate/quota buckets with Retry-After headers; continuous Kids Bedtime enforcement on active /StreamFlix/Api/v1/* tokens; zero-fingerprint pre-auth /Auth/Config; [RequestSizeLimit] & CORP/Permissions-Policy headers; Custom Client API disable/enable option in the Setup Wizard and Sign-In & SSO Dashboard; fixes for video player OSD network-error recovery, bounded Seerr caches, HEAD /web/index.html parity, and 1.0 XML shadow-backup recovery.

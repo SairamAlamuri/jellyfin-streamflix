@@ -212,6 +212,7 @@ public partial class StreamFlixController
 
     [HttpPost("AdminConfig/Import")]
     [AllowAnonymous]
+    [RequestSizeLimit(2_097_152)]
     [Produces(MediaTypeNames.Application.Json)]
     public async Task<ActionResult<object>> ImportAdminConfigBackup([FromBody] ImportConfigBackupRequest? request)
     {

@@ -75,9 +75,6 @@ public partial class StreamFlixController
         {
             ok = true,
             apiVersion = "1.0",
-            pluginVersion = Plugin.VersionString,
-            serverId = _appHost.SystemId,
-            serverName = _appHost.FriendlyName,
             brandName = string.IsNullOrWhiteSpace(config.CustomBrandName) ? "StreamFlix" : config.CustomBrandName.Trim(),
             accentColor = SanitizeHexColor(config.CustomAccentColor),
             isLocalLan,
@@ -298,7 +295,7 @@ public partial class StreamFlixController
     [Produces(MediaTypeNames.Application.Json)]
     public async Task<ActionResult<object>> GetClientApiCapabilities()
     {
-        var (ok, config, user, profile, _, errResult) = await AuthenticateClientApiAsync(requiredScope: null, maxPerMinute: 180).ConfigureAwait(false);
+        var (ok, config, user, profile, _, errResult) = await AuthenticateClientApiAsync(requiredScope: null, maxPerMinute: 180, enforceKidsBedtime: false).ConfigureAwait(false);
         if (!ok)
         {
             return errResult!;
@@ -415,7 +412,7 @@ public partial class StreamFlixController
     [Produces(MediaTypeNames.Application.Json)]
     public async Task<ActionResult<object>> GetClientApiMyProfile()
     {
-        var (ok, config, user, profile, caller, errResult) = await AuthenticateClientApiAsync(requiredScope: "profileSync", maxPerMinute: 180).ConfigureAwait(false);
+        var (ok, config, user, profile, caller, errResult) = await AuthenticateClientApiAsync(requiredScope: "profileSync", maxPerMinute: 180, enforceKidsBedtime: false).ConfigureAwait(false);
         if (!ok)
         {
             return errResult!;
@@ -1102,13 +1099,15 @@ public partial class StreamFlixController
         }
 
         var clientKey = ResolveClientRateKey(config);
-        if (!AllowClientApiRate($"{clientKey}:{requiredScope ?? "base"}", maxPerMinute))
+        if (!AllowClientApiRate($"{clientKey}:{requiredScope ?? "base"}", maxPerMinute, out var retryAfterSeconds))
         {
+            Response.Headers["Retry-After"] = retryAfterSeconds.ToString(CultureInfo.InvariantCulture);
             return (false, config, StatusCode(StatusCodes.Status429TooManyRequests, new
             {
                 ok = false,
                 code = "client_api_rate_limited",
                 errorCode = StreamFlixErrorCodes.ClientApiRateLimited,
+                retryAfterSeconds,
                 message = "Too many Custom Client API requests. Please slow down and retry shortly.",
             }));
         }
@@ -1118,7 +1117,8 @@ public partial class StreamFlixController
 
     private async Task<(bool Ok, PluginConfiguration Config, JUser? User, StreamFlixProfileConfig? Profile, CallerContext? Caller, ActionResult<object>? Error)> AuthenticateClientApiAsync(
         string? requiredScope,
-        int maxPerMinute)
+        int maxPerMinute,
+        bool enforceKidsBedtime = true)
     {
         var (gateOk, config, gateErr) = ValidateClientApiGateAndScope(requiredScope, maxPerMinute);
         if (!gateOk)
@@ -1153,6 +1153,23 @@ public partial class StreamFlixController
         var linkedProfile = (config.Profiles ?? new List<StreamFlixProfileConfig>())
             .FirstOrDefault(p => string.Equals(p.JellyfinUserId, userNorm, StringComparison.OrdinalIgnoreCase));
 
+        // Continuously enforce Kids Bedtime on active /Api/v1/* endpoints so cached pre-bedtime tokens cannot bypass bedtime!
+        if (enforceKidsBedtime
+            && linkedProfile is { IsKids: true }
+            && !caller.IsAdmin
+            && IsProfileInBedtimeWindowLocalNow(linkedProfile, DateTime.Now))
+        {
+            return (false, config, caller.JellyfinUser, linkedProfile, caller, StatusCode(StatusCodes.Status403Forbidden, new
+            {
+                ok = false,
+                code = "bedtime_locked",
+                errorCode = StreamFlixErrorCodes.ProfileBedtimeLocked,
+                bedtimeStart = NormalizeTimeString(linkedProfile.BedtimeStart),
+                bedtimeEnd = NormalizeTimeString(linkedProfile.BedtimeEnd),
+                message = $"\"{linkedProfile.Name}\" is currently in Kids Bedtime ({linkedProfile.BedtimeStart}–{linkedProfile.BedtimeEnd}).",
+            }));
+        }
+
         return (true, config, caller.JellyfinUser, linkedProfile, caller, null);
     }
 
@@ -1182,8 +1199,10 @@ public partial class StreamFlixController
         {
             var normOrigin = StreamFlixSameOriginGuardAttribute.NormalizeOriginEntry(origin);
             Response.Headers["Access-Control-Allow-Origin"] = normOrigin;
+            Response.Headers["Cross-Origin-Resource-Policy"] = "cross-origin";
             Response.Headers["Vary"] = "Origin";
             Response.Headers["Access-Control-Allow-Headers"] = "Authorization, X-Emby-Token, X-MediaBrowser-Token, X-StreamFlix-Session, Content-Type";
+            Response.Headers["Access-Control-Expose-Headers"] = "Retry-After";
             Response.Headers["Access-Control-Allow-Methods"] = "GET, POST, OPTIONS";
             Response.Headers["Access-Control-Max-Age"] = "600";
             return true;
@@ -1202,20 +1221,53 @@ public partial class StreamFlixController
         return HttpContext?.Connection?.RemoteIpAddress?.ToString() ?? "local";
     }
 
-    private static bool AllowClientApiRate(string bucketKey, int maxPerMinute)
+    internal static void ResetClientApiRateLimiterForTests()
     {
-        if (ClientApiRateMap.Count > 1024)
+        ClientApiRateMap.Clear();
+    }
+
+    internal static bool AllowClientApiRate(string bucketKey, int maxPerMinute, out int retryAfterSeconds)
+    {
+        var safeKey = bucketKey.Length > 160 ? bucketKey.Substring(0, 160) : bucketKey;
+        var now = DateTimeOffset.UtcNow;
+        if (ClientApiRateMap.Count >= 4096)
         {
-            ClientApiRateMap.Clear();
+            foreach (var kv in ClientApiRateMap)
+            {
+                if (kv.Value.WindowReset <= now)
+                {
+                    ClientApiRateMap.TryRemove(kv.Key, out _);
+                }
+            }
+
+            if (ClientApiRateMap.Count >= 4096)
+            {
+                // Evict single-hit churn entries (Count <= 1) before any repeated/blocked bucket so churn attacks can never evict an active lockout!
+                foreach (var oldestKey in ClientApiRateMap
+                    .OrderBy(kv => kv.Value.Count > 1 ? 1 : 0)
+                    .ThenBy(kv => kv.Value.WindowReset)
+                    .Take(512)
+                    .Select(kv => kv.Key)
+                    .ToList())
+                {
+                    ClientApiRateMap.TryRemove(oldestKey, out _);
+                }
+            }
         }
 
-        var now = DateTimeOffset.UtcNow;
         var window = TimeSpan.FromMinutes(1);
         var entry = ClientApiRateMap.AddOrUpdate(
-            bucketKey,
+            safeKey,
             _ => (1, now.Add(window)),
             (_, prev) => prev.WindowReset <= now ? (1, now.Add(window)) : (prev.Count + 1, prev.WindowReset));
-        return entry.Count <= maxPerMinute;
+        if (entry.Count <= maxPerMinute)
+        {
+            retryAfterSeconds = 0;
+            return true;
+        }
+
+        retryAfterSeconds = Math.Max(1, (int)Math.Ceiling((entry.WindowReset - now).TotalSeconds));
+        return false;
     }
 
     private static object MapSegmentDto(JellyfinCompat.SegmentSpanDto span)

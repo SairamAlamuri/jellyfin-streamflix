@@ -1,5 +1,6 @@
 bin/
 obj/
+dist/
 out_*/
 pkg_*/
 .vs/

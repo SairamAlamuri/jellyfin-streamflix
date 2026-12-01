@@ -937,7 +937,10 @@ public static class StreamFlixWatchPartyService
         }
         catch (OperationCanceledException)
         {
-            // Normal client abort or navigation; return latest snapshot below if room still exists
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return null;
+            }
         }
 
         if (!Rooms.TryGetValue(code, out var afterRoom))

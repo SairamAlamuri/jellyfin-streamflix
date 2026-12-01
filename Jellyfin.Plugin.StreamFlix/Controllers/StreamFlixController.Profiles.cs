@@ -2031,6 +2031,8 @@ public partial class StreamFlixController
         }
 
         Response.Headers["X-Content-Type-Options"] = "nosniff";
+        Response.Headers["X-Frame-Options"] = "DENY";
+        Response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
         Response.Headers["Content-Security-Policy"] = "default-src 'none'; sandbox";
         Response.Headers["Cache-Control"] = "private, no-cache";
         Response.Headers["ETag"] = etag;
@@ -2045,6 +2047,7 @@ public partial class StreamFlixController
 
     [HttpPost("Profiles/{profileId}/Avatar")]
     [AllowAnonymous]
+    [RequestSizeLimit(1_048_576)]
     [Produces(MediaTypeNames.Application.Json)]
     public async Task<ActionResult<object>> UploadProfileAvatar([FromRoute] string profileId, [FromBody] UploadProfileAvatarRequest? request)
     {

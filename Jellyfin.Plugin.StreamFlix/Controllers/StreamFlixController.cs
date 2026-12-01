@@ -350,10 +350,154 @@ public partial class StreamFlixController : ControllerBase
 
             config.EnableRichDetailBadges = request.EnableRichDetailBadges;
             config.EnableSkipIntro = request.EnableSkipIntro;
-            config.VisualPreset = NormalizeVisualPreset(request.VisualPreset);
-            config.CardDensity = NormalizeCardDensity(request.CardDensity);
-            config.UiScale = NormalizeUiScale(request.UiScale);
-            config.UiLanguage = NormalizeUiLanguage(request.UiLanguage);
+            if (request.EnableHoverVideoPreviews.HasValue)
+            {
+                config.EnableHoverVideoPreviews = request.EnableHoverVideoPreviews.Value;
+            }
+
+            if (request.EnableCommandPalette.HasValue)
+            {
+                config.EnableCommandPalette = request.EnableCommandPalette.Value;
+            }
+
+            if (request.EnableCollectionShowcase.HasValue)
+            {
+                config.EnableCollectionShowcase = request.EnableCollectionShowcase.Value;
+            }
+
+            if (request.EnableMyListTools.HasValue)
+            {
+                config.EnableMyListTools = request.EnableMyListTools.Value;
+            }
+
+            if (request.EnablePlayerExtras.HasValue)
+            {
+                config.EnablePlayerExtras = request.EnablePlayerExtras.Value;
+            }
+
+            if (request.AllowAutoSkipSegments.HasValue)
+            {
+                config.AllowAutoSkipSegments = request.AllowAutoSkipSegments.Value;
+            }
+
+            if (request.EnablePlayerChapterStrip.HasValue)
+            {
+                config.EnablePlayerChapterStrip = request.EnablePlayerChapterStrip.Value;
+            }
+
+            if (request.EnableSeerrReadyBadge.HasValue)
+            {
+                config.EnableSeerrReadyBadge = request.EnableSeerrReadyBadge.Value;
+            }
+
+            if (request.DismissedWelcomeV1Banner.HasValue)
+            {
+                config.DismissedWelcomeV1Banner = request.DismissedWelcomeV1Banner.Value;
+            }
+
+            if (request.EnableCustomClientApi.HasValue)
+            {
+                config.EnableCustomClientApi = request.EnableCustomClientApi.Value;
+            }
+
+            if (request.ClientApiAllowAuth.HasValue)
+            {
+                config.ClientApiAllowAuth = request.ClientApiAllowAuth.Value;
+            }
+
+            if (request.ClientApiAllowDiscovery.HasValue)
+            {
+                config.ClientApiAllowDiscovery = request.ClientApiAllowDiscovery.Value;
+            }
+
+            if (request.ClientApiAllowSegments.HasValue)
+            {
+                config.ClientApiAllowSegments = request.ClientApiAllowSegments.Value;
+            }
+
+            if (request.ClientApiAllowProfileSync.HasValue)
+            {
+                config.ClientApiAllowProfileSync = request.ClientApiAllowProfileSync.Value;
+            }
+
+            if (request.ClientApiAllowWatchParty.HasValue)
+            {
+                config.ClientApiAllowWatchParty = request.ClientApiAllowWatchParty.Value;
+            }
+
+            if (request.ClientApiAllowSeerr.HasValue)
+            {
+                config.ClientApiAllowSeerr = request.ClientApiAllowSeerr.Value;
+            }
+
+            if (request.CustomClientAllowedOrigins != null)
+            {
+                config.CustomClientAllowedOrigins = NormalizeClientAllowedOrigins(request.CustomClientAllowedOrigins);
+            }
+
+            var prevPreset = NormalizeVisualPreset(config.VisualPreset);
+            var prevDensity = NormalizeCardDensity(config.CardDensity);
+            var prevScale = NormalizeUiScale(config.UiScale);
+            var prevLang = NormalizeUiLanguage(config.UiLanguage);
+
+            var nextPreset = NormalizeVisualPreset(request.VisualPreset);
+            var nextDensity = NormalizeCardDensity(request.CardDensity);
+            var nextScale = NormalizeUiScale(request.UiScale);
+            var nextLang = NormalizeUiLanguage(request.UiLanguage);
+
+            config.VisualPreset = nextPreset;
+            config.CardDensity = nextDensity;
+            config.UiScale = nextScale;
+            config.UiLanguage = nextLang;
+
+            var forceResetVis = request.ResetVisualOverrides == true;
+            if (forceResetVis
+                || !string.Equals(prevScale, nextScale, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(prevDensity, nextDensity, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(prevPreset, nextPreset, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(prevLang, nextLang, StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (var p in config.Profiles)
+                {
+                    if (p == null || !p.UiPrefsCustomized)
+                    {
+                        continue;
+                    }
+
+                    if (forceResetVis || !string.Equals(prevScale, nextScale, StringComparison.OrdinalIgnoreCase))
+                    {
+                        p.UiScaleOverride = string.Empty;
+                    }
+
+                    if (forceResetVis || !string.Equals(prevDensity, nextDensity, StringComparison.OrdinalIgnoreCase))
+                    {
+                        p.CardDensityOverride = string.Empty;
+                    }
+
+                    if (forceResetVis || !string.Equals(prevPreset, nextPreset, StringComparison.OrdinalIgnoreCase))
+                    {
+                        p.VisualPresetOverride = string.Empty;
+                    }
+
+                    if (forceResetVis || !string.Equals(prevLang, nextLang, StringComparison.OrdinalIgnoreCase))
+                    {
+                        p.UiLanguageOverride = string.Empty;
+                    }
+
+                    var hasAnyRemainingCustom = !string.IsNullOrWhiteSpace(p.VisualPresetOverride)
+                        || !string.IsNullOrWhiteSpace(p.CardDensityOverride)
+                        || !string.IsNullOrWhiteSpace(p.UiScaleOverride)
+                        || !string.IsNullOrWhiteSpace(p.UiLanguageOverride)
+                        || (p.CustomHomeRowOrder != null && p.CustomHomeRowOrder.Count > 0)
+                        || (p.CustomHomeHiddenRows != null && p.CustomHomeHiddenRows.Count > 0)
+                        || (p.CustomNavHiddenBuiltIns != null && p.CustomNavHiddenBuiltIns.Count > 0)
+                        || p.CustomNavLibrariesConfigured;
+                    if (!hasAnyRemainingCustom)
+                    {
+                        p.UiPrefsCustomized = false;
+                    }
+                }
+            }
             config.MigratedHeroYouTubeTrailers = true;
             if (request.HomeRowOrder != null)
             {
@@ -890,6 +1034,15 @@ public partial class StreamFlixController : ControllerBase
             allowHeroTrailerAudio = config.AllowHeroTrailerAudio,
             enableRichDetailBadges = config.EnableRichDetailBadges,
             enableSkipIntro = config.EnableSkipIntro,
+            enableHoverVideoPreviews = config.EnableHoverVideoPreviews,
+            enableCommandPalette = config.EnableCommandPalette,
+            enableCollectionShowcase = config.EnableCollectionShowcase,
+            enableMyListTools = config.EnableMyListTools,
+            enablePlayerExtras = config.EnablePlayerExtras,
+            allowAutoSkipSegments = config.AllowAutoSkipSegments,
+            enablePlayerChapterStrip = config.EnablePlayerChapterStrip,
+            enableSeerrReadyBadge = config.EnableSeerrReadyBadge,
+            enableCustomClientApi = config.EnableCustomClientApi,
             visualPreset = NormalizeVisualPreset(config.VisualPreset),
             cardDensity = NormalizeCardDensity(config.CardDensity),
             uiScale = NormalizeUiScale(config.UiScale),
@@ -964,6 +1117,32 @@ public partial class StreamFlixController : ControllerBase
             "ar" => "ar",
             _ => "auto",
         };
+    }
+
+    internal static string NormalizeAutoSkipIntroMode(string? raw)
+    {
+        var clean = (raw ?? string.Empty).Trim().ToLowerInvariant();
+        return clean switch
+        {
+            "intro" => "intro",
+            "intro_recap" => "intro_recap",
+            _ => "off",
+        };
+    }
+
+    internal static List<string> NormalizeClientAllowedOrigins(IEnumerable<string?>? raw)
+    {
+        if (raw == null)
+        {
+            return new List<string>();
+        }
+
+        return raw
+            .Select(StreamFlixSameOriginGuardAttribute.NormalizeOriginEntry)
+            .Where(o => !string.IsNullOrEmpty(o))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(32)
+            .ToList();
     }
 
     internal static List<string> NormalizeNavHiddenBuiltIns(IEnumerable<string?>? raw)
@@ -1099,6 +1278,23 @@ public partial class StreamFlixController : ControllerBase
             seerrAllowKids = config.SeerrAllowKids,
             seerrAllowGuests = config.SeerrAllowGuests,
             allowSelfSignedSeerrCerts = config.AllowSelfSignedSeerrCerts,
+            enableHoverVideoPreviews = config.EnableHoverVideoPreviews,
+            enableCommandPalette = config.EnableCommandPalette,
+            enableCollectionShowcase = config.EnableCollectionShowcase,
+            enableMyListTools = config.EnableMyListTools,
+            enablePlayerExtras = config.EnablePlayerExtras,
+            allowAutoSkipSegments = config.AllowAutoSkipSegments,
+            enablePlayerChapterStrip = config.EnablePlayerChapterStrip,
+            enableSeerrReadyBadge = config.EnableSeerrReadyBadge,
+            dismissedWelcomeV1Banner = config.DismissedWelcomeV1Banner,
+            enableCustomClientApi = config.EnableCustomClientApi,
+            clientApiAllowAuth = config.ClientApiAllowAuth,
+            clientApiAllowDiscovery = config.ClientApiAllowDiscovery,
+            clientApiAllowSegments = config.ClientApiAllowSegments,
+            clientApiAllowProfileSync = config.ClientApiAllowProfileSync,
+            clientApiAllowWatchParty = config.ClientApiAllowWatchParty,
+            clientApiAllowSeerr = config.ClientApiAllowSeerr,
+            customClientAllowedOrigins = NormalizeClientAllowedOrigins(config.CustomClientAllowedOrigins),
             setupWizardCompleted = config.SetupWizardCompleted,
         };
     }

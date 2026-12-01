@@ -1,7 +1,7 @@
 ---
 name: "StreamFlix"
 guid: "7cc1a505-91f6-4661-b4f9-7eee8be33b19"
-version: "1.0.0.8"
+version: "1.0.0.9"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
 owner: "StreamFlix"
@@ -20,4 +20,4 @@ imageUrl: "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/
 artifacts:
   - "Jellyfin.Plugin.StreamFlix.dll"
 changelog: >
-  - v1.0.6-rc.6 (1.0.0.8 — 1.0-dev Pre-Release): Match Hover Preview Play/Resume button shape to Hero buttons and prevent action button clipping on narrow Top 10 cards (#39); lock Hero Film/Series kicker & action buttons to consistent vertical coordinates across slides and eliminate the 10px top-bar jump between Hero and Hero-less tabs (#40).
+  - v1.0.6-rc.7 (1.0.0.9 — Official StreamFlix 1.0 Feature Freeze): Official Feature Freeze for the 1.0 update — all remaining pre-1.0 releases will focus strictly on stability and security improvements. Adds Custom Client REST API (/StreamFlix/Api/v1) with 6 granular scopes & strict Origin/CORS defense, Hover Video Previews, Ctrl+K Command Palette, Franchise Collection Timelines, Custom Photo Avatars, Player Speed/Sleep/PiP & Chapters, Proxy/fail2ban Config Generator, GitHub Wiki documentation, and fixes for UI Size switching, multi-season Seerr modal footer, and Hero progress animation & post-playback sync.

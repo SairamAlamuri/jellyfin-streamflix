@@ -1807,6 +1807,28 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
         assert.match(css05, /\.streamflix-hero-content-slot\s*\{\s*min-height:\s*252px;\s*\}/, 'Phone hero content slot must define responsive min-height (#40)');
 
         console.log('[PASS] v1.0.6-rc.6 UI Repolish + All 14 GitHub Issues (#27 through #40) verified');
+
+        // 11. v1.0.6-rc.7 (1.0 Feature Freeze) checks: Custom Client API v1, GitHub Wiki Error Docs, Seerr Pinned Footer, UI Size Switcher & Hero Progress Sync
+        assert.match(configHtmlV1, /id="EnableCustomClientApi"/, 'Admin Console must expose Custom Client API v1 master toggle');
+        assert.match(configHtmlV1, /id="ClientApiScopesDetails"/, 'Admin Console must group Client API scopes inside a calm collapsible <details> drawer');
+        assert.match(configHtmlV1, /id="StreamFlixOpenProxyGenBtn"/, 'Admin Console System & Backup must expose Reverse Proxy & fail2ban Config Generator');
+        assert.doesNotMatch(configHtmlV1, /inside the plugin binary/i, 'Admin Console must not state that error docs are omitted from the plugin binary');
+        assert.doesNotMatch(combinedJs, /inside the plugin binary/i, 'Client JS must not state that error docs are omitted from the plugin binary');
+        assert.match(combinedJs, /https:\/\/github\.com\/streamflix-dev\/jellyfin-streamflix\/wiki\/Error-Codes/, 'Client error links must point to the official GitHub Wiki Error-Codes page');
+        assert.match(css07, /#bfx-seerr-modal-root\s*\{[\s\S]*?display:\s*flex;[\s\S]*?flex-direction:\s*column;[\s\S]*?max-height:\s*88vh;/, 'Seerr Request Modal root must be a bounded flex column so the Request button never clips off-screen');
+        assert.match(css07, /\.bfx-seerr-foot\s*\{[\s\S]*?flex:\s*none;/, 'Seerr Request Modal footer (.bfx-seerr-foot) must remain pinned at the bottom');
+        assert.match(combinedJs, /data-bfx-quick-uiscale="/, 'User Settings Hub must expose inline Standard | Large UI Size switcher pills');
+        assert.match(combinedJs, /function syncPostPlaybackHubProgress\b/, 'Exiting playback must immediately sync PlaybackPositionTicks back to Hero & Continue Watching');
+        assert.doesNotMatch(combinedJs, /if\s*\(intervalMs\s*<=\s*0\s*\|\|\s*prefersReducedMotion\(\)\)/, 'Hero progress timer must not freeze at 0% when OS reduced-motion is active');
+
+        const wikiErrorDocsMd = fs.readFileSync(path.join(cssDir, '../../../docs/wiki/Error-Codes.md'), 'utf8');
+        for (const wikiCode of ['SF-BOOT-001', 'SF-PROF-308', 'SF-API-901', 'SF-API-902', 'SF-API-903', 'SF-API-904', 'SF-API-905']) {
+            assert.match(wikiErrorDocsMd, new RegExp('^##\\s+' + wikiCode + '\\b', 'm'), 'docs/wiki/Error-Codes.md must include heading anchor for ' + wikiCode);
+        }
+        const readmeMd = fs.readFileSync(path.join(cssDir, '../../../README.md'), 'utf8');
+        assert.doesNotMatch(readmeMd, /^##\s+SF-BOOT-001\b/m, 'README.md must link to GitHub Wiki Error-Codes rather than embedding raw SF-* tables');
+        assert.match(readmeMd, /Feature Freeze/i, 'README.md must document the 1.0 Feature Freeze');
+        console.log('[PASS] v1.0.6-rc.7 (1.0 Feature Freeze) Client API v1, GitHub Wiki, Seerr Footer, UI Size & Hero Progress checks verified');
     }
 }
 

@@ -157,6 +157,7 @@
             midnight: 'Prime Midnight'
         };
         var activePresetLabel = presetLabelMap[visPrefs.preset] || 'Netflix Classic';
+        var curScale = visPrefs.uiScale === 'large' ? 'large' : 'standard';
         return ''
             + '<div class="bfx-prefs-group" data-bfx-group="appearance">'
             + '  <div class="bfx-prefs-group-label">Appearance &amp; Home</div>'
@@ -172,6 +173,19 @@
             + '      <div class="bfx-prefs-row-trail">'
             + '        <span class="bfx-prefs-status-pill is-on" data-bfx-vis-preset-pill="1">' + escapeHtml(activePresetLabel) + '</span>'
             + '        <span class="bfx-prefs-row-chev" aria-hidden="true">' + icon('chevronRight') + '</span>'
+            + '      </div>'
+            + '    </div>'
+            + '    <div class="bfx-prefs-feature-card" data-bfx-uiscale-row="1">'
+            + '      <div class="bfx-prefs-feature-ico">' + icon('tv') + '</div>'
+            + '      <div class="bfx-prefs-feature-copy">'
+            + '        <div class="bfx-prefs-feature-title-row">'
+            + '          <span class="bfx-prefs-feature-title">' + escapeHtml(sfT('ui_size')) + '</span>'
+            + '        </div>'
+            + '        <div class="bfx-prefs-feature-desc">Switch between Standard and Large interface scaling immediately</div>'
+            + '      </div>'
+            + '      <div class="bfx-prefs-row-trail bfx-prefs-inline-pills">'
+            + '        <button type="button" class="bfx-density-pill' + (curScale !== 'large' ? ' is-active' : '') + '" data-bfx-quick-uiscale="standard">' + escapeHtml(sfT('ui_size_standard')) + '</button>'
+            + '        <button type="button" class="bfx-density-pill' + (curScale === 'large' ? ' is-active' : '') + '" data-bfx-quick-uiscale="large">' + escapeHtml(sfT('ui_size_large')) + '</button>'
             + '      </div>'
             + '    </div>'
             + '    <div class="bfx-prefs-feature-card" data-bfx-hub-card="1">'
@@ -192,10 +206,10 @@
             + '        <div class="bfx-prefs-feature-title-row">'
             + '          <span class="bfx-prefs-feature-title">Diagnostics &amp; Error Code Guide</span>'
             + '        </div>'
-            + '        <div class="bfx-prefs-feature-desc">Open official SF-* error documentation on GitHub</div>'
+            + '        <div class="bfx-prefs-feature-desc">Open official SF-* error documentation in the GitHub Wiki</div>'
             + '      </div>'
             + '      <div class="bfx-prefs-row-trail">'
-            + '        <span class="bfx-prefs-status-pill">GitHub &#8599;</span>'
+            + '        <span class="bfx-prefs-status-pill">Wiki &#8599;</span>'
             + '        <span class="bfx-prefs-row-chev" aria-hidden="true">' + icon('chevronRight') + '</span>'
             + '      </div>'
             + '    </div>'
@@ -263,6 +277,25 @@
                     }
                 });
             }
+        });
+
+        Array.prototype.forEach.call(container.querySelectorAll('[data-bfx-quick-uiscale]'), function (sBtn) {
+            if (sBtn.getAttribute('data-bfx-bound') === '1') {
+                return;
+            }
+            sBtn.setAttribute('data-bfx-bound', '1');
+            sBtn.addEventListener('click', function (ev) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                var targetScale = sBtn.getAttribute('data-bfx-quick-uiscale') === 'large' ? 'large' : 'standard';
+                if (typeof setQuickProfileUiScale === 'function') {
+                    setQuickProfileUiScale(targetScale);
+                }
+                Array.prototype.forEach.call(document.querySelectorAll('[data-bfx-quick-uiscale]'), function (b) {
+                    b.classList.toggle('is-active', b.getAttribute('data-bfx-quick-uiscale') === targetScale);
+                });
+                showToast('UI Size set to ' + (targetScale === 'large' ? sfT('ui_size_large') : sfT('ui_size_standard')) + '.', 'success');
+            });
         });
 
         Array.prototype.forEach.call(container.querySelectorAll('[data-bfx-customize-nav="1"]'), function (navCard) {

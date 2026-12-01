@@ -242,6 +242,20 @@
                         </div>
                     </div>
 
+                    <div class="bfx-subbox hide" id="StreamFlixWelcomeV1Banner" style="border-color:rgba(229,9,20,.42); background:linear-gradient(135deg, rgba(229,9,20,.14) 0%, rgba(20,20,28,.9) 100%); margin-bottom:14px;">
+                        <div class="bfx-row" style="justify-content:space-between; align-items:center; gap:12px;">
+                            <div style="flex:1; min-width:220px;">
+                                <div style="font-weight:800; font-size:1.02em; margin-bottom:3px;">✦ Welcome to StreamFlix 1.0</div>
+                                <div class="fieldDescription" style="margin:0;">New in 1.0: Custom Photo Avatars, <code>Ctrl+K</code> Quick Jump, Player Speed &amp; Sleep Timer, Chapters Drawer, Reverse Proxy Wizard, and the hardened <code>/StreamFlix/Api/v1</code> Custom Client API.</div>
+                            </div>
+                            <div class="bfx-row" style="gap:8px;">
+                                <button type="button" class="bfx-btn bfx-btn-sm" id="StreamFlixJumpClientApiBtn">Client API v1 →</button>
+                                <button type="button" class="bfx-btn bfx-btn-sm" id="StreamFlixJumpProxyWizardBtn">Proxy &amp; fail2ban</button>
+                                <button type="button" class="bfx-btn bfx-btn-sm" id="StreamFlixDismissV1BannerBtn" title="Dismiss banner">Dismiss</button>
+                            </div>
+                        </div>
+                    </div>
+
                     <div class="bfx-cards">
                         <button type="button" class="bfx-card" data-jump-tab="profiles">
                             <div class="bfx-card-label">Profiles</div>
@@ -590,6 +604,65 @@
                                     </label>
                                     <div class="fieldDescription checkboxFieldDescription">Shows an animated glass Skip pill with countdown and <code>S</code> shortcut whenever segment markers are available.</div>
                                 </div>
+
+                                <details class="bfx-details" id="DiscoveryAndPlayerExtrasDetails" style="margin-top:12px;">
+                                    <summary>
+                                        <span>Browsing, Discovery &amp; Player Experience Controls (7 options)</span>
+                                        <span class="bfx-pill ok" id="ExtrasSummaryPill">7 Enabled</span>
+                                    </summary>
+                                    <div class="fieldDescription" style="margin:0 0 10px;">Fine-tune optional StreamFlix 1.0 browsing and playback enhancements without cluttering everyday settings.</div>
+                                    <div class="bfx-grid-2">
+                                        <div class="checkboxContainer checkboxContainer-withDescription" style="margin:0;">
+                                            <label class="emby-checkbox-label">
+                                                <input id="EnableHoverVideoPreviews" type="checkbox" is="emby-checkbox" checked />
+                                                <span>Muted trailer video in desktop hover cards</span>
+                                            </label>
+                                            <div class="fieldDescription checkboxFieldDescription">Plays a quiet trailer preview inside hovered poster cards on desktop.</div>
+                                        </div>
+                                        <div class="checkboxContainer checkboxContainer-withDescription" style="margin:0;">
+                                            <label class="emby-checkbox-label">
+                                                <input id="EnableCommandPalette" type="checkbox" is="emby-checkbox" checked />
+                                                <span><code>Ctrl+K</code> Quick Jump &amp; <code>?</code> keyboard guide</span>
+                                            </label>
+                                            <div class="fieldDescription checkboxFieldDescription">Instant keyboard navigation to titles, categories, profiles, and settings.</div>
+                                        </div>
+                                        <div class="checkboxContainer checkboxContainer-withDescription" style="margin:0;">
+                                            <label class="emby-checkbox-label">
+                                                <input id="EnableCollectionShowcase" type="checkbox" is="emby-checkbox" checked />
+                                                <span>Franchise Collection Timeline &amp; Marathon Shuffle</span>
+                                            </label>
+                                            <div class="fieldDescription checkboxFieldDescription">Upgrades BoxSet collections with chronological timelines and Next Unwatched badges.</div>
+                                        </div>
+                                        <div class="checkboxContainer checkboxContainer-withDescription" style="margin:0;">
+                                            <label class="emby-checkbox-label">
+                                                <input id="EnableMyListTools" type="checkbox" is="emby-checkbox" checked />
+                                                <span>My List filter pills &amp; Manage Continue Watching</span>
+                                            </label>
+                                            <div class="fieldDescription checkboxFieldDescription">Adds Movie/Show/Unwatched filters to My List and 1-click Continue Watching cleanup.</div>
+                                        </div>
+                                        <div class="checkboxContainer checkboxContainer-withDescription" style="margin:0;">
+                                            <label class="emby-checkbox-label">
+                                                <input id="EnablePlayerExtras" type="checkbox" is="emby-checkbox" checked />
+                                                <span>Player playback speed, sleep timer &amp; PiP</span>
+                                            </label>
+                                            <div class="fieldDescription checkboxFieldDescription">Adds <code>0.75×–2×</code> speed control, sleep timer, and Picture-in-Picture to the video OSD.</div>
+                                        </div>
+                                        <div class="checkboxContainer checkboxContainer-withDescription" style="margin:0;">
+                                            <label class="emby-checkbox-label">
+                                                <input id="AllowAutoSkipSegments" type="checkbox" is="emby-checkbox" checked />
+                                                <span>Allow per-profile Auto-Skip Intros &amp; Recaps</span>
+                                            </label>
+                                            <div class="fieldDescription checkboxFieldDescription">Lets profiles opt into automatic intro/recap skipping with a 4.5s Undo pill.</div>
+                                        </div>
+                                        <div class="checkboxContainer checkboxContainer-withDescription" style="margin:0;">
+                                            <label class="emby-checkbox-label">
+                                                <input id="EnablePlayerChapterStrip" type="checkbox" is="emby-checkbox" checked />
+                                                <span>Visual Chapters tab in slide-in player drawer</span>
+                                            </label>
+                                            <div class="fieldDescription checkboxFieldDescription">Displays interactive chapter timestamps and thumbnails during playback.</div>
+                                        </div>
+                                    </div>
+                                </details>
                             </div>
                         </div>
                     </div>
@@ -984,6 +1057,14 @@
                                     <div class="fieldDescription checkboxFieldDescription">Off by default so guests can watch your existing library without queuing downloads unless permitted.</div>
                                 </div>
 
+                                <div class="checkboxContainer checkboxContainer-withDescription">
+                                    <label class="emby-checkbox-label">
+                                        <input id="EnableSeerrReadyBadge" type="checkbox" is="emby-checkbox" checked />
+                                        <span>Show &ldquo;Ready&rdquo; badge in Account Menu when requested titles arrive in Jellyfin</span>
+                                    </label>
+                                    <div class="fieldDescription checkboxFieldDescription">Highlights newly fulfilled requests until opened in Media Requests.</div>
+                                </div>
+
                                 <div class="checkboxContainer checkboxContainer-withDescription" style="margin-bottom:0;">
                                     <label class="emby-checkbox-label">
                                         <input id="AllowSelfSignedSeerrCerts" name="AllowSelfSignedSeerrCerts" type="checkbox" is="emby-checkbox" />
@@ -991,6 +1072,89 @@
                                     </label>
                                     <div class="fieldDescription checkboxFieldDescription">Off by default (strict TLS verification). Enable only if your internal Seerr reverse proxy uses a self-signed certificate.</div>
                                 </div>
+                            </div>
+                        </div>
+
+                        <div class="bfx-subbox" id="StreamFlixClientApiSection">
+                            <div class="bfx-row" style="justify-content:space-between; align-items:center; margin-bottom:6px;">
+                                <div class="bfx-row" style="gap:8px;">
+                                    <div class="bfx-subbox-title" style="margin:0;">Custom Client &amp; Third-Party App API (<code>/StreamFlix/Api/v1</code>)</div>
+                                    <span class="bfx-pill ok" id="ClientApiSectionPill">Enabled</span>
+                                </div>
+                                <a class="bfx-btn bfx-btn-sm" href="https://github.com/streamflix-dev/jellyfin-streamflix/wiki/Custom-Client-API" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">GitHub Wiki API Guide &#8599;</a>
+                            </div>
+
+                            <div class="checkboxContainer checkboxContainer-withDescription" style="margin:6px 0 8px;">
+                                <label class="emby-checkbox-label">
+                                    <input id="EnableCustomClientApi" type="checkbox" is="emby-checkbox" checked />
+                                    <span>Enable StreamFlix Custom Client API for native TV, mobile &amp; desktop apps</span>
+                                </label>
+                                <div class="fieldDescription checkboxFieldDescription">Provides authenticated endpoints for QR pairing, OIDC PKCE relay, Guest Passes, unified Skip Intro segments, Cinema Hub discovery, Watch Together, and Seerr requests.</div>
+                            </div>
+
+                            <div id="ClientApiConfigBody">
+                                <div class="fieldDescription" style="margin-bottom:4px;">Base API endpoint for custom clients</div>
+                                <div class="bfx-uri" style="margin-bottom:10px;">
+                                    <code id="StreamFlixClientApiBaseUri">…/StreamFlix/Api/v1</code>
+                                    <button type="button" class="bfx-btn bfx-btn-sm" data-copy="StreamFlixClientApiBaseUri">Copy URL</button>
+                                </div>
+
+                                <details class="bfx-details" id="ClientApiScopesDetails">
+                                    <summary>
+                                        <span>API Endpoint Scopes &amp; Browser CORS Allowlist</span>
+                                        <span class="bfx-pill ok" id="ClientApiScopesPill">6 / 6 Scopes</span>
+                                    </summary>
+                                    <div class="fieldDescription" style="margin:0 0 10px;">Toggle individual API capabilities independently. Native mobile, TV, and desktop apps authenticate with <code>X-Emby-Token</code> or <code>X-StreamFlix-Session</code> and do not need CORS origins.</div>
+                                    <div class="bfx-grid-2" style="margin-bottom:12px;">
+                                        <div class="checkboxContainer checkboxContainer-withDescription" style="margin:0;">
+                                            <label class="emby-checkbox-label">
+                                                <input id="ClientApiAllowAuth" type="checkbox" is="emby-checkbox" checked />
+                                                <span>Auth, Phone QR Pairing, OIDC &amp; Guest Passes</span>
+                                            </label>
+                                            <div class="fieldDescription checkboxFieldDescription"><code>/Auth/*</code> &amp; <code>/Profiles/{id}/Activate</code></div>
+                                        </div>
+                                        <div class="checkboxContainer checkboxContainer-withDescription" style="margin:0;">
+                                            <label class="emby-checkbox-label">
+                                                <input id="ClientApiAllowSegments" type="checkbox" is="emby-checkbox" checked />
+                                                <span>Unified Skip Intro / Recap / Credits Segments</span>
+                                            </label>
+                                            <div class="fieldDescription checkboxFieldDescription"><code>/Items/{id}/Segments</code> (MediaSegments + Intro Skipper + Chapters)</div>
+                                        </div>
+                                        <div class="checkboxContainer checkboxContainer-withDescription" style="margin:0;">
+                                            <label class="emby-checkbox-label">
+                                                <input id="ClientApiAllowDiscovery" type="checkbox" is="emby-checkbox" checked />
+                                                <span>Cinema Hub, Hero, Top 10, Collections &amp; Trailers</span>
+                                            </label>
+                                            <div class="fieldDescription checkboxFieldDescription"><code>/Discovery/*</code> &amp; <code>/Items/{id}/Trailer</code></div>
+                                        </div>
+                                        <div class="checkboxContainer checkboxContainer-withDescription" style="margin:0;">
+                                            <label class="emby-checkbox-label">
+                                                <input id="ClientApiAllowProfileSync" type="checkbox" is="emby-checkbox" checked />
+                                                <span>Profile Sync &amp; PIN Verification</span>
+                                            </label>
+                                            <div class="fieldDescription checkboxFieldDescription"><code>/Profiles/Me/Preferences</code> &amp; <code>VerifyPin</code></div>
+                                        </div>
+                                        <div class="checkboxContainer checkboxContainer-withDescription" style="margin:0;">
+                                            <label class="emby-checkbox-label">
+                                                <input id="ClientApiAllowWatchParty" type="checkbox" is="emby-checkbox" checked />
+                                                <span>Cross-Device Watch Together Sync</span>
+                                            </label>
+                                            <div class="fieldDescription checkboxFieldDescription"><code>/WatchParty/Rooms|Create|Join|Sync|Leave</code></div>
+                                        </div>
+                                        <div class="checkboxContainer checkboxContainer-withDescription" style="margin:0;">
+                                            <label class="emby-checkbox-label">
+                                                <input id="ClientApiAllowSeerr" type="checkbox" is="emby-checkbox" checked />
+                                                <span>Keyless Seerr Search &amp; Media Requests</span>
+                                            </label>
+                                            <div class="fieldDescription checkboxFieldDescription"><code>/Seerr/Search|Requests|Details|Request</code></div>
+                                        </div>
+                                    </div>
+                                    <div class="inputContainer" style="margin:0;">
+                                        <label class="inputLabel inputLabelUnfocused" for="CustomClientAllowedOrigins">Explicit Browser CORS Origins (optional — one <code>https://origin</code> per line)</label>
+                                        <textarea id="CustomClientAllowedOrigins" rows="2" class="emby-textarea" style="width:100%; box-sizing:border-box; border-radius:8px; background:rgba(0,0,0,.3); color:#fff; border:1px solid rgba(255,255,255,.16); padding:8px 10px; font-family:monospace; font-size:.86em;" placeholder="https://tv.example.com"></textarea>
+                                        <div class="fieldDescription">Leave blank unless hosting a standalone browser web app on a separate domain. Wildcards (<code>*</code>) are never permitted.</div>
+                                    </div>
+                                </details>
                             </div>
                         </div>
                     </div>
@@ -1068,14 +1232,26 @@
                                 <span class="bfx-pill">Safe Preview</span>
                             </div>
                         </div>
+
+                        <div class="bfx-subbox" id="StreamFlixProxyGenSubbox">
+                            <div class="bfx-row" style="justify-content:space-between; align-items:center; gap:12px;">
+                                <div style="flex:1; min-width:220px;">
+                                    <div class="bfx-subbox-title" style="margin:0 0 4px;">Reverse Proxy &amp; <code>fail2ban</code> Hardening Snippets</div>
+                                    <div class="fieldDescription" style="margin:0;">Generate ready-to-paste <strong>Nginx</strong>, <strong>Caddy</strong>, <strong>Traefik</strong>, and <strong>fail2ban</strong> configurations pre-filled with your detected server origin and subpath.</div>
+                                </div>
+                                <div class="bfx-row">
+                                    <button type="button" class="bfx-btn" id="StreamFlixOpenProxyGenBtn">📋 Generate Proxy &amp; fail2ban Config</button>
+                                </div>
+                            </div>
+                        </div>
                     </div>
 
-                    <!-- 7. Error Code Reference & Issue Reporter (External GitHub Redirect) -->
+                    <!-- 7. Error Code Reference & Issue Reporter (External GitHub Wiki Redirect) -->
                     <div class="bfx-section bfx-tab-hidden" id="StreamFlixErrorsSection" data-cfg-section="errors">
                         <div class="bfx-section-head">
                             <div>
                                 <h3>Error Code Reference &amp; Issue Reporting</h3>
-                                <div class="fieldDescription">All <code>SF-*</code> error code explanations and troubleshooting guides are hosted in the official StreamFlix GitHub repository rather than stored inside the plugin binary.</div>
+                                <div class="fieldDescription">All <code>SF-*</code> error code explanations and troubleshooting guides are available in the official StreamFlix GitHub Wiki.</div>
                             </div>
                             <button type="button" class="bfx-btn" id="StreamFlixCopyServerDiagBtn">📋 Copy Server Diagnostic Summary</button>
                         </div>
@@ -1083,12 +1259,12 @@
                         <div class="bfx-subbox" style="margin-top:6px;">
                             <div class="bfx-row" style="justify-content:space-between; align-items:flex-end; gap:12px; flex-wrap:wrap;">
                                 <div style="flex:1; min-width:240px;">
-                                    <label class="inputLabel inputLabelUnfocused" for="StreamFlixErrorSearchInput">Jump to a specific <code>SF-*</code> error code on GitHub (optional)</label>
-                                    <input id="StreamFlixErrorSearchInput" type="text" is="emby-input" placeholder="e.g. SF-OIDC-208, SF-PIN-312, SF-SEERR-402, SF-UI-801" autocomplete="off" />
+                                    <label class="inputLabel inputLabelUnfocused" for="StreamFlixErrorSearchInput">Jump to a specific <code>SF-*</code> error code in the GitHub Wiki (optional)</label>
+                                    <input id="StreamFlixErrorSearchInput" type="text" is="emby-input" placeholder="e.g. SF-OIDC-208, SF-PIN-312, SF-API-903, SF-UI-801" autocomplete="off" />
                                 </div>
                                 <div class="bfx-row" style="gap:8px;">
-                                    <button type="button" class="bfx-btn bfx-btn-red" id="StreamFlixOpenGitHubErrorsBtn">Open Error Reference on GitHub &#8599;</button>
-                                    <a class="bfx-btn" id="StreamFlixDirectGitHubErrorsLink" href="https://github.com/streamflix-dev/jellyfin-streamflix/blob/dev/docs/ERROR_CODES.md" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">View All Codes &#8599;</a>
+                                    <button type="button" class="bfx-btn bfx-btn-red" id="StreamFlixOpenGitHubErrorsBtn">Open Error Reference in Wiki &#8599;</button>
+                                    <a class="bfx-btn" id="StreamFlixDirectGitHubErrorsLink" href="https://github.com/streamflix-dev/jellyfin-streamflix/wiki/Error-Codes" target="_blank" rel="noopener noreferrer" style="text-decoration:none;">View All Codes &#8599;</a>
                                 </div>
                             </div>
                         </div>
@@ -1126,6 +1302,24 @@
                 <div class="bfx-uri"><code id="StreamFlixQrPassCode"></code><button type="button" class="bfx-btn bfx-btn-sm" data-copy="StreamFlixQrPassCode">Copy Code</button></div>
                 <div class="bfx-confirm-actions">
                     <button type="button" class="bfx-btn bfx-btn-red" id="StreamFlixQrCloseBtn">Done</button>
+                </div>
+            </div>
+        </div>
+
+        <div class="bfx-confirm-backdrop hide" id="StreamFlixProxyGenModal" role="dialog" aria-modal="true" aria-labelledby="StreamFlixProxyGenTitle">
+            <div class="bfx-confirm-dialog" style="max-width:680px;">
+                <h4 id="StreamFlixProxyGenTitle">Reverse Proxy &amp; fail2ban Config Generator</h4>
+                <p style="margin:4px 0 12px; opacity:.78; font-size:.88em;">Pre-filled for your server origin and subpath. Forwards HTTPS scheme, client IP, and WebSockets cleanly for OAuth/OIDC, Watch Together, and rate limiting.</p>
+                <div class="bfx-row" style="gap:6px; margin-bottom:10px;" id="StreamFlixProxyGenTabs">
+                    <button type="button" class="bfx-btn bfx-btn-sm bfx-btn-red" data-proxy-kind="nginx">Nginx</button>
+                    <button type="button" class="bfx-btn bfx-btn-sm" data-proxy-kind="caddy">Caddy</button>
+                    <button type="button" class="bfx-btn bfx-btn-sm" data-proxy-kind="traefik">Traefik</button>
+                    <button type="button" class="bfx-btn bfx-btn-sm" data-proxy-kind="fail2ban">fail2ban</button>
+                </div>
+                <pre id="StreamFlixProxyGenCode" style="background:rgba(0,0,0,.48); border:1px solid rgba(255,255,255,.14); border-radius:10px; padding:12px 14px; max-height:46vh; overflow:auto; font-family:ui-monospace,Consolas,monospace; font-size:.8em; line-height:1.45; color:#e5e7eb; white-space:pre;"></pre>
+                <div class="bfx-confirm-actions">
+                    <button type="button" class="bfx-btn" id="StreamFlixProxyGenCloseBtn">Close</button>
+                    <button type="button" class="bfx-btn bfx-btn-red" id="StreamFlixProxyGenCopyBtn">📋 Copy Snippet</button>
                 </div>
             </div>
         </div>
@@ -3360,6 +3554,16 @@
                     } catch (e) {
                         $('#StreamFlixOidcCallbackUri').textContent = window.location.origin + '/StreamFlix/Oidc/Callback';
                     }
+                    try {
+                        var apiBaseEl = $('#StreamFlixClientApiBaseUri');
+                        if (apiBaseEl) {
+                            apiBaseEl.textContent = new URL(ApiClient.getUrl('StreamFlix/Api/v1'), window.location.origin).href;
+                        }
+                    } catch (eApi) {
+                        if ($('#StreamFlixClientApiBaseUri')) {
+                            $('#StreamFlixClientApiBaseUri').textContent = window.location.origin + '/StreamFlix/Api/v1';
+                        }
+                    }
                 }
 
                 function loadProfiles() {
@@ -3407,6 +3611,27 @@
                     }
                     $('#EnableRichDetailBadges').checked = cfg.enableRichDetailBadges !== false;
                     $('#EnableSkipIntro').checked = cfg.enableSkipIntro !== false;
+                    $('#EnableHoverVideoPreviews').checked = cfg.enableHoverVideoPreviews !== false;
+                    $('#EnableCommandPalette').checked = cfg.enableCommandPalette !== false;
+                    $('#EnableCollectionShowcase').checked = cfg.enableCollectionShowcase !== false;
+                    $('#EnableMyListTools').checked = cfg.enableMyListTools !== false;
+                    $('#EnablePlayerExtras').checked = cfg.enablePlayerExtras !== false;
+                    $('#AllowAutoSkipSegments').checked = cfg.allowAutoSkipSegments !== false;
+                    $('#EnablePlayerChapterStrip').checked = cfg.enablePlayerChapterStrip !== false;
+                    $('#EnableSeerrReadyBadge').checked = cfg.enableSeerrReadyBadge !== false;
+                    $('#EnableCustomClientApi').checked = cfg.enableCustomClientApi !== false;
+                    $('#ClientApiAllowAuth').checked = cfg.clientApiAllowAuth !== false;
+                    $('#ClientApiAllowDiscovery').checked = cfg.clientApiAllowDiscovery !== false;
+                    $('#ClientApiAllowSegments').checked = cfg.clientApiAllowSegments !== false;
+                    $('#ClientApiAllowProfileSync').checked = cfg.clientApiAllowProfileSync !== false;
+                    $('#ClientApiAllowWatchParty').checked = cfg.clientApiAllowWatchParty !== false;
+                    $('#ClientApiAllowSeerr').checked = cfg.clientApiAllowSeerr !== false;
+                    $('#CustomClientAllowedOrigins').value = (cfg.customClientAllowedOrigins || []).join('\n');
+                    var v1Banner = $('#StreamFlixWelcomeV1Banner');
+                    if (v1Banner) {
+                        v1Banner.classList.toggle('hide', Boolean(cfg.dismissedWelcomeV1Banner));
+                    }
+                    syncExtrasAndClientApiUi();
                     $('#VisualPreset').value = cfg.visualPreset || 'netflix';
                     $('#CardDensity').value = cfg.cardDensity || 'standard';
                     $('#UiScale').value = cfg.uiScale || 'standard';
@@ -3737,6 +3962,189 @@
                     }
                 }
 
+                function parseOriginLines(text) {
+                    return String(text || '')
+                        .split(/[\r\n,;]+/)
+                        .map(function (s) { return s.trim(); })
+                        .filter(Boolean);
+                }
+
+                function syncExtrasAndClientApiUi() {
+                    var extraIds = [
+                        '#EnableHoverVideoPreviews', '#EnableCommandPalette', '#EnableCollectionShowcase',
+                        '#EnableMyListTools', '#EnablePlayerExtras', '#AllowAutoSkipSegments', '#EnablePlayerChapterStrip'
+                    ];
+                    var enCount = extraIds.filter(function (sel) { return Boolean($(sel) && $(sel).checked); }).length;
+                    setPill('ExtrasSummaryPill', enCount > 0 ? 'ok' : '', enCount + ' / ' + extraIds.length + ' Enabled');
+
+                    var apiOn = Boolean($('#EnableCustomClientApi') && $('#EnableCustomClientApi').checked);
+                    setPill('ClientApiSectionPill', apiOn ? 'ok' : '', apiOn ? 'Enabled' : 'Off');
+                    var apiBody = $('#ClientApiConfigBody');
+                    if (apiBody) {
+                        apiBody.classList.toggle('hide', !apiOn);
+                    }
+                    var scopeIds = [
+                        '#ClientApiAllowAuth', '#ClientApiAllowSegments', '#ClientApiAllowDiscovery',
+                        '#ClientApiAllowProfileSync', '#ClientApiAllowWatchParty', '#ClientApiAllowSeerr'
+                    ];
+                    var scCount = scopeIds.filter(function (sel) { return Boolean($(sel) && $(sel).checked); }).length;
+                    setPill('ClientApiScopesPill', scCount > 0 ? 'ok' : '', scCount + ' / ' + scopeIds.length + ' Scopes');
+                }
+
+                [
+                    '#EnableHoverVideoPreviews', '#EnableCommandPalette', '#EnableCollectionShowcase',
+                    '#EnableMyListTools', '#EnablePlayerExtras', '#AllowAutoSkipSegments', '#EnablePlayerChapterStrip',
+                    '#EnableCustomClientApi', '#ClientApiAllowAuth', '#ClientApiAllowSegments', '#ClientApiAllowDiscovery',
+                    '#ClientApiAllowProfileSync', '#ClientApiAllowWatchParty', '#ClientApiAllowSeerr'
+                ].forEach(function (sel) {
+                    var el = $(sel);
+                    if (el) {
+                        el.addEventListener('change', syncExtrasAndClientApiUi);
+                    }
+                });
+
+                if ($('#StreamFlixDismissV1BannerBtn')) {
+                    $('#StreamFlixDismissV1BannerBtn').addEventListener('click', function () {
+                        var b = $('#StreamFlixWelcomeV1Banner');
+                        if (b) { b.classList.add('hide'); }
+                        saveAdminConfigPayload({ dismissedWelcomeV1Banner: true }, true).catch(function () {});
+                    });
+                }
+                if ($('#StreamFlixJumpClientApiBtn')) {
+                    $('#StreamFlixJumpClientApiBtn').addEventListener('click', function () {
+                        setConfigTab('features');
+                        var sec = $('#StreamFlixClientApiSection');
+                        if (sec && sec.scrollIntoView) { sec.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+                    });
+                }
+
+                var activeProxyKind = 'nginx';
+                function buildProxySnippet(kind) {
+                    var host = window.location.hostname || 'media.example.com';
+                    var sub = '';
+                    try {
+                        var u = new URL(ApiClient.getUrl('StreamFlix/PublicConfig'), window.location.origin);
+                        var idx = u.pathname.indexOf('/StreamFlix/');
+                        sub = idx > 0 ? u.pathname.slice(0, idx) : '';
+                    } catch (e) {}
+                    var pathPrefix = sub || '';
+                    if (kind === 'caddy') {
+                        return host + ' {\n'
+                            + '    encode zstd gzip\n'
+                            + (pathPrefix
+                                ? ('    handle ' + pathPrefix + '* {\n        reverse_proxy 127.0.0.1:8096\n    }\n')
+                                : '    reverse_proxy 127.0.0.1:8096\n')
+                            + '    header {\n'
+                            + '        Strict-Transport-Security "max-age=31536000; includeSubDomains"\n'
+                            + '        X-Content-Type-Options "nosniff"\n'
+                            + '        Referrer-Policy "strict-origin-when-cross-origin"\n'
+                            + '    }\n'
+                            + '}';
+                    }
+                    if (kind === 'traefik') {
+                        return 'http:\n'
+                            + '  routers:\n'
+                            + '    jellyfin-streamflix:\n'
+                            + '      rule: "Host(`' + host + '`)' + (pathPrefix ? (' && PathPrefix(`' + pathPrefix + '`)') : '') + '"\n'
+                            + '      entryPoints: [websecure]\n'
+                            + '      tls:\n'
+                            + '        certResolver: letsencrypt\n'
+                            + '      service: jellyfin-svc\n'
+                            + '  services:\n'
+                            + '    jellyfin-svc:\n'
+                            + '      loadBalancer:\n'
+                            + '        servers:\n'
+                            + '          - url: "http://127.0.0.1:8096"';
+                    }
+                    if (kind === 'fail2ban') {
+                        return '# /etc/fail2ban/filter.d/jellyfin-streamflix.conf\n'
+                            + '[Definition]\n'
+                            + 'failregex = ^.*Authentication request for .* has been denied \\(IP: "<HOST>"\\)\\..*$\n'
+                            + '            ^.*StreamFlix.*(?:rate.?limit|invalid_pin|SF-PIN-312|SF-AUTH-102).*<HOST>.*$\n'
+                            + 'ignoreregex =\n\n'
+                            + '# /etc/fail2ban/jail.d/jellyfin-streamflix.local\n'
+                            + '[jellyfin-streamflix]\n'
+                            + 'enabled  = true\n'
+                            + 'port     = http,https\n'
+                            + 'filter   = jellyfin-streamflix\n'
+                            + 'logpath  = /var/log/jellyfin/log_*.log\n'
+                            + 'maxretry = 6\n'
+                            + 'findtime = 600\n'
+                            + 'bantime  = 1800';
+                    }
+                    var loc = pathPrefix || '/';
+                    var wsLoc = (pathPrefix || '') + '/socket';
+                    return 'server {\n'
+                        + '    listen 443 ssl http2;\n'
+                        + '    server_name ' + host + ';\n\n'
+                        + '    client_max_body_size 20M;\n'
+                        + '    add_header X-Content-Type-Options "nosniff" always;\n'
+                        + '    add_header Referrer-Policy "strict-origin-when-cross-origin" always;\n\n'
+                        + '    location ' + loc + ' {\n'
+                        + '        proxy_pass http://127.0.0.1:8096' + pathPrefix + ';\n'
+                        + '        proxy_set_header Host $host;\n'
+                        + '        proxy_set_header X-Real-IP $remote_addr;\n'
+                        + '        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n'
+                        + '        proxy_set_header X-Forwarded-Proto $scheme;\n'
+                        + '        proxy_set_header X-Forwarded-Host $http_host;\n'
+                        + '        proxy_buffering off;\n'
+                        + '    }\n\n'
+                        + '    location ' + wsLoc + ' {\n'
+                        + '        proxy_pass http://127.0.0.1:8096' + wsLoc + ';\n'
+                        + '        proxy_http_version 1.1;\n'
+                        + '        proxy_set_header Upgrade $http_upgrade;\n'
+                        + '        proxy_set_header Connection "upgrade";\n'
+                        + '        proxy_set_header Host $host;\n'
+                        + '        proxy_set_header X-Real-IP $remote_addr;\n'
+                        + '        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n'
+                        + '        proxy_set_header X-Forwarded-Proto $scheme;\n'
+                        + '    }\n'
+                        + '}';
+                }
+
+                function openProxyGenModal() {
+                    var m = $('#StreamFlixProxyGenModal');
+                    if (!m) { return; }
+                    m.classList.add('bfx-portal-backdrop');
+                    if (m.parentNode !== document.body) { document.body.appendChild(m); }
+                    $('#StreamFlixProxyGenCode').textContent = buildProxySnippet(activeProxyKind);
+                    m.classList.remove('hide');
+                }
+                function closeProxyGenModal() {
+                    var m = $('#StreamFlixProxyGenModal');
+                    if (m) { m.classList.add('hide'); }
+                }
+                if ($('#StreamFlixOpenProxyGenBtn')) {
+                    $('#StreamFlixOpenProxyGenBtn').addEventListener('click', openProxyGenModal);
+                }
+                if ($('#StreamFlixJumpProxyWizardBtn')) {
+                    $('#StreamFlixJumpProxyWizardBtn').addEventListener('click', function () {
+                        setConfigTab('system');
+                        openProxyGenModal();
+                    });
+                }
+                if ($('#StreamFlixProxyGenCloseBtn')) {
+                    $('#StreamFlixProxyGenCloseBtn').addEventListener('click', closeProxyGenModal);
+                }
+                if ($('#StreamFlixProxyGenCopyBtn')) {
+                    $('#StreamFlixProxyGenCopyBtn').addEventListener('click', function () {
+                        copyPlainText($('#StreamFlixProxyGenCode').textContent || '').then(function (ok) {
+                            toast(ok ? 'Copied configuration snippet to clipboard.' : 'Snippet ready to copy.');
+                        });
+                    });
+                }
+                if ($('#StreamFlixProxyGenTabs')) {
+                    Array.prototype.forEach.call($('#StreamFlixProxyGenTabs').querySelectorAll('[data-proxy-kind]'), function (tb) {
+                        tb.addEventListener('click', function () {
+                            activeProxyKind = tb.getAttribute('data-proxy-kind') || 'nginx';
+                            Array.prototype.forEach.call($('#StreamFlixProxyGenTabs').querySelectorAll('[data-proxy-kind]'), function (b) {
+                                b.classList.toggle('bfx-btn-red', b === tb);
+                            });
+                            $('#StreamFlixProxyGenCode').textContent = buildProxySnippet(activeProxyKind);
+                        });
+                    });
+                }
+
                 function buildAdminPayloadFromForm(overrides) {
                     var days = parseInt($('#SessionLifetimeDays').value, 10);
                     if (!(days >= 1 && days <= 365)) { days = 30; }
@@ -3779,6 +4187,22 @@
                         allowHeroTrailerAudio: $('#AllowHeroTrailerAudio').checked,
                         enableRichDetailBadges: $('#EnableRichDetailBadges').checked,
                         enableSkipIntro: $('#EnableSkipIntro').checked,
+                        enableHoverVideoPreviews: $('#EnableHoverVideoPreviews').checked,
+                        enableCommandPalette: $('#EnableCommandPalette').checked,
+                        enableCollectionShowcase: $('#EnableCollectionShowcase').checked,
+                        enableMyListTools: $('#EnableMyListTools').checked,
+                        enablePlayerExtras: $('#EnablePlayerExtras').checked,
+                        allowAutoSkipSegments: $('#AllowAutoSkipSegments').checked,
+                        enablePlayerChapterStrip: $('#EnablePlayerChapterStrip').checked,
+                        enableSeerrReadyBadge: $('#EnableSeerrReadyBadge').checked,
+                        enableCustomClientApi: $('#EnableCustomClientApi').checked,
+                        clientApiAllowAuth: $('#ClientApiAllowAuth').checked,
+                        clientApiAllowDiscovery: $('#ClientApiAllowDiscovery').checked,
+                        clientApiAllowSegments: $('#ClientApiAllowSegments').checked,
+                        clientApiAllowProfileSync: $('#ClientApiAllowProfileSync').checked,
+                        clientApiAllowWatchParty: $('#ClientApiAllowWatchParty').checked,
+                        clientApiAllowSeerr: $('#ClientApiAllowSeerr').checked,
+                        customClientAllowedOrigins: parseOriginLines($('#CustomClientAllowedOrigins').value),
                         visualPreset: $('#VisualPreset').value || 'netflix',
                         cardDensity: $('#CardDensity').value || 'standard',
                         uiScale: $('#UiScale').value || 'standard',
@@ -3875,7 +4299,7 @@
                         }).catch(function () { return null; })
                         : Promise.resolve(null);
 
-                    saveAdminConfigPayload({ setupWizardCompleted: true }, true)
+                    saveAdminConfigPayload({ setupWizardCompleted: true, resetVisualOverrides: true }, true)
                         .then(function () { return kidsPromise; })
                         .then(function () {
                             Dashboard.hideLoadingMsg();
@@ -3927,6 +4351,7 @@
                     closeConfirmModal(false);
                     closeQrModal();
                     closeImportPreviewModal();
+                    closeProxyGenModal();
                     if (wizardModalOpen) {
                         closeSetupWizard(false);
                     }
@@ -3951,67 +4376,7 @@
                     }
 
                     Dashboard.showLoadingMsg();
-                    var googleSecretTyped = $('#GoogleClientSecret').value.trim();
-                    var oidcSecretTyped = $('#OidcClientSecret').value.trim();
-                    var seerrKeyTyped = $('#SeerrApiKey').value.trim();
-
-                    var payload = {
-                        enableStreamFlixUi: $('#EnableStreamFlixUi').checked,
-                        customBrandName: $('#CustomBrandName').value.trim().slice(0, 32),
-                        customAccentColor: safeHexColor($('#CustomAccentColor').value),
-                        requireGoogleAuth: true,
-                        enableGoogleSignIn: $('#EnableGoogleSignIn').checked,
-                        allowStandardJellyfinLogin: $('#AllowStandardJellyfinLogin').checked,
-                        allowAdminFallbackLogin: $('#AllowAdminFallbackLogin').checked,
-                        adminFallbackLanOnly: $('#AdminFallbackLanOnly').checked,
-                        bypassLoginGateOnLan: $('#BypassLoginGateOnLan').checked,
-                        treatTailscaleAsLocalLan: $('#TreatTailscaleAsLocalLan').checked,
-                        autoProvisionJellyfinUsers: $('#AutoProvisionJellyfinUsers').checked,
-                        enableGuestPasses: $('#EnableGuestPasses').checked,
-                        guestPassManagerProfileIds: getCheckedGuestPassManagerIds(),
-                        enableWatchTogether: $('#EnableWatchTogether').checked,
-                        enableLiveTv: $('#EnableLiveTv').checked,
-                        googleClientId: $('#GoogleClientId').value.trim(),
-                        googleClientSecret: googleSecretTyped || '__KEEP__',
-                        clearGoogleClientSecret: Boolean(secretState.googleClear && !googleSecretTyped),
-                        approvedGoogleAccounts: parseEmails($('#ApprovedGoogleEmails').value),
-                        sessionLifetimeDays: days,
-                        top10SelectionMode: $('#Top10SelectionMode').value || 'most_played',
-                        heroRotationSeconds: heroSecs,
-                        heroSlideCount: heroSlides,
-                        heroSelectionMode: $('#HeroSelectionMode').value || 'recent',
-                        heroContentType: $('#HeroContentType').value || 'all',
-                        heroLibraryIds: getCheckedHeroLibraryIds(),
-                        enableHeroTrailerPreview: $('#EnableHeroTrailerPreview').checked,
-                        heroTrailerPreviewSeconds: Math.max(3, Math.min(30, parseInt($('#HeroTrailerPreviewSeconds').value, 10) || 6)),
-                        allowHeroTrailerAudio: $('#AllowHeroTrailerAudio').checked,
-                        enableRichDetailBadges: $('#EnableRichDetailBadges').checked,
-                        enableSkipIntro: $('#EnableSkipIntro').checked,
-                        visualPreset: $('#VisualPreset').value || 'netflix',
-                        cardDensity: $('#CardDensity').value || 'standard',
-                        uiScale: $('#UiScale').value || 'standard',
-                        uiLanguage: $('#UiLanguage').value || 'auto',
-                        homeRowOrder: getHomeRowOrderForSave(),
-                        homeHiddenRows: getHomeHiddenRowsForSave(),
-                        showLibrariesInNav: $('#ShowLibrariesInNav').checked,
-                        navHiddenBuiltIns: getUncheckedNavBuiltIns(),
-                        navLibraryIds: getConfiguredNavLibraryIdsForSave(),
-                        enableCustomOidc: $('#EnableCustomOidc').checked,
-                        oidcProviderName: $('#OidcProviderName').value.trim().slice(0, 32),
-                        oidcIssuerUrl: $('#OidcIssuerUrl').value.trim(),
-                        oidcClientId: $('#OidcClientId').value.trim(),
-                        oidcClientSecret: oidcSecretTyped || '__KEEP__',
-                        clearOidcClientSecret: Boolean(secretState.oidcClear && !oidcSecretTyped),
-                        oidcRequireAllowlist: $('#OidcRequireAllowlist').checked,
-                        approvedOidcUsers: parseOidcUsers($('#ApprovedOidcUsers').value),
-                        enableSeerr: $('#EnableSeerr').checked,
-                        seerrUrl: $('#SeerrUrl').value.trim(),
-                        seerrApiKey: seerrKeyTyped || '__KEEP__',
-                        clearSeerrApiKey: Boolean(secretState.seerrClear && !seerrKeyTyped),
-                        seerrAllowKids: $('#SeerrAllowKids').checked,
-                        seerrAllowGuests: $('#SeerrAllowGuests').checked,
-                        allowSelfSignedSeerrCerts: $('#AllowSelfSignedSeerrCerts').checked
-                    };
+                    var payload = buildAdminPayloadFromForm();
 
                     streamflixApi('POST', 'AdminConfig', payload).then(function (saved) {
                         Dashboard.hideLoadingMsg();

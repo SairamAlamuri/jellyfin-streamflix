@@ -957,6 +957,75 @@
         syncMobileDockState();
     }
 
+    var SEERR_SEEN_AVAIL_PREFIX = 'streamflix_seen_seerr_avail_v1_';
+
+    function markSeerrAvailableRequestsSeen(requestsList) {
+        var pid = (state.activeProfile && state.activeProfile.id) || '';
+        if (!pid || !Array.isArray(requestsList)) {
+            return;
+        }
+        var seenMap = {};
+        var existing = loadJson(SEERR_SEEN_AVAIL_PREFIX + pid, []);
+        if (Array.isArray(existing)) {
+            existing.forEach(function (id) { seenMap[String(id)] = true; });
+        }
+        requestsList.forEach(function (r) {
+            var k = String((r && r.statusKey) || '').toLowerCase();
+            if ((k === 'available' || k === 'partial') && r && r.id) {
+                seenMap[String(r.id)] = true;
+            }
+        });
+        saveJson(SEERR_SEEN_AVAIL_PREFIX + pid, Object.keys(seenMap).slice(-200));
+        state.seerrUnseenReadyCount = 0;
+    }
+
+    function ensureSeerrReadyBadgeChecked() {
+        if (!state.activeProfile || !state.activeProfile.id || !isCurrentProfileSeerrAllowed()) {
+            state.seerrUnseenReadyCount = 0;
+            return;
+        }
+        if (state.config && state.config.enableSeerrReadyBadge === false) {
+            state.seerrUnseenReadyCount = 0;
+            return;
+        }
+        var pid = state.activeProfile.id;
+        var now = Date.now();
+        if (state.seerrReadyCheckedForPid === pid && state.seerrReadyCheckedAt && (now - state.seerrReadyCheckedAt) < 300000) {
+            return;
+        }
+        state.seerrReadyCheckedForPid = pid;
+        state.seerrReadyCheckedAt = now;
+        apiFetch('/StreamFlix/Seerr/Requests?profileId=' + encodeURIComponent(pid)).then(function (res) {
+            if (!state.activeProfile || state.activeProfile.id !== pid) {
+                return;
+            }
+            var reqs = (res && Array.isArray(res.requests)) ? res.requests : [];
+            var seenArr = loadJson(SEERR_SEEN_AVAIL_PREFIX + pid, null);
+            if (!Array.isArray(seenArr)) {
+                // First time seeing requests on this browser: baseline existing available items so we only badge newly fulfilled ones!
+                markSeerrAvailableRequestsSeen(reqs);
+                return;
+            }
+            var seenMap = {};
+            seenArr.forEach(function (id) { seenMap[String(id)] = true; });
+            var unseen = 0;
+            reqs.forEach(function (r) {
+                var k = String((r && r.statusKey) || '').toLowerCase();
+                if ((k === 'available' || k === 'partial') && r && r.id && !seenMap[String(r.id)]) {
+                    unseen++;
+                }
+            });
+            state.seerrUnseenReadyCount = unseen;
+            var liveRow = document.getElementById('streamflix-dd-seerr-requests');
+            if (liveRow && unseen > 0 && !liveRow.querySelector('.bfx-dd-ready-pill')) {
+                var pill = document.createElement('span');
+                pill.className = 'bfx-dd-ready-pill';
+                pill.textContent = sfT('ready_badge', { n: unseen });
+                liveRow.appendChild(pill);
+            }
+        }).catch(function () {});
+    }
+
     function toggleAccountDropdown() {
         if (state.accountDropdownOpen && document.getElementById('streamflix-account-dropdown')) {
             closeAccountDropdown();
@@ -967,6 +1036,7 @@
         if (!active) {
             return;
         }
+        ensureSeerrReadyBadgeChecked();
         state.accountDropdownOpen = true;
         var btn = document.getElementById('streamflix-header-profile-btn');
         if (btn) {
@@ -1016,7 +1086,7 @@
                 : ((p.hasPin || accountBlocked) ? '<span class="bfx-dd-prof-lock">•••</span>' : '');
             return ''
                 + '<button type="button" class="bfx-dd-prof' + (lockedOut ? ' is-locked' : '') + '" data-quick-switch-id="' + escapeHtml(p.id) + '" aria-label="' + escapeHtml(rowTitle) + '">'
-                + '  <span class="bfx-dd-prof-av" style="background:' + escapeHtml(p.color || '#E50914') + ';">' + escapeHtml(p.icon || '🎬')
+                + '  <span class="bfx-dd-prof-av" style="background:' + escapeHtml(p.color || '#E50914') + ';">' + getProfileAvatarInnerHtml(p)
                 + lockBadgeHtml
                 + '</span>'
                 + '  <span class="bfx-dd-prof-name">' + escapeHtml(p.name) + '</span>'
@@ -1081,12 +1151,17 @@
                 + '</div>')
             : '';
 
+        var seerrReadyCount = (state.config && state.config.enableSeerrReadyBadge === false) ? 0 : (Number(state.seerrUnseenReadyCount) || 0);
+        var seerrTrailingHtml = seerrReadyCount > 0
+            ? ('<span class="bfx-dd-ready-pill">' + escapeHtml(sfT('ready_badge', { n: seerrReadyCount })) + '</span>')
+            : '';
+
         var dd = document.createElement('div');
         dd.id = 'streamflix-account-dropdown';
         dd.setAttribute('role', 'menu');
         dd.innerHTML = ''
             + '<div class="streamflix-dd-active-header">'
-            + '  <div class="streamflix-dd-active-avatar" style="background:' + escapeHtml(active.color || '#E50914') + ';">' + escapeHtml(active.icon || '🎬') + '</div>'
+            + '  <div class="streamflix-dd-active-avatar" style="background:' + escapeHtml(active.color || '#E50914') + ';">' + getProfileAvatarInnerHtml(active) + '</div>'
             + '  <div class="streamflix-dd-active-meta">'
             + '    <div class="streamflix-dd-active-name">'
             + '      <span>' + escapeHtml(active.name) + '</span>'
@@ -1114,12 +1189,12 @@
                         + '</div>')))
             + (tilesHtml ? ('<div class="bfx-dd-tiles">' + tilesHtml + '</div>') : '')
             + (isKidsActive
-                ? ((isCurrentProfileSeerrAllowed() ? ('<div class="streamflix-dd-divider"></div>' + ddItem('streamflix-dd-seerr-requests', 'seerrIcon', sfT('media_requests'), '', '')) : '')
+                ? ((isCurrentProfileSeerrAllowed() ? ('<div class="streamflix-dd-divider"></div>' + ddItem('streamflix-dd-seerr-requests', 'seerrIcon', sfT('media_requests'), '', '', seerrTrailingHtml)) : '')
                     + (isGuest ? ('<div class="streamflix-dd-divider"></div>' + ddItem('streamflix-dd-signout', 'logout', sfT('exit_guest'), '', 'danger')) : ''))
                 : ((hasActivityRows ? '<div class="streamflix-dd-divider"></div>' : '')
                     + (liveTvMenuEnabled ? ddItem('streamflix-dd-livetv', 'tv', sfT('nav_livetv'), '', '') : '')
                     + (wpEnabled ? ddItem('streamflix-dd-watch-party', 'party', sfT('watch_together'), wpSubLabel, wpActiveGroup ? 'is-watchparty-live' : '', wpTrailingHtml) : '')
-                    + (isCurrentProfileSeerrAllowed() ? ddItem('streamflix-dd-seerr-requests', 'seerrIcon', sfT('media_requests'), '', '') : '')
+                    + (isCurrentProfileSeerrAllowed() ? ddItem('streamflix-dd-seerr-requests', 'seerrIcon', sfT('media_requests'), '', '', seerrTrailingHtml) : '')
                     + (canManageGuests ? ddItem('streamflix-dd-guest-passes', 'ticket', sfT('guest_passes'), '', '') : '')
                     + (!isGuest ? '<div class="streamflix-dd-divider"></div>' : '')
                     + (!isGuest ? ddItem('streamflix-dd-user-prefs', 'gear', sfT('settings'), '', '') : '')

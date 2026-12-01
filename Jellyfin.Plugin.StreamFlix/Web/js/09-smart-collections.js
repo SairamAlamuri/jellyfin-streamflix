@@ -1090,6 +1090,21 @@
             return null;
         }
         var rec = findServerProfileConfigRecord(pid);
+        if (rec && state.configFresh) {
+            if (rec.uiPrefsCustomized && (rec.visualPresetOverride || rec.cardDensityOverride || rec.uiScaleOverride || rec.uiLanguageOverride)) {
+                var synced = {
+                    customized: true,
+                    preset: rec.visualPresetOverride || '',
+                    density: rec.cardDensityOverride || '',
+                    uiScale: rec.uiScaleOverride || '',
+                    uiLanguage: rec.uiLanguageOverride || ''
+                };
+                saveJson(VISUAL_PREF_PREFIX + pid, synced);
+                return synced;
+            }
+            saveJson(VISUAL_PREF_PREFIX + pid, null);
+            return null;
+        }
         if (rec && rec.uiPrefsCustomized && (rec.visualPresetOverride || rec.cardDensityOverride || rec.uiScaleOverride || rec.uiLanguageOverride)) {
             return {
                 customized: true,
@@ -1105,6 +1120,28 @@
         }
         maybeMigrateLocalUiPrefsOnce(pid);
         return stored;
+    }
+
+    function setQuickProfileUiScale(targetScale) {
+        var nextScale = targetScale === 'large' ? 'large' : 'standard';
+        var cfg = state.config || {};
+        var serverDefScale = String(cfg.uiScale || 'standard').toLowerCase() === 'large' ? 'large' : 'standard';
+        var curVis = getProfileVisualPrefs() || { customized: false, preset: '', density: '', uiScale: '', uiLanguage: '' };
+        var scaleOverride = nextScale === serverDefScale ? '' : nextScale;
+        var nextVis = {
+            customized: Boolean(curVis.preset || curVis.density || scaleOverride || curVis.uiLanguage),
+            preset: curVis.preset || '',
+            density: curVis.density || '',
+            uiScale: scaleOverride,
+            uiLanguage: curVis.uiLanguage || ''
+        };
+        saveProfileVisualPrefs(nextVis.customized ? nextVis : null);
+        syncProfileUiPreferencesToServer({ uiScale: scaleOverride });
+        applyVisualPresetAndDensity();
+        ensureHeaderWidgets();
+        if (document.getElementById('streamflix-cinema-hub')) {
+            renderCinemaHubContents();
+        }
     }
 
     function saveProfileVisualPrefs(prefs) {
@@ -1476,6 +1513,18 @@
                     }
                 });
                 var nextHiddenRows = Object.keys(draftRowHidden).filter(function (k) { return Boolean(draftRowHidden[k]); });
+                var srvCfg = state.config || {};
+                var srvPreset = String(srvCfg.visualPreset || 'netflix').toLowerCase();
+                var srvDensity = String(srvCfg.cardDensity || 'standard').toLowerCase();
+                var srvScale = String(srvCfg.uiScale || 'standard').toLowerCase() === 'large' ? 'large' : 'standard';
+                var srvLang = normalizeUiLanguageCode(srvCfg.uiLanguage || 'auto');
+
+                var presetOvr = draftPreset === srvPreset ? '' : draftPreset;
+                var densityOvr = draftDensity === srvDensity ? '' : draftDensity;
+                var scaleOvr = draftUiScale === srvScale ? '' : draftUiScale;
+                var langOvr = draftUiLanguage === srvLang ? '' : (draftUiLanguage === 'auto' ? '' : draftUiLanguage);
+                var hasAnyVisOvr = Boolean(presetOvr || densityOvr || scaleOvr || langOvr);
+
                 saveProfileNavPrefs({
                     customized: true,
                     hiddenBuiltIns: nextHidden,
@@ -1486,18 +1535,18 @@
                     order: draftRowOrder.slice(),
                     hiddenRows: nextHiddenRows
                 });
-                saveProfileVisualPrefs({
+                saveProfileVisualPrefs(hasAnyVisOvr ? {
                     customized: true,
-                    preset: draftPreset,
-                    density: draftDensity,
-                    uiScale: draftUiScale,
-                    uiLanguage: draftUiLanguage
-                });
+                    preset: presetOvr,
+                    density: densityOvr,
+                    uiScale: scaleOvr,
+                    uiLanguage: langOvr
+                } : null);
                 syncProfileUiPreferencesToServer({
-                    visualPreset: draftPreset,
-                    cardDensity: draftDensity,
-                    uiScale: draftUiScale,
-                    uiLanguage: draftUiLanguage === 'auto' ? '' : draftUiLanguage,
+                    visualPreset: presetOvr,
+                    cardDensity: densityOvr,
+                    uiScale: scaleOvr,
+                    uiLanguage: langOvr,
                     homeRowOrder: draftRowOrder.slice(),
                     homeHiddenRows: nextHiddenRows,
                     navHiddenBuiltIns: nextHidden,
@@ -1509,6 +1558,7 @@
                 }
                 state.smartCache = null;
                 applyVisualPresetAndDensity();
+                ensureHeaderWidgets();
                 if (typeof syncMobileDockState === 'function') {
                     syncMobileDockState();
                 }
@@ -3337,7 +3387,34 @@
             rowsHtml += buildGenreCollectionRowsHtml(d.allMovies.concat(d.allSeries));
         } else if (cat === 'mylist') {
             if (d.favoriteItems.length > 0) {
-                rowsHtml += buildGridSectionHtml('mylist-grid', rowTitle('My List', d.favoriteItems.length), d.favoriteItems);
+                var mlToolsOn = !(state.config && state.config.enableMyListTools === false);
+                var mlFilter = mlToolsOn ? (state.myListFilter || 'all') : 'all';
+                var mlFiltered = d.favoriteItems.filter(function (it) {
+                    if (!it) { return false; }
+                    if (mlFilter === 'movies') { return it.Type === 'Movie'; }
+                    if (mlFilter === 'series') { return it.Type === 'Series'; }
+                    if (mlFilter === 'unwatched') { return !(it.UserData && it.UserData.Played); }
+                    return true;
+                });
+                var mlToolbarHtml = mlToolsOn
+                    ? ('<div class="bfx-mylist-tools">'
+                        + '<button type="button" class="streamflix-pill bfx-ml-pill' + (mlFilter === 'all' ? ' active' : '') + '" data-mylist-filter="all">' + escapeHtml(sfT('all')) + '</button>'
+                        + '<button type="button" class="streamflix-pill bfx-ml-pill' + (mlFilter === 'movies' ? ' active' : '') + '" data-mylist-filter="movies">' + escapeHtml(sfT('nav_movies')) + '</button>'
+                        + '<button type="button" class="streamflix-pill bfx-ml-pill' + (mlFilter === 'series' ? ' active' : '') + '" data-mylist-filter="series">' + escapeHtml(sfT('nav_shows')) + '</button>'
+                        + '<button type="button" class="streamflix-pill bfx-ml-pill' + (mlFilter === 'unwatched' ? ' active' : '') + '" data-mylist-filter="unwatched">' + escapeHtml(sfT('unwatched')) + '</button>'
+                        + (mlFiltered.length >= 2
+                            ? '<button type="button" class="streamflix-ghost-btn bfx-btn-xs" data-mylist-shuffle="1">' + icon('shuffle') + '<span>' + escapeHtml(sfT('shuffle')) + '</span></button>'
+                            : '')
+                        + '</div>')
+                    : '';
+                if (mlFiltered.length > 0) {
+                    rowsHtml += buildGridSectionHtml('mylist-grid', rowTitle(sfT('nav_mylist'), mlFiltered.length), mlFiltered, { actionHtml: mlToolbarHtml });
+                } else {
+                    rowsHtml += '<section class="streamflix-row streamflix-row-grid" data-row-id="mylist-grid">'
+                        + '<div class="streamflix-row-header"><h2 class="streamflix-row-title">' + rowTitle(sfT('nav_mylist'), 0) + '</h2>' + mlToolbarHtml + '</div>'
+                        + buildEmptyStateHtml('bookmark', 'No matching titles in My List', 'Switch the filter above to see all saved titles.')
+                        + '</section>';
+                }
             }
         } else if (cat === 'top10') {
             if (d.top10Items.length > 0) {
@@ -3533,8 +3610,17 @@
                         : '';
                 },
                 resume: function () {
+                    var canManageCw = !(state.config && state.config.enableMyListTools === false) && d.resumeItems.length >= 2;
                     return d.resumeItems.length > 0
-                        ? buildRowHtml('resume', rowTitle(sfT('row_continue', { name: profileName })), d.resumeItems.map(function (it) { return buildWideCardHtml(it, { removable: true }); }).join(''), { className: 'streamflix-row-wide' })
+                        ? buildRowHtml(
+                            'resume',
+                            rowTitle(sfT('row_continue', { name: profileName })),
+                            d.resumeItems.map(function (it) { return buildWideCardHtml(it, { removable: true }); }).join(''),
+                            {
+                                className: 'streamflix-row-wide',
+                                actionHtml: canManageCw ? ('<button type="button" class="streamflix-row-link" data-manage-resume="1">' + escapeHtml(sfT('manage')) + '</button>') : ''
+                            }
+                        )
                         : '';
                 },
                 nextup: function () {
@@ -3766,6 +3852,42 @@
                     renderCinemaHubContents();
                 });
             });
+            Array.prototype.forEach.call(rowsScope.querySelectorAll('[data-mylist-filter]'), function (mlBtn) {
+                if (mlBtn.__bfxBound) { return; }
+                mlBtn.__bfxBound = true;
+                mlBtn.addEventListener('click', function () {
+                    state.myListFilter = mlBtn.getAttribute('data-mylist-filter') || 'all';
+                    renderCinemaHubContents();
+                });
+            });
+            Array.prototype.forEach.call(rowsScope.querySelectorAll('[data-mylist-shuffle]'), function (shBtn) {
+                if (shBtn.__bfxBound) { return; }
+                shBtn.__bfxBound = true;
+                shBtn.addEventListener('click', function () {
+                    var favs = (d && Array.isArray(d.favoriteItems)) ? d.favoriteItems : [];
+                    var mf = state.myListFilter || 'all';
+                    var pool = favs.filter(function (it) {
+                        if (!it) { return false; }
+                        if (mf === 'movies') { return it.Type === 'Movie'; }
+                        if (mf === 'series') { return it.Type === 'Series'; }
+                        if (mf === 'unwatched') { return !(it.UserData && it.UserData.Played); }
+                        return true;
+                    });
+                    if (pool.length > 0) {
+                        var pick = pool[Math.floor(Math.random() * pool.length)];
+                        openHeroDetailModal(pick, { fromSurprise: true });
+                    }
+                });
+            });
+            Array.prototype.forEach.call(rowsScope.querySelectorAll('[data-manage-resume]'), function (cwBtn) {
+                if (cwBtn.__bfxBound) { return; }
+                cwBtn.__bfxBound = true;
+                cwBtn.addEventListener('click', function () {
+                    if (typeof openManageContinueWatchingModal === 'function') {
+                        openManageContinueWatchingModal();
+                    }
+                });
+            });
             if (typeof bindKidsWorldStrip === 'function') {
                 bindKidsWorldStrip(rowsScope);
             }
@@ -3971,8 +4093,9 @@
             return;
         }
         state.heroIndex = (state.heroIndex + delta + slides.length * 10) % slides.length;
+        resetHeroSlideTimelineState();
         renderHeroSlide();
-        restartHeroTimer();
+        restartHeroTimer(true);
     }
 
     function renderHeroSlide() {
@@ -4167,10 +4290,18 @@
                 var isNowActive = idx === slideIdx;
                 dNode.classList.toggle('active', isNowActive);
                 dNode.classList.toggle('done', idx < slideIdx);
-                if (!isNowActive && wasActive) {
-                    var oldFill = dNode.querySelector('.streamflix-hero-dot-fill');
-                    if (oldFill) {
-                        oldFill.style.transform = idx < slideIdx ? 'scaleX(1)' : 'scaleX(0)';
+                var fillEl = dNode.querySelector('.streamflix-hero-dot-fill');
+                if (fillEl) {
+                    if (!isNowActive) {
+                        fillEl.style.transition = 'none';
+                        fillEl.style.transform = idx < slideIdx ? 'scaleX(1)' : 'scaleX(0)';
+                        void fillEl.offsetWidth;
+                        fillEl.style.transition = '';
+                    } else if (!wasActive) {
+                        fillEl.style.transition = 'none';
+                        fillEl.style.transform = 'scaleX(0)';
+                        void fillEl.offsetWidth;
+                        fillEl.style.transition = '';
                     }
                 }
             });
@@ -4181,8 +4312,9 @@
             Array.prototype.forEach.call(dotsEl.querySelectorAll('.streamflix-hero-dot'), function (dot) {
                 dot.addEventListener('click', function () {
                     state.heroIndex = parseInt(dot.getAttribute('data-slide-idx'), 10) || 0;
+                    resetHeroSlideTimelineState();
                     renderHeroSlide();
-                    restartHeroTimer();
+                    restartHeroTimer(true);
                 });
             });
         }
@@ -4372,6 +4504,8 @@
         state.heroVideoPlayElapsedMs = 0;
         state.heroVideoPlayCapMs = previewMs;
         state.heroFadeOutStarted = false;
+        state.heroTrailerOnlyActive = false;
+        state.heroWasHardPaused = false;
         state.heroLastTickTs = Date.now();
     }
 
@@ -4392,11 +4526,27 @@
         state.heroVideoActive = true;
         state.heroVideoItemId = targetId;
         state.heroPhase = 'video';
-        state.heroPhaseAnchorFrac = state.heroProgressFrac || 0;
         state.heroPhaseElapsedMs = 0;
         state.heroVideoPlayElapsedMs = 0;
         state.heroVideoPlayCapMs = previewMs;
         state.heroFadeOutStarted = false;
+        if (baseMs <= 0) {
+            state.heroTrailerOnlyActive = true;
+            state.heroProgressFrac = 0;
+            state.heroPhaseAnchorFrac = 0;
+            state.heroPhaseBudgetMs = previewMs + HERO_FADEOUT_MS;
+            state.heroLastTickTs = Date.now();
+            var hStatic = document.getElementById('streamflix-hero-billboard');
+            if (hStatic) {
+                hStatic.classList.remove('is-static-rotation');
+            }
+            paintHeroProgress();
+            if (!state.heroTimer) {
+                restartHeroTimer(true);
+            }
+            return;
+        }
+        state.heroPhaseAnchorFrac = state.heroProgressFrac || 0;
         state.heroPhaseBudgetMs = Math.max(
             previewMs + HERO_FADEOUT_MS + HERO_SETTLE_MS,
             baseMs - (state.heroElapsed || 0)
@@ -4414,36 +4564,48 @@
     }
 
     function paintHeroProgress() {
-        var fill = document.querySelector('#streamflix-hero-billboard .streamflix-hero-dot.active .streamflix-hero-dot-fill');
+        var heroRoot = document.getElementById('streamflix-hero-billboard');
+        var fill = heroRoot ? heroRoot.querySelector('.streamflix-hero-dot.active .streamflix-hero-dot-fill') : null;
         if (fill) {
             var intervalMs = getHeroIntervalMs();
-            if (intervalMs <= 0) {
+            if (intervalMs <= 0 && !state.heroTrailerOnlyActive) {
+                if (heroRoot) {
+                    heroRoot.classList.add('is-static-rotation');
+                }
                 fill.style.transform = 'scaleX(1)';
                 return;
             }
+            if (heroRoot) {
+                heroRoot.classList.remove('is-static-rotation');
+            }
             var frac = typeof state.heroProgressFrac === 'number'
                 ? state.heroProgressFrac
-                : ((state.heroElapsed || 0) / intervalMs);
+                : ((state.heroElapsed || 0) / Math.max(1000, intervalMs));
             fill.style.transform = 'scaleX(' + Math.min(1, Math.max(0, frac)).toFixed(4) + ')';
         }
     }
 
     // Unified story-style hero timer: factors trailer preview + crossfade seamlessly into one monotonic [0 -> 1] progress bar
-    // with zero reset on trailer start/end, pausing only on hover/focus, hidden tabs, open modals, or search.
-    function restartHeroTimer() {
+    // with zero reset on trailer start/end, pausing only on hidden tabs, open modals/player, or search.
+    function restartHeroTimer(skipReset) {
         if (state.heroTimer) {
             clearInterval(state.heroTimer);
             state.heroTimer = null;
         }
-        resetHeroSlideTimelineState();
+        if (!skipReset) {
+            resetHeroSlideTimelineState();
+        } else {
+            state.heroLastTickTs = Date.now();
+        }
         var heroRoot = document.getElementById('streamflix-hero-billboard');
         var intervalMs = getHeroIntervalMs();
+        var runTrailerOnly = intervalMs <= 0 && Boolean(state.heroTrailerOnlyActive);
         if (heroRoot) {
-            heroRoot.classList.toggle('is-static-rotation', intervalMs <= 0);
+            heroRoot.classList.toggle('is-static-rotation', intervalMs <= 0 && !runTrailerOnly);
             heroRoot.classList.remove('is-paused');
         }
         paintHeroProgress();
-        if (intervalMs <= 0 || prefersReducedMotion()) {
+        if (intervalMs <= 0 && !runTrailerOnly) {
             return;
         }
         state.heroTimer = setInterval(function () {
@@ -4454,9 +4616,11 @@
             var heroEl = document.getElementById('streamflix-hero-billboard');
             var curHero = getActiveHeroItems();
             var curInterval = getHeroIntervalMs();
-            if (!heroEl || curInterval <= 0) {
+            var trailerOnlyTick = curInterval <= 0 && Boolean(state.heroTrailerOnlyActive);
+            if (!heroEl || (curInterval <= 0 && !trailerOnlyTick)) {
                 clearInterval(state.heroTimer);
                 state.heroTimer = null;
+                state.heroTrailerOnlyActive = false;
                 if (heroEl && curInterval <= 0) {
                     heroEl.classList.add('is-static-rotation');
                     paintHeroProgress();
@@ -4470,27 +4634,53 @@
 
             var hardPaused = heroHardPaused();
             if (hardPaused) {
+                state.heroWasHardPaused = true;
                 if (state.heroVideoActive || heroPreviewTimer) {
                     stopHeroVideoPreview(false);
                 }
                 heroEl.classList.add('is-paused');
                 return;
             }
-            if (!state.heroVideoActive && !heroPreviewTimer && curHero.length > 0) {
+            if (state.heroWasHardPaused) {
+                state.heroWasHardPaused = false;
+                if (!state.heroVideoActive && (state.heroPhase === 'video' || state.heroPhase === 'preroll')) {
+                    var willRetryTrailer = curInterval > 0 && willCurrentSlideAttemptTrailer();
+                    state.heroPhase = willRetryTrailer ? 'preroll' : 'tail';
+                    state.heroPhaseAnchorFrac = state.heroProgressFrac || 0;
+                    state.heroPhaseElapsedMs = 0;
+                    state.heroPhaseBudgetMs = Math.max(2200, (curInterval || 9000) * (1 - (state.heroProgressFrac || 0)));
+                }
+            }
+            if (!state.heroVideoActive && !heroPreviewTimer && curHero.length > 0 && !trailerOnlyTick) {
                 var activeSlideItem = curHero[state.heroIndex % curHero.length];
                 if (activeSlideItem && activeSlideItem.Id && state.heroTrailerAttemptedSlide !== activeSlideItem.Id && canAutoplayHeroVideoPreview()) {
                     scheduleHeroVideoPreview(activeSlideItem);
                 }
             }
             // Hero trailers never pause mid-play and expose zero pause/unpause UI; single-item slides still run trailer preview cap cleanly
-            heroEl.classList.toggle('is-paused', curHero.length <= 1);
-            if (curHero.length <= 1) {
+            heroEl.classList.toggle('is-paused', curHero.length <= 1 && !trailerOnlyTick);
+            if (curHero.length <= 1 && !trailerOnlyTick) {
                 if (state.heroVideoActive && !state.heroFadeOutStarted) {
                     state.heroVideoPlayElapsedMs = (state.heroVideoPlayElapsedMs || 0) + dt;
                     if (state.heroVideoPlayElapsedMs >= (state.heroVideoPlayCapMs || getHeroTrailerPreviewDurationMs())) {
                         state.heroFadeOutStarted = true;
                         beginHeroTrailerCrossfadeOut(state.heroVideoItemId);
                     }
+                }
+                return;
+            }
+
+            if (trailerOnlyTick) {
+                state.heroPhaseElapsedMs = (state.heroPhaseElapsedMs || 0) + dt;
+                var staticBudget = Math.max(1000, state.heroPhaseBudgetMs || (getHeroTrailerPreviewDurationMs() + HERO_FADEOUT_MS));
+                state.heroProgressFrac = Math.min(1, state.heroPhaseElapsedMs / staticBudget);
+                paintHeroProgress();
+                if (state.heroProgressFrac >= 0.9995 || (!state.heroVideoActive && !heroFadeOutTimer)) {
+                    state.heroTrailerOnlyActive = false;
+                    clearInterval(state.heroTimer);
+                    state.heroTimer = null;
+                    heroEl.classList.add('is-static-rotation');
+                    paintHeroProgress();
                 }
                 return;
             }
@@ -4516,9 +4706,9 @@
             } else if (state.heroPhase === 'preroll') {
                 var planned = Math.max(curInterval, state.heroPlannedTotalMs || curInterval);
                 var rawPre = state.heroElapsed / planned;
-                // Keep smooth forward motion while waiting for buffer, capping at 58% until trailer resolves or times out
+                // Keep smooth forward motion while waiting for buffer, capping at 72% until trailer resolves or times out
                 var stillWaiting = Boolean(heroPreviewTimer || activeHeroYtIframe || heroEl.querySelector('video.bfx-hero-preview-video'));
-                candidateFrac = stillWaiting ? Math.min(0.58, rawPre) : rawPre;
+                candidateFrac = stillWaiting ? Math.min(0.72, rawPre) : rawPre;
             } else {
                 candidateFrac = state.heroElapsed / curInterval;
             }
@@ -5015,7 +5205,7 @@
         if (!state.activeProfile || state.activeProfile.autoplayPreviews === false) {
             return false;
         }
-        if (prefersReducedMotion() || heroHardPaused()) {
+        if (heroHardPaused()) {
             return false;
         }
         if (typeof isMobileDockViewportActive === 'function' && isMobileDockViewportActive()) {
@@ -5092,7 +5282,7 @@
                             stopHeroVideoPreview(true);
                             onHeroTrailerUnavailableForSlide();
                         }
-                    }, 6500);
+                    }, 3500);
                     return;
                 }
 

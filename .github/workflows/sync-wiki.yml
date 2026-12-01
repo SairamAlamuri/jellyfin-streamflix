@@ -1,0 +1,49 @@
+name: Sync GitHub Wiki
+
+on:
+  push:
+    branches:
+      - dev
+      - main
+    paths:
+      - 'docs/wiki/**'
+      - '.github/workflows/sync-wiki.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync-wiki:
+    name: Publish docs/wiki to GitHub Wiki
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Publish Wiki pages (if Wiki repository is initialized)
+        env:
+          GH_PAT: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          WIKI_REMOTE="https://x-access-token:${GH_PAT}@github.com/${GITHUB_REPOSITORY}.wiki.git"
+          if ! git ls-remote "${WIKI_REMOTE}" >/dev/null 2>&1; then
+            echo "::notice title=GitHub Wiki Not Initialized Yet::Create one initial page at https://github.com/${GITHUB_REPOSITORY}/wiki/_new to initialize the GitHub Wiki git repository. Once created, this workflow automatically syncs docs/wiki/*.md on every push."
+            exit 0
+          fi
+
+          WORK_DIR="$(mktemp -d)"
+          git clone --depth 1 "${WIKI_REMOTE}" "${WORK_DIR}"
+          rm -f "${WORK_DIR}"/*.md
+          cp docs/wiki/*.md "${WORK_DIR}/"
+
+          cd "${WORK_DIR}"
+          git config user.name "StreamFlix Dev"
+          git config user.email "356004295+streamflixdev@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "GitHub Wiki is already up to date."
+            exit 0
+          fi
+          git commit -m "docs(wiki): sync StreamFlix Wiki from ${GITHUB_SHA::7}"
+          git push origin HEAD

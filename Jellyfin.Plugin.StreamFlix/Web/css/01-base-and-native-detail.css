@@ -1632,9 +1632,19 @@ body.bfx-active[data-bfx-preset="midnight"] #streamflix-account-dropdown {
         font-size: 16.5px;
         line-height: 1.6;
     }
-    body.bfx-active:not(.bfx-tv-mode)[data-bfx-ui-size="large"] .bfx-prefs-row-title {
-        font-size: 16px;
+    body.bfx-active:not(.bfx-tv-mode)[data-bfx-ui-size="large"] .bfx-prefs-feature-title,
+    body.bfx-active:not(.bfx-tv-mode)[data-bfx-ui-size="large"] .bfx-prefs-row-title,
+    body.bfx-active:not(.bfx-tv-mode)[data-bfx-ui-size="large"] #myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItemBodyText {
+        font-size: 16.5px !important;
     }
+    body.bfx-active:not(.bfx-tv-mode)[data-bfx-ui-size="large"] .bfx-prefs-feature-desc,
+    body.bfx-active:not(.bfx-tv-mode)[data-bfx-ui-size="large"] #myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItemBodyText.secondary {
+        font-size: 14px !important;
+    }
+}
+.bfx-prefs-inline-pills {
+    display: inline-flex;
+    gap: 6px;
 }
 
 @media (max-width: 680px) {

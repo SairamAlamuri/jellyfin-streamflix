@@ -1,0 +1,45 @@
+# Configuration Guide
+
+StreamFlix is designed to stay **calm, fast to navigate, and never overwhelming**. Everyday controls sit up front in clean cards, while power-user options live inside collapsible `<details>` drawers so you only see them when you want them.
+
+---
+
+## 1. First-Run 60-Second Setup Wizard
+
+When you first open **Jellyfin Dashboard → Plugins → StreamFlix**, click **Quick Setup Wizard** (or follow the automatic first-run prompt) to configure in 4 quick steps:
+1. **Brand & Accent Color** (custom brand title + signature accent color).
+2. **Default Visual Theme & UI Size** (`StreamFlix Dark`, `Frosted Glass`, `OLED Pure Black`, or `Cinema Warm`; `Standard` or `Large` UI Size).
+3. **Household Sign-In Mode** (LAN auto-bypass, SSO, or Jellyfin password).
+4. **Initial Household Profiles** (links your existing Jellyfin users automatically).
+
+---
+
+## 2. Admin Console Tabs (`Dashboard → StreamFlix`)
+
+| Tab | What It Controls |
+| :--- | :--- |
+| **1. Profiles** | Create, reorder, and link Household, External, and Kids profiles to Jellyfin users. |
+| **2. Appearance & Home** | Brand name, accent color, default Visual Preset, Card Density (`Standard` / `Compact`), Default UI Size (`Standard` / `Large`), Default Language (`14` languages), Hero Billboard & Top 10 modes, Skip Intro toggle, and the collapsible **Browsing, Discovery & Player Experience Controls** drawer (Hover Video Previews, `Ctrl+K` Command Palette, Franchise Collection Showcase, My List & Continue Watching tools, Player Speed/Sleep/PiP, Auto-Skip Segments, and Chapter Strip). |
+| **3. Sign-In & SSO** | Household Sign-In Gate, LAN & Tailscale bypass, Google OAuth 2.0, Custom OpenID Connect (`OIDC` + `PKCE`), and Jellyfin password fallback. |
+| **4. Features & Requests** | Watch Together, Live TV, Temporary QR Guest Passes, Keyless Seerr / Jellyseerr integration (with `"N Ready"` header notification badge), and the **Custom Client & Third-Party App API (`/StreamFlix/Api/v1`)** card with collapsible per-scope switches. |
+| **5. Active Devices** | Real-time view of signed-in household devices, active profiles, and 1-click global session revocation. |
+| **6. System & Backup** | **10-Point Release Health & Proxy Doctor**, 1-click **Profile Link Repair**, **Reverse Proxy & `fail2ban` Config Generator**, and **1-Click JSON Config Export / Import**. |
+| **7. Error Codes** | Sanitized diagnostic summary copier and direct link to the **[GitHub Wiki Error Code Reference](Error-Codes)**. |
+
+---
+
+## 3. Per-Profile 3-Tab Configurator (`Manage Profiles`)
+
+Click **Edit Profile** (in the Account Menu or on **Who's Watching?**) to customize any profile across 3 focused tabs:
+
+- **Identity:** Profile Name, Accent Color, Emoji Avatar, or **Upload Photo** (`192×192` client-cropped WebP/JPEG stored securely as validated binary media).
+- **Playback & Home:** Autoplay Next Episode, Autoplay Trailer Previews, **Intro & Recap Skipping** (`Show Skip Button`, `Auto-Skip Intros`, or `Auto-Skip Intros & Recaps` with a 4.5s `Undo` toast), and Live TV access.
+- **Access & Kids:** Linked Jellyfin User, Profile Type (`Household`, `External`, or `Kids`), 4–8 digit PBKDF2 PIN, SSO Account Lock (`Google` / `OIDC` / `Jellyfin`), Kids Maturity Rating, Kids Exit PIN Lock, Bedtime Window (`HH:mm`–`HH:mm`), and 7-day Seerr Request Quota.
+
+---
+
+## 4. Viewer Settings & Instant UI Size Switcher (`Settings`)
+
+Open **Account Menu → Settings** (`#/mypreferencesmenu`) from any profile to adjust personal preferences without opening the Admin Dashboard:
+- **Inline `UI Size` (`Standard` | `Large`) Pills:** Switch UI text and control scale in 1 click right from the *Appearance, Navigation & Home Layout* card.
+- **Appearance, Navigation & Home Layout Modal:** Customize per-profile Theme Preset (`OLED Pure Black`, `Frosted Glass`, `Cinema Warm`, `StreamFlix Dark`), Card Density, UI Language (`14` languages), visible top-bar navigation tabs, and Home row order.

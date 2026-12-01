@@ -10,7 +10,7 @@
     }
     window.__STREAMFLIX_BOOTSTRAPPED__ = true;
 
-    var VERSION = '1.0.0.8';
+    var VERSION = '1.0.0.9';
     var memoryStorageFallback = {};
     var sessionMemoryFallback = {};
     var TV_PAIR_PENDING_KEY = 'streamflix_pending_tv_pair_v1';
@@ -133,6 +133,15 @@
         allowHeroTrailerAudio: true,
         enableRichDetailBadges: true,
         enableSkipIntro: true,
+        enableHoverVideoPreviews: true,
+        enableCommandPalette: true,
+        enableCollectionShowcase: true,
+        enableMyListTools: true,
+        enablePlayerExtras: true,
+        allowAutoSkipSegments: true,
+        enablePlayerChapterStrip: true,
+        enableSeerrReadyBadge: true,
+        enableCustomClientApi: true,
         visualPreset: 'netflix',
         cardDensity: 'standard',
         uiScale: 'standard',
@@ -1525,7 +1534,7 @@
         return status >= 500 ? 'SF-SRV-750' : '';
     }
 
-    var STREAMFLIX_GITHUB_ERROR_DOCS_URL = 'https://github.com/streamflix-dev/jellyfin-streamflix/blob/dev/docs/ERROR_CODES.md';
+    var STREAMFLIX_GITHUB_ERROR_DOCS_URL = 'https://github.com/streamflix-dev/jellyfin-streamflix/wiki/Error-Codes';
 
     function extractStreamFlixErrorCode(text) {
         var m = /\b(SF-[A-Z]+-\d{2,3})\b/.exec(String(text || '').toUpperCase());
@@ -1825,6 +1834,38 @@
         return '';
     }
 
+    function getProfileAvatarUrl(prof) {
+        if (!prof || !prof.id || !prof.useCustomAvatarImage || !prof.avatarImageTag) {
+            return '';
+        }
+        var safeId = String(prof.id || '').trim();
+        if (!/^[A-Za-z0-9_-]{1,64}$/.test(safeId)) {
+            return '';
+        }
+        return apiBase() + '/StreamFlix/Profiles/' + encodeURIComponent(safeId) + '/Avatar?v=' + encodeURIComponent(String(prof.avatarImageTag));
+    }
+
+    function getProfileAvatarInnerHtml(prof, extraImgClass) {
+        var emoji = escapeHtml((prof && (prof.icon || prof.avatarEmoji)) || '🎬');
+        var url = getProfileAvatarUrl(prof);
+        if (!url) {
+            return emoji;
+        }
+        var cls = 'bfx-prof-custom-img' + (extraImgClass ? (' ' + extraImgClass) : '');
+        return '<span class="bfx-prof-emoji-fb" aria-hidden="true">' + emoji + '</span>'
+            + '<img class="' + escapeHtml(cls) + '" src="' + escapeHtml(url) + '" alt="" data-bfx-avatar-img="1" />';
+    }
+
+    if (typeof document !== 'undefined' && document.addEventListener && !window.__bfxAvatarErrBound) {
+        window.__bfxAvatarErrBound = true;
+        document.addEventListener('error', function (ev) {
+            var t = ev && ev.target;
+            if (t && t.tagName === 'IMG' && t.getAttribute && t.getAttribute('data-bfx-avatar-img') === '1') {
+                t.style.display = 'none';
+            }
+        }, true);
+    }
+
     /* ----------------------------------------------------------------------
        Multi-Language UI Localization Engine (Auto + 14 Languages)
        ---------------------------------------------------------------------- */
@@ -1878,7 +1919,10 @@
             skip_intro: 'Skip Intro', skip_recap: 'Skip Recap', skip_credits: 'Skip Credits',
             skip_preview: 'Skip Preview', skip_ad: 'Skip Ad',
             next_episode: 'Next Episode', up_next: 'Up Next', play_next: 'Play Next', watch_credits: 'Watch Credits',
-            ui_size: 'UI Size', ui_size_standard: 'Standard', ui_size_large: 'Large', app_language: 'App Language'
+            ui_size: 'UI Size', ui_size_standard: 'Standard', ui_size_large: 'Large', app_language: 'App Language',
+            chapters: 'Chapters', playback_speed: 'Playback Speed', sleep_timer: 'Sleep Timer', undo: 'Undo',
+            skipped_intro: 'Skipped Intro', skipped_recap: 'Skipped Recap', quick_jump: 'Quick Jump',
+            ready_badge: '{n} Ready', upload_photo: 'Upload Photo', remove_photo: 'Remove Photo', unwatched: 'Unwatched', all: 'All'
         },
         es: {
             nav_home: 'Inicio', nav_shows: 'Series', nav_movies: 'Películas', nav_hot: 'Novedades populares',
@@ -1906,7 +1950,10 @@
             skip_intro: 'Omitir intro', skip_recap: 'Omitir resumen', skip_credits: 'Omitir créditos',
             skip_preview: 'Omitir avance', skip_ad: 'Omitir anuncio',
             next_episode: 'Siguiente episodio', up_next: 'A continuación', play_next: 'Siguiente', watch_credits: 'Ver créditos',
-            ui_size: 'Tamaño de interfaz', ui_size_standard: 'Estándar', ui_size_large: 'Grande', app_language: 'Idioma'
+            ui_size: 'Tamaño de interfaz', ui_size_standard: 'Estándar', ui_size_large: 'Grande', app_language: 'Idioma',
+            chapters: 'Capítulos', playback_speed: 'Velocidad', sleep_timer: 'Temporizador', undo: 'Deshacer',
+            skipped_intro: 'Intro omitida', skipped_recap: 'Resumen omitido', quick_jump: 'Salto rápido',
+            ready_badge: '{n} listos', upload_photo: 'Subir foto', remove_photo: 'Quitar foto', unwatched: 'No vistos', all: 'Todo'
         },
         fr: {
             nav_home: 'Accueil', nav_shows: 'Séries', nav_movies: 'Films', nav_hot: 'Nouveautés',
@@ -1934,7 +1981,10 @@
             skip_intro: 'Ignorer l\'intro', skip_recap: 'Ignorer le résumé', skip_credits: 'Ignorer le générique',
             skip_preview: 'Ignorer l\'aperçu', skip_ad: 'Ignorer la pub',
             next_episode: 'Épisode suivant', up_next: 'À suivre', play_next: 'Suivant', watch_credits: 'Voir le générique',
-            ui_size: 'Taille de l\'interface', ui_size_standard: 'Standard', ui_size_large: 'Grande', app_language: 'Langue'
+            ui_size: 'Taille de l\'interface', ui_size_standard: 'Standard', ui_size_large: 'Grande', app_language: 'Langue',
+            chapters: 'Chapitres', playback_speed: 'Vitesse', sleep_timer: 'Minuterie', undo: 'Annuler',
+            skipped_intro: 'Intro ignorée', skipped_recap: 'Résumé ignoré', quick_jump: 'Accès rapide',
+            ready_badge: '{n} prêts', upload_photo: 'Importer une photo', remove_photo: 'Retirer la photo', unwatched: 'Non vus', all: 'Tout'
         },
         de: {
             nav_home: 'Startseite', nav_shows: 'Serien', nav_movies: 'Filme', nav_hot: 'Neu & beliebt',
@@ -1962,7 +2012,10 @@
             skip_intro: 'Intro überspringen', skip_recap: 'Rückblick überspringen', skip_credits: 'Abspann überspringen',
             skip_preview: 'Vorschau überspringen', skip_ad: 'Werbung überspringen',
             next_episode: 'Nächste Folge', up_next: 'Als Nächstes', play_next: 'Nächste starten', watch_credits: 'Abspann ansehen',
-            ui_size: 'Oberflächengröße', ui_size_standard: 'Standard', ui_size_large: 'Groß', app_language: 'Sprache'
+            ui_size: 'Oberflächengröße', ui_size_standard: 'Standard', ui_size_large: 'Groß', app_language: 'Sprache',
+            chapters: 'Kapitel', playback_speed: 'Geschwindigkeit', sleep_timer: 'Schlummerfunktion', undo: 'Rückgängig',
+            skipped_intro: 'Intro übersprungen', skipped_recap: 'Rückblick übersprungen', quick_jump: 'Schnellzugriff',
+            ready_badge: '{n} bereit', upload_photo: 'Foto hochladen', remove_photo: 'Foto entfernen', unwatched: 'Ungesehen', all: 'Alle'
         },
         pt: {
             nav_home: 'Início', nav_shows: 'Séries', nav_movies: 'Filmes', nav_hot: 'Bombando',
@@ -1990,7 +2043,10 @@
             skip_intro: 'Pular abertura', skip_recap: 'Pular resumo', skip_credits: 'Pular créditos',
             skip_preview: 'Pular prévia', skip_ad: 'Pular anúncio',
             next_episode: 'Próximo episódio', up_next: 'A seguir', play_next: 'Próximo', watch_credits: 'Ver créditos',
-            ui_size: 'Tamanho da interface', ui_size_standard: 'Padrão', ui_size_large: 'Grande', app_language: 'Idioma'
+            ui_size: 'Tamanho da interface', ui_size_standard: 'Padrão', ui_size_large: 'Grande', app_language: 'Idioma',
+            chapters: 'Capítulos', playback_speed: 'Velocidade', sleep_timer: 'Temporizador', undo: 'Desfazer',
+            skipped_intro: 'Abertura pulada', skipped_recap: 'Resumo pulado', quick_jump: 'Acesso rápido',
+            ready_badge: '{n} prontos', upload_photo: 'Enviar foto', remove_photo: 'Remover foto', unwatched: 'Não assistidos', all: 'Tudo'
         },
         it: {
             nav_home: 'Home', nav_shows: 'Serie TV', nav_movies: 'Film', nav_hot: 'Nuovi e popolari',
@@ -2018,7 +2074,10 @@
             skip_intro: 'Salta intro', skip_recap: 'Salta riassunto', skip_credits: 'Salta titoli',
             skip_preview: 'Salta anteprima', skip_ad: 'Salta spot',
             next_episode: 'Prossimo episodio', up_next: 'In coda', play_next: 'Riproduci successivo', watch_credits: 'Guarda titoli',
-            ui_size: 'Dimensione interfaccia', ui_size_standard: 'Standard', ui_size_large: 'Grande', app_language: 'Lingua'
+            ui_size: 'Dimensione interfaccia', ui_size_standard: 'Standard', ui_size_large: 'Grande', app_language: 'Lingua',
+            chapters: 'Capitoli', playback_speed: 'Velocità', sleep_timer: 'Timer sonno', undo: 'Annulla',
+            skipped_intro: 'Intro saltata', skipped_recap: 'Riassunto saltato', quick_jump: 'Salto rapido',
+            ready_badge: '{n} pronti', upload_photo: 'Carica foto', remove_photo: 'Rimuovi foto', unwatched: 'Non visti', all: 'Tutti'
         },
         nl: {
             nav_home: 'Home', nav_shows: 'Series', nav_movies: 'Films', nav_hot: 'Nieuw & populair',
@@ -2046,7 +2105,10 @@
             skip_intro: 'Intro overslaan', skip_recap: 'Samenvatting overslaan', skip_credits: 'Aftiteling overslaan',
             skip_preview: 'Voorstukje overslaan', skip_ad: 'Reclame overslaan',
             next_episode: 'Volgende aflevering', up_next: 'Hierna', play_next: 'Volgende starten', watch_credits: 'Aftiteling kijken',
-            ui_size: 'Interfacegrootte', ui_size_standard: 'Standaard', ui_size_large: 'Groot', app_language: 'Taal'
+            ui_size: 'Interfacegrootte', ui_size_standard: 'Standaard', ui_size_large: 'Groot', app_language: 'Taal',
+            chapters: 'Hoofdstukken', playback_speed: 'Snelheid', sleep_timer: 'Slaaptimer', undo: 'Ongedaan maken',
+            skipped_intro: 'Intro overgeslagen', skipped_recap: 'Samenvatting overgeslagen', quick_jump: 'Snel springen',
+            ready_badge: '{n} klaar', upload_photo: 'Foto uploaden', remove_photo: 'Foto verwijderen', unwatched: 'Onbekeken', all: 'Alles'
         },
         pl: {
             nav_home: 'Strona główna', nav_shows: 'Seriale', nav_movies: 'Filmy', nav_hot: 'Nowe i popularne',
@@ -2074,7 +2136,10 @@
             skip_intro: 'Pomiń czołówkę', skip_recap: 'Pomiń skrót', skip_credits: 'Pomiń napisy',
             skip_preview: 'Pomiń zapowiedź', skip_ad: 'Pomiń reklamę',
             next_episode: 'Następny odcinek', up_next: 'Za chwilę', play_next: 'Odtwórz następny', watch_credits: 'Oglądaj napisy',
-            ui_size: 'Rozmiar interfejsu', ui_size_standard: 'Standardowy', ui_size_large: 'Duży', app_language: 'Język'
+            ui_size: 'Rozmiar interfejsu', ui_size_standard: 'Standardowy', ui_size_large: 'Duży', app_language: 'Język',
+            chapters: 'Rozdziały', playback_speed: 'Prędkość', sleep_timer: 'Wyłącznik czasowy', undo: 'Cofnij',
+            skipped_intro: 'Pominięto czołówkę', skipped_recap: 'Pominięto skrót', quick_jump: 'Szybki skok',
+            ready_badge: '{n} gotowe', upload_photo: 'Prześlij zdjęcie', remove_photo: 'Usuń zdjęcie', unwatched: 'Nieobejrzane', all: 'Wszystko'
         },
         ru: {
             nav_home: 'Главная', nav_shows: 'Сериалы', nav_movies: 'Фильмы', nav_hot: 'Новинки и популярное',
@@ -2102,7 +2167,10 @@
             skip_intro: 'Пропустить заставку', skip_recap: 'Пропустить повтор', skip_credits: 'Пропустить титры',
             skip_preview: 'Пропустить анонс', skip_ad: 'Пропустить рекламу',
             next_episode: 'Следующая серия', up_next: 'Далее', play_next: 'Включить следующую', watch_credits: 'Смотреть титры',
-            ui_size: 'Размер интерфейса', ui_size_standard: 'Стандартный', ui_size_large: 'Крупный', app_language: 'Язык'
+            ui_size: 'Размер интерфейса', ui_size_standard: 'Стандартный', ui_size_large: 'Крупный', app_language: 'Язык',
+            chapters: 'Главы', playback_speed: 'Скорость', sleep_timer: 'Таймер сна', undo: 'Отменить',
+            skipped_intro: 'Заставка пропущена', skipped_recap: 'Повтор пропущен', quick_jump: 'Быстрый переход',
+            ready_badge: '{n} готово', upload_photo: 'Загрузить фото', remove_photo: 'Удалить фото', unwatched: 'Непросмотренные', all: 'Все'
         },
         tr: {
             nav_home: 'Ana Sayfa', nav_shows: 'Diziler', nav_movies: 'Filmler', nav_hot: 'Yeni ve Popüler',
@@ -2130,7 +2198,10 @@
             skip_intro: 'İntroyu Atla', skip_recap: 'Özeti Atla', skip_credits: 'Jeneriği Atla',
             skip_preview: 'Fragmanı Atla', skip_ad: 'Reklamı Atla',
             next_episode: 'Sonraki Bölüm', up_next: 'Sıradaki', play_next: 'Sonrakini Oynat', watch_credits: 'Jeneriği İzle',
-            ui_size: 'Arayüz Boyutu', ui_size_standard: 'Standart', ui_size_large: 'Büyük', app_language: 'Dil'
+            ui_size: 'Arayüz Boyutu', ui_size_standard: 'Standart', ui_size_large: 'Büyük', app_language: 'Dil',
+            chapters: 'Bölümler', playback_speed: 'Oynatma Hızı', sleep_timer: 'Uyku Zamanlayıcısı', undo: 'Geri Al',
+            skipped_intro: 'İntro Atlandı', skipped_recap: 'Özet Atlandı', quick_jump: 'Hızlı Geçiş',
+            ready_badge: '{n} Hazır', upload_photo: 'Fotoğraf Yükle', remove_photo: 'Fotoğrafı Kaldır', unwatched: 'İzlenmeyenler', all: 'Tümü'
         },
         ja: {
             nav_home: 'ホーム', nav_shows: 'シリーズ', nav_movies: '映画', nav_hot: '新着＆人気',
@@ -2158,7 +2229,10 @@
             skip_intro: 'イントロをスキップ', skip_recap: 'あらすじをスキップ', skip_credits: 'エンディングをスキップ',
             skip_preview: '予告をスキップ', skip_ad: '広告をスキップ',
             next_episode: '次のエピソード', up_next: '次に再生', play_next: '次を再生', watch_credits: 'クレジットを観る',
-            ui_size: '表示サイズ', ui_size_standard: '標準', ui_size_large: '大', app_language: '表示言語'
+            ui_size: '表示サイズ', ui_size_standard: '標準', ui_size_large: '大', app_language: '表示言語',
+            chapters: 'チャプター', playback_speed: '再生速度', sleep_timer: 'スリープタイマー', undo: '元に戻す',
+            skipped_intro: 'イントロをスキップしました', skipped_recap: 'あらすじをスキップしました', quick_jump: 'クイックジャンプ',
+            ready_badge: '{n}件 準備完了', upload_photo: '写真をアップロード', remove_photo: '写真を削除', unwatched: '未視聴', all: 'すべて'
         },
         ko: {
             nav_home: '홈', nav_shows: '시리즈', nav_movies: '영화', nav_hot: 'NEW! 요즘 대세',
@@ -2186,7 +2260,10 @@
             skip_intro: '오프닝 건너뛰기', skip_recap: '줄거리 건너뛰기', skip_credits: '엔딩 건너뛰기',
             skip_preview: '예고 건너뛰기', skip_ad: '광고 건너뛰기',
             next_episode: '다음 화', up_next: '다음 재생', play_next: '다음 화 재생', watch_credits: '크레딧 보기',
-            ui_size: '인터페이스 크기', ui_size_standard: '표준', ui_size_large: '크게', app_language: '언어'
+            ui_size: '인터페이스 크기', ui_size_standard: '표준', ui_size_large: '크게', app_language: '언어',
+            chapters: '챕터', playback_speed: '재생 속도', sleep_timer: '취침 타이머', undo: '실행 취소',
+            skipped_intro: '오프닝 건너뜀', skipped_recap: '줄거리 건너뜀', quick_jump: '빠른 이동',
+            ready_badge: '{n}개 준비됨', upload_photo: '사진 업로드', remove_photo: '사진 제거', unwatched: '미시청', all: '전체'
         },
         zh: {
             nav_home: '首页', nav_shows: '剧集', nav_movies: '电影', nav_hot: '最新热播',
@@ -2214,7 +2291,10 @@
             skip_intro: '跳过片头', skip_recap: '跳过前情提要', skip_credits: '跳过片尾',
             skip_preview: '跳过预告', skip_ad: '跳过广告',
             next_episode: '下一集', up_next: '即将播放', play_next: '播放下一集', watch_credits: '观看片尾',
-            ui_size: '界面大小', ui_size_standard: '标准', ui_size_large: '大号', app_language: '界面语言'
+            ui_size: '界面大小', ui_size_standard: '标准', ui_size_large: '大号', app_language: '界面语言',
+            chapters: '章节', playback_speed: '播放速度', sleep_timer: '睡眠定时', undo: '撤销',
+            skipped_intro: '已跳过片头', skipped_recap: '已跳过提要', quick_jump: '快速跳转',
+            ready_badge: '{n} 部已就绪', upload_photo: '上传照片', remove_photo: '移除照片', unwatched: '未观看', all: '全部'
         },
         ar: {
             nav_home: 'الرئيسية', nav_shows: 'مسلسلات', nav_movies: 'أفلام', nav_hot: 'جديد ورائج',
@@ -2242,7 +2322,10 @@
             skip_intro: 'تخطي المقدمة', skip_recap: 'تخطي الملخص', skip_credits: 'تخطي النهاية',
             skip_preview: 'تخطي العرض', skip_ad: 'تخطي الإعلان',
             next_episode: 'الحلقة التالية', up_next: 'التالي', play_next: 'تشغيل التالي', watch_credits: 'مشاهدة الشارة',
-            ui_size: 'حجم الواجهة', ui_size_standard: 'قياسي', ui_size_large: 'كبير', app_language: 'اللغة'
+            ui_size: 'حجم الواجهة', ui_size_standard: 'قياسي', ui_size_large: 'كبير', app_language: 'اللغة',
+            chapters: 'الفصول', playback_speed: 'السرعة', sleep_timer: 'مؤقت النوم', undo: 'تراجع',
+            skipped_intro: 'تم تخطي المقدمة', skipped_recap: 'تم تخطي الملخص', quick_jump: 'انتقال سريع',
+            ready_badge: '{n} جاهز', upload_photo: 'رفع صورة', remove_photo: 'إزالة الصورة', unwatched: 'غير مشاهد', all: 'الكل'
         }
     };
 

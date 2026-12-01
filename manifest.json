@@ -9,6 +9,30 @@
     "imageUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/main/Jellyfin.Plugin.StreamFlix/thumb.png",
     "versions": [
       {
+        "version": "1.0.0.9",
+        "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- v1.0.6-rc.7 (1.0.0.9 — Official StreamFlix 1.0 Feature Freeze): Official Feature Freeze for the 1.0 update — all remaining pre-1.0 updates will focus strictly on stability and security improvements. Adds Custom Client REST API (/StreamFlix/Api/v1) with 24 endpoints, 6 granular capability scopes & strict Origin/CORS defense; Hover Video Previews; Ctrl+K Command Palette; Franchise Collection Timelines; Custom Photo Avatars; Player Speed/Sleep/PiP & Chapters; Reverse Proxy & fail2ban Config Generator; GitHub Wiki documentation; and fixes for UI Size switching, multi-season Seerr Request button visibility, and Hero progress animation & post-playback sync.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/dev/dist/Jellyfin.Plugin.StreamFlix_1.0.0.9_12.0.0.zip",
+        "checksum": "db42f2c0d32333cf4c5e2f1d4d404df7",
+        "timestamp": "2026-12-01T21:55:30Z"
+      },
+      {
+        "version": "1.0.0.9",
+        "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- v1.0.6-rc.7 (1.0.0.9 — Official StreamFlix 1.0 Feature Freeze): Official Feature Freeze for the 1.0 update — all remaining pre-1.0 updates will focus strictly on stability and security improvements. Adds Custom Client REST API (/StreamFlix/Api/v1) with 24 endpoints, 6 granular capability scopes & strict Origin/CORS defense; Hover Video Previews; Ctrl+K Command Palette; Franchise Collection Timelines; Custom Photo Avatars; Player Speed/Sleep/PiP & Chapters; Reverse Proxy & fail2ban Config Generator; GitHub Wiki documentation; and fixes for UI Size switching, multi-season Seerr Request button visibility, and Hero progress animation & post-playback sync.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/dev/dist/Jellyfin.Plugin.StreamFlix_1.0.0.9_10.11.0.zip",
+        "checksum": "fbadbe199bf69e9660b0f482fc716650",
+        "timestamp": "2026-12-01T21:55:30Z"
+      },
+      {
+        "version": "1.0.0.9",
+        "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- v1.0.6-rc.7 (1.0.0.9 — Official StreamFlix 1.0 Feature Freeze): Official Feature Freeze for the 1.0 update — all remaining pre-1.0 updates will focus strictly on stability and security improvements. Adds Custom Client REST API (/StreamFlix/Api/v1) with 24 endpoints, 6 granular capability scopes & strict Origin/CORS defense; Hover Video Previews; Ctrl+K Command Palette; Franchise Collection Timelines; Custom Photo Avatars; Player Speed/Sleep/PiP & Chapters; Reverse Proxy & fail2ban Config Generator; GitHub Wiki documentation; and fixes for UI Size switching, multi-season Seerr Request button visibility, and Hero progress animation & post-playback sync.",
+        "targetAbi": "10.9.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/dev/dist/Jellyfin.Plugin.StreamFlix_1.0.0.9_10.9.0.zip",
+        "checksum": "8326fccbb683ef984dd5a16e0dc20801",
+        "timestamp": "2026-12-01T21:55:30Z"
+      },
+      {
         "version": "1.0.0.8",
         "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- v1.0.6-rc.6 (1.0.0.8 — StreamFlix 1.0-dev Pre-Release): Match Hover Preview Play/Resume button shape to Hero buttons and prevent action button clipping on narrow Top 10 cards (#39); lock Hero Film/Series kicker & action buttons to consistent vertical coordinates across slides and eliminate the 10px top-bar jump between Hero and Hero-less tabs (#40).",
         "targetAbi": "12.0.0.0",

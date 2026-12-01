@@ -121,6 +121,22 @@ public class StreamFlixProfileConfig
     public List<string> CustomNavLibraryIds { get; set; } = new();
 
     public bool CustomNavLibrariesConfigured { get; set; }
+
+    /// <summary>
+    /// Gets or sets the per-profile Intro/Recap auto-skip preference:
+    /// <c>off</c> (show Skip button), <c>intro</c> (auto-skip Intros), or <c>intro_recap</c> (auto-skip Intros &amp; Recaps).
+    /// </summary>
+    public string AutoSkipIntroMode { get; set; } = "off";
+
+    /// <summary>
+    /// Gets or sets a value indicating whether this profile displays an uploaded custom photo avatar instead of the emoji badge.
+    /// </summary>
+    public bool UseCustomAvatarImage { get; set; }
+
+    /// <summary>
+    /// Gets or sets the cache-busting tag for the uploaded custom avatar image stored in <c>DataPath/StreamFlix/Avatars</c>.
+    /// </summary>
+    public string AvatarImageTag { get; set; } = string.Empty;
 }
 
 /// <summary>
@@ -222,6 +238,23 @@ public class PluginConfiguration : BasePluginConfiguration
         SeerrAllowKids = false;
         SeerrAllowGuests = false;
         AllowSelfSignedSeerrCerts = false;
+        EnableHoverVideoPreviews = true;
+        EnableCommandPalette = true;
+        EnableCollectionShowcase = true;
+        EnableMyListTools = true;
+        EnablePlayerExtras = true;
+        AllowAutoSkipSegments = true;
+        EnablePlayerChapterStrip = true;
+        EnableSeerrReadyBadge = true;
+        DismissedWelcomeV1Banner = false;
+        EnableCustomClientApi = true;
+        ClientApiAllowAuth = true;
+        ClientApiAllowDiscovery = true;
+        ClientApiAllowSegments = true;
+        ClientApiAllowProfileSync = true;
+        ClientApiAllowWatchParty = true;
+        ClientApiAllowSeerr = true;
+        CustomClientAllowedOrigins = new List<string>();
         SetupWizardCompleted = false;
         MigratedV7 = false;
     }
@@ -516,6 +549,92 @@ public class PluginConfiguration : BasePluginConfiguration
     /// when connecting to a private LAN/Docker Seerr instance. Disabled (<c>false</c>) by default.
     /// </summary>
     public bool AllowSelfSignedSeerrCerts { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether desktop hover preview cards smoothly crossfade to muted trailer previews.
+    /// </summary>
+    public bool EnableHoverVideoPreviews { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the <c>Ctrl+K</c> / <c>⌘K</c> Quick Jump Command Palette and <c>?</c> shortcut guide are enabled.
+    /// </summary>
+    public bool EnableCommandPalette { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether BoxSet collections open the Franchise Collection Showcase modal with completion progress.
+    /// </summary>
+    public bool EnableCollectionShowcase { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether My List filter pills and 1-click Continue Watching cleanup tools are enabled.
+    /// </summary>
+    public bool EnableMyListTools { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether Playback Speed, Sleep Timer, and Picture-in-Picture controls are shown in the video player OSD.
+    /// </summary>
+    public bool EnablePlayerExtras { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether profiles can opt into automatic Intro and Recap skipping (with a 4-second Undo toast).
+    /// </summary>
+    public bool AllowAutoSkipSegments { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the visual Chapters tab is shown inside the video player drawer when chapters exist.
+    /// </summary>
+    public bool EnablePlayerChapterStrip { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether Media Requests shows a Ready-to-Watch notification badge when requested titles become playable.
+    /// </summary>
+    public bool EnableSeerrReadyBadge { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the administrator dismissed the one-time StreamFlix 1.0 welcome banner in plugin settings.
+    /// </summary>
+    public bool DismissedWelcomeV1Banner { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the authenticated <c>/StreamFlix/Api/v1/*</c> Custom Client API is enabled for third-party Jellyfin clients.
+    /// </summary>
+    public bool EnableCustomClientApi { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether custom clients can authenticate via <c>/StreamFlix/Api/v1/Auth/*</c> and activate profiles via <c>/Profiles/{id}/Activate</c>.
+    /// </summary>
+    public bool ClientApiAllowAuth { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether custom clients can query <c>/StreamFlix/Api/v1/Discovery/*</c> (Bootstrap, Top 10, Hero &amp; Collections scoped to the Jellyfin user).
+    /// </summary>
+    public bool ClientApiAllowDiscovery { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether custom clients can query <c>/StreamFlix/Api/v1/Items/{id}/Segments</c> (Intro, Recap, Preview, Credits timestamps).
+    /// </summary>
+    public bool ClientApiAllowSegments { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether custom clients can read/sync profile metadata and UI preferences via <c>/StreamFlix/Api/v1/Profiles/*</c>.
+    /// </summary>
+    public bool ClientApiAllowProfileSync { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether custom clients can create, join, and sync Watch Together rooms via <c>/StreamFlix/Api/v1/WatchParty/*</c>.
+    /// </summary>
+    public bool ClientApiAllowWatchParty { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether custom clients can search and submit keyless Seerr media requests via <c>/StreamFlix/Api/v1/Seerr/*</c>.
+    /// </summary>
+    public bool ClientApiAllowSeerr { get; set; } = true;
+
+    /// <summary>
+    /// Gets or sets explicit origins permitted for cross-origin browser-based custom clients calling <c>/StreamFlix/Api/v1/*</c> with a Jellyfin bearer token.
+    /// Empty by default (native apps do not send browser Origin headers and never require CORS).
+    /// </summary>
+    public List<string> CustomClientAllowedOrigins { get; set; } = new();
 
     /// <summary>
     /// Gets or sets a value indicating whether the one-time v7 configuration migration has run.

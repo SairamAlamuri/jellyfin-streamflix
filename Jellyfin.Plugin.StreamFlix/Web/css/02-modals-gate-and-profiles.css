@@ -2223,3 +2223,139 @@ html.bfx-no-flex-gap .streamflix-tv-auth-split > * + * {
     padding: 6px 9px;
     border-radius: 5px;
 }
+
+/* ---------- v1.0 Custom Photo Avatars, Seerr Ready Pill & My List / Continue Watching Tools ---------- */
+.streamflix-profile-avatar,
+.streamflix-header-avatar,
+.bfx-dock-avatar,
+.bfx-dd-prof-av,
+.streamflix-dd-active-avatar,
+.streamflix-editor-preview {
+    position: relative;
+    overflow: hidden;
+}
+.bfx-prof-custom-img {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    border-radius: inherit;
+    z-index: 1;
+    display: block;
+}
+.bfx-prof-emoji-fb {
+    position: relative;
+    z-index: 0;
+}
+.streamflix-profile-order-badge,
+.streamflix-profile-kids-ribbon,
+.streamflix-profile-ext-ribbon,
+.streamflix-tile-badges,
+.streamflix-profile-edit-scrim,
+.streamflix-tile-spinner,
+.bfx-dd-prof-lock {
+    z-index: 2;
+}
+.bfx-prof-photo-row {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-wrap: wrap;
+}
+.bfx-prof-photo-row .is-hidden {
+    display: none !important;
+}
+.bfx-dd-ready-pill {
+    margin-left: auto;
+    padding: 2px 8px;
+    border-radius: 999px;
+    background: rgba(34, 197, 94, 0.2);
+    border: 1px solid rgba(74, 222, 128, 0.45);
+    color: #86efac;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    flex: none;
+}
+.bfx-mylist-tools {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+}
+.bfx-ml-pill {
+    height: 32px !important;
+    padding: 0 13px !important;
+    font-size: 12.5px !important;
+}
+.bfx-cw-toolbar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+}
+.bfx-cw-manage-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 48vh;
+    overflow-y: auto;
+    margin-bottom: 16px;
+    padding-right: 4px;
+}
+.bfx-cw-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: rgba(255, 255, 255, 0.03);
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+}
+.bfx-cw-row:hover {
+    background: rgba(255, 255, 255, 0.07);
+}
+.bfx-cw-row.is-checked {
+    background: rgba(229, 9, 20, 0.14);
+    border-color: rgba(229, 9, 20, 0.5);
+}
+.bfx-cw-row input[type="checkbox"] {
+    width: 17px;
+    height: 17px;
+    accent-color: var(--streamflix-red, #e50914);
+    flex: none;
+}
+.bfx-cw-thumb {
+    width: 84px;
+    aspect-ratio: 16 / 9;
+    border-radius: 6px;
+    object-fit: cover;
+    background: #1f1f24;
+    flex: none;
+}
+.bfx-cw-meta {
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+.bfx-cw-title {
+    font-size: 13.5px;
+    font-weight: 700;
+    color: #ffffff;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+.bfx-cw-sub {
+    font-size: 12px;
+    color: rgba(255, 255, 255, 0.62);
+    margin-top: 2px;
+}

@@ -1022,11 +1022,25 @@
                         var progressPct = Math.round((watchedCount / rawColItems.length) * 100);
                         var totalRtText = formatRuntimeTicks(totalRuntimeTicks);
                         var colSortMode = 'release';
+                        var showcaseRich = !(state.config && state.config.enableCollectionShowcase === false);
+                        var colLayoutMode = showcaseRich ? 'timeline' : 'grid';
 
                         var renderCollectionView = function () {
                             if (modalClosed || !modalBackdrop.parentNode) {
                                 return;
                             }
+                            var curWatched = 0;
+                            var nextUpId = '';
+                            rawColItems.forEach(function (ci) {
+                                if (!ci) { return; }
+                                var ud = ci.UserData || {};
+                                if (ud.Played) {
+                                    curWatched++;
+                                } else if (!nextUpId) {
+                                    nextUpId = ci.Id;
+                                }
+                            });
+                            progressPct = Math.round((curWatched / rawColItems.length) * 100);
                             var sorted = rawColItems.slice();
                             if (colSortMode === 'newest') {
                                 sorted.sort(function (a, b) {
@@ -1037,32 +1051,138 @@
                                     return (Number(b.CommunityRating) || 0) - (Number(a.CommunityRating) || 0);
                                 });
                             }
+                            if (!showcaseRich) {
+                                colContainer.innerHTML = ''
+                                    + '<h3 class="streamflix-detail-h3">Collection (' + rawColItems.length + ')</h3>'
+                                    + '<div class="streamflix-grid">' + sorted.map(buildPosterCardHtml).join('') + '</div>';
+                                bindInteractiveCardsInContainer(colContainer, sorted, function () { closeModal(true); });
+                                return;
+                            }
+                            var timelineHtml = colLayoutMode === 'timeline'
+                                ? '<div class="bfx-fran-timeline">' + sorted.map(function (ci, idx) {
+                                    var ciPlayed = Boolean(ci.UserData && ci.UserData.Played);
+                                    var ciPct = (!ciPlayed && ci.UserData && ci.UserData.PlayedPercentage) ? Math.round(ci.UserData.PlayedPercentage) : 0;
+                                    var ciRt = formatRuntimeTicks(ci.RunTimeTicks);
+                                    var ciRating = ci.CommunityRating ? Number(ci.CommunityRating).toFixed(1) : '';
+                                    var isNextTarget = nextUpId && ci.Id === nextUpId;
+                                    return ''
+                                        + '<div class="streamflix-episode-row bfx-fran-row' + (ciPlayed ? ' is-watched' : '') + (isNextTarget ? ' is-next-up' : '') + '" tabindex="0" role="button" data-fran-id="' + escapeHtml(ci.Id) + '">'
+                                        + '  <div class="streamflix-ep-index">#' + (idx + 1) + '</div>'
+                                        + '  <div class="streamflix-ep-thumb">'
+                                        + '    <img loading="lazy" src="' + escapeHtml(getItemBackdropUrl(ci, 420)) + '" alt="' + escapeHtml(ci.Name || '') + '" data-bfx-img="fade" />'
+                                        + (ciPlayed ? '    <span class="streamflix-ep-watched-badge" title="Watched">' + icon('check') + '</span>' : '')
+                                        + (ciPct > 0 ? '<div class="streamflix-progress-track"><div class="streamflix-progress-fill" style="width:' + ciPct + '%;"></div></div>' : '')
+                                        + '  </div>'
+                                        + '  <div style="flex:1;min-width:0;">'
+                                        + '    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">'
+                                        + '      <div style="display:flex;align-items:center;gap:8px;min-width:0;">'
+                                        + '        <span style="font-size:15px;font-weight:700;color:#fff;">' + escapeHtml(ci.Name || '') + '</span>'
+                                        + (isNextTarget ? '<span class="bfx-fran-upnext-pill">NEXT UNWATCHED</span>' : '')
+                                        + '      </div>'
+                                        + '      <div style="font-size:12px;color:#a3a3ad;display:flex;align-items:center;gap:8px;flex-shrink:0;">'
+                                        + (ciRating ? '<span style="color:#f5c518;font-weight:700;">★ ' + escapeHtml(ciRating) + '</span>' : '')
+                                        + (ci.ProductionYear ? '<span>' + escapeHtml(String(ci.ProductionYear)) + '</span>' : '')
+                                        + (ciRt ? '<span>' + escapeHtml(ciRt.trim()) + '</span>' : '')
+                                        + '      </div>'
+                                        + '    </div>'
+                                        + '    <div style="font-size:12.5px;color:#a3a3ad;margin-top:4px;line-height:1.45;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;">' + escapeHtml(ci.Overview || '') + '</div>'
+                                        + '  </div>'
+                                        + '  <div class="streamflix-ep-actions">'
+                                        + '    <button type="button" class="streamflix-ep-watched-btn' + (ciPlayed ? ' active' : '') + '" data-fran-watched-id="' + escapeHtml(ci.Id) + '" title="' + (ciPlayed ? 'Mark unwatched' : 'Mark watched') + '" aria-label="' + (ciPlayed ? 'Mark unwatched' : 'Mark watched') + '">' + icon(ciPlayed ? 'check' : 'eye') + '</button>'
+                                        + '  </div>'
+                                        + '</div>';
+                                }).join('') + '</div>'
+                                : '<div class="streamflix-grid">' + sorted.map(buildPosterCardHtml).join('') + '</div>';
+
                             colContainer.innerHTML = ''
                                 + '<div class="bfx-franchise-hub">'
                                 + '  <div class="bfx-franchise-top">'
                                 + '    <div>'
                                 + '      <h3 class="bfx-franchise-heading">Franchise Collection (' + rawColItems.length + ')</h3>'
-                                + '      <div class="bfx-franchise-sub">Watched ' + watchedCount + ' of ' + rawColItems.length + ' (' + progressPct + '%)' + (totalRtText ? ' · ' + escapeHtml(totalRtText.trim()) + ' total' : '') + '</div>'
+                                + '      <div class="bfx-franchise-sub">Watched ' + curWatched + ' of ' + rawColItems.length + ' (' + progressPct + '%)' + (totalRtText ? ' · ' + escapeHtml(totalRtText.trim()) + ' total' : '') + '</div>'
                                 + '    </div>'
-                                + '    <div class="bfx-franchise-sorts" role="tablist" aria-label="Sort collection">'
-                                + '      <button type="button" class="bfx-fran-sort-pill' + (colSortMode === 'release' ? ' active' : '') + '" data-col-sort="release">Release Order</button>'
-                                + '      <button type="button" class="bfx-fran-sort-pill' + (colSortMode === 'newest' ? ' active' : '') + '" data-col-sort="newest">Newest</button>'
-                                + '      <button type="button" class="bfx-fran-sort-pill' + (colSortMode === 'rating' ? ' active' : '') + '" data-col-sort="rating">Top Rated</button>'
+                                + '    <div class="bfx-franchise-controls">'
+                                + '      <button type="button" class="bfx-ep-shuffle-btn" id="bfx-fran-shuffle-btn" title="Play a random film from this collection">' + icon('shuffle') + '<span>' + escapeHtml(sfT('shuffle')) + '</span></button>'
+                                + '      <div class="bfx-franchise-sorts" role="tablist" aria-label="View mode">'
+                                + '        <button type="button" class="bfx-fran-sort-pill' + (colLayoutMode === 'timeline' ? ' active' : '') + '" data-col-layout="timeline">Timeline</button>'
+                                + '        <button type="button" class="bfx-fran-sort-pill' + (colLayoutMode === 'grid' ? ' active' : '') + '" data-col-layout="grid">Posters</button>'
+                                + '      </div>'
+                                + '      <div class="bfx-franchise-sorts" role="tablist" aria-label="Sort collection">'
+                                + '        <button type="button" class="bfx-fran-sort-pill' + (colSortMode === 'release' ? ' active' : '') + '" data-col-sort="release">Release Order</button>'
+                                + '        <button type="button" class="bfx-fran-sort-pill' + (colSortMode === 'newest' ? ' active' : '') + '" data-col-sort="newest">Newest</button>'
+                                + '        <button type="button" class="bfx-fran-sort-pill' + (colSortMode === 'rating' ? ' active' : '') + '" data-col-sort="rating">Top Rated</button>'
+                                + '      </div>'
                                 + '    </div>'
                                 + '  </div>'
                                 + '  <div class="bfx-franchise-bar"><span style="width:' + progressPct + '%;"></span></div>'
-                                + '  <div class="streamflix-grid">' + sorted.map(buildPosterCardHtml).join('') + '</div>'
+                                + timelineHtml
                                 + '</div>';
 
+                            hydrateCompleteImages(colContainer);
+                            var shufBtn = colContainer.querySelector('#bfx-fran-shuffle-btn');
+                            if (shufBtn) {
+                                shufBtn.addEventListener('click', function () {
+                                    var unwatched = rawColItems.filter(function (x) { return x && (!x.UserData || !x.UserData.Played); });
+                                    var pool = unwatched.length ? unwatched : rawColItems;
+                                    var pick = pool[Math.floor(Math.random() * pool.length)];
+                                    if (pick) {
+                                        closeModal(true);
+                                        playItemImmediately(pick);
+                                    }
+                                });
+                            }
+                            Array.prototype.forEach.call(colContainer.querySelectorAll('[data-col-layout]'), function (lBtn) {
+                                lBtn.addEventListener('click', function () {
+                                    colLayoutMode = lBtn.getAttribute('data-col-layout') || 'timeline';
+                                    renderCollectionView();
+                                });
+                            });
                             Array.prototype.forEach.call(colContainer.querySelectorAll('[data-col-sort]'), function (sBtn) {
                                 sBtn.addEventListener('click', function () {
                                     colSortMode = sBtn.getAttribute('data-col-sort') || 'release';
                                     renderCollectionView();
                                 });
                             });
-                            bindInteractiveCardsInContainer(colContainer, sorted, function () {
-                                closeModal(true);
-                            });
+                            if (colLayoutMode === 'timeline') {
+                                var byId = {};
+                                sorted.forEach(function (ci) { if (ci && ci.Id) { byId[ci.Id] = ci; } });
+                                Array.prototype.forEach.call(colContainer.querySelectorAll('[data-fran-watched-id]'), function (wBtn) {
+                                    wBtn.addEventListener('click', function (ev) {
+                                        ev.preventDefault();
+                                        ev.stopPropagation();
+                                        var cid = wBtn.getAttribute('data-fran-watched-id');
+                                        if (byId[cid]) {
+                                            togglePlayedItem(byId[cid], null, function () { renderCollectionView(); });
+                                        }
+                                    });
+                                });
+                                Array.prototype.forEach.call(colContainer.querySelectorAll('[data-fran-id]'), function (fRow) {
+                                    var openOrPlay = function (ev) {
+                                        if (ev && ev.target && ev.target.closest && ev.target.closest('button')) { return; }
+                                        var cid = fRow.getAttribute('data-fran-id');
+                                        var target = byId[cid];
+                                        if (target) {
+                                            if (target.Type === 'Series') {
+                                                openHeroDetailModal(target);
+                                            } else {
+                                                closeModal(true);
+                                                playItemImmediately(target);
+                                            }
+                                        }
+                                    };
+                                    fRow.addEventListener('click', openOrPlay);
+                                    fRow.addEventListener('keydown', function (ev) {
+                                        if ((ev.key === 'Enter' || ev.key === ' ') && ev.target === fRow) {
+                                            ev.preventDefault();
+                                            openOrPlay(ev);
+                                        }
+                                    });
+                                });
+                            } else {
+                                bindInteractiveCardsInContainer(colContainer, sorted, function () {
+                                    closeModal(true);
+                                });
+                            }
                         };
 
                         renderCollectionView();

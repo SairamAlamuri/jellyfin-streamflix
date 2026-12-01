@@ -111,6 +111,122 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 
     internal string PersistentBackupJsonPath => Path.Combine(_appPaths.DataPath, "StreamFlix", "config-backup.json");
 
+    internal string AvatarsDirectoryPath => Path.Combine(_appPaths.DataPath, "StreamFlix", "Avatars");
+
+    private static readonly Regex SafeProfileIdFileRegex = new(@"^[a-zA-Z0-9_\-]{1,64}$", RegexOptions.Compiled, TimeSpan.FromMilliseconds(100));
+
+    public static bool TryValidateAvatarImageBytes(byte[]? data, out string contentType, out string extension)
+    {
+        contentType = string.Empty;
+        extension = string.Empty;
+        if (data == null || data.Length < 16 || data.Length > 262144)
+        {
+            return false;
+        }
+
+        // PNG magic: 89 50 4E 47 0D 0A 1A 0A
+        if (data[0] == 0x89 && data[1] == 0x50 && data[2] == 0x4E && data[3] == 0x47
+            && data[4] == 0x0D && data[5] == 0x0A && data[6] == 0x1A && data[7] == 0x0A)
+        {
+            contentType = "image/png";
+            extension = "png";
+            return true;
+        }
+
+        // JPEG magic: FF D8 FF
+        if (data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF)
+        {
+            contentType = "image/jpeg";
+            extension = "jpg";
+            return true;
+        }
+
+        // WebP magic: RIFF....WEBP
+        if (data[0] == 0x52 && data[1] == 0x49 && data[2] == 0x46 && data[3] == 0x46
+            && data[8] == 0x57 && data[9] == 0x45 && data[10] == 0x42 && data[11] == 0x50)
+        {
+            contentType = "image/webp";
+            extension = "webp";
+            return true;
+        }
+
+        return false;
+    }
+
+    public string? SaveProfileAvatarBytes(string? profileId, byte[] imageBytes)
+    {
+        var cleanId = (profileId ?? string.Empty).Trim();
+        if (!SafeProfileIdFileRegex.IsMatch(cleanId) || !TryValidateAvatarImageBytes(imageBytes, out _, out var ext))
+        {
+            return null;
+        }
+
+        Directory.CreateDirectory(AvatarsDirectoryPath);
+        DeleteProfileAvatarBytes(cleanId);
+        var dest = Path.Combine(AvatarsDirectoryPath, $"{cleanId}.{ext}");
+        File.WriteAllBytes(dest, imageBytes);
+        var hash = SHA256.HashData(imageBytes);
+        return Convert.ToHexString(hash.AsSpan(0, 6)).ToLowerInvariant();
+    }
+
+    public bool TryReadProfileAvatarBytes(string? profileId, out byte[] bytes, out string contentType, out string etag)
+    {
+        bytes = Array.Empty<byte>();
+        contentType = string.Empty;
+        etag = string.Empty;
+        var cleanId = (profileId ?? string.Empty).Trim();
+        if (!SafeProfileIdFileRegex.IsMatch(cleanId) || !Directory.Exists(AvatarsDirectoryPath))
+        {
+            return false;
+        }
+
+        foreach (var ext in new[] { "webp", "jpg", "png" })
+        {
+            var cand = Path.Combine(AvatarsDirectoryPath, $"{cleanId}.{ext}");
+            if (!File.Exists(cand))
+            {
+                continue;
+            }
+
+            var raw = File.ReadAllBytes(cand);
+            if (!TryValidateAvatarImageBytes(raw, out contentType, out _))
+            {
+                continue;
+            }
+
+            bytes = raw;
+            var hash = SHA256.HashData(raw);
+            etag = $"\"sf-av-{Convert.ToHexString(hash.AsSpan(0, 6)).ToLowerInvariant()}\"";
+            return true;
+        }
+
+        return false;
+    }
+
+    public void DeleteProfileAvatarBytes(string? profileId)
+    {
+        var cleanId = (profileId ?? string.Empty).Trim();
+        if (!SafeProfileIdFileRegex.IsMatch(cleanId) || !Directory.Exists(AvatarsDirectoryPath))
+        {
+            return;
+        }
+
+        foreach (var ext in new[] { "webp", "jpg", "png" })
+        {
+            var cand = Path.Combine(AvatarsDirectoryPath, $"{cleanId}.{ext}");
+            try
+            {
+                if (File.Exists(cand))
+                {
+                    File.Delete(cand);
+                }
+            }
+            catch
+            {
+            }
+        }
+    }
+
     internal string XmlBackupFilePath => ConfigurationFilePath + ".bak";
 
     public static string NormalizeSubpathPrefix(string? rawPrefix)

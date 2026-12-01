@@ -1808,6 +1808,213 @@ body.bfx-phone-mode .bfx-miniplayer {
     .bfx-mp-time { display: none; }
 }
 
+/* ---------- v1.0 Player Extras (Speed / Sleep / PiP), Chapters Tab & Auto-Skip Undo ---------- */
+.bfx-osd-speed-lbl {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 3px 7px;
+    border-radius: 6px;
+    border: 1.5px solid rgba(255, 255, 255, 0.72);
+    font-size: 11.5px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1;
+    color: #ffffff;
+}
+.bfx-osd-speed-lbl.has-sleep {
+    border-color: #60a5fa;
+    box-shadow: 0 0 0 2px rgba(96, 165, 250, 0.25);
+}
+#streamflix-osd-extras {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 10020;
+    font-family: "Netflix Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+.bfx-extras-card {
+    position: fixed;
+    right: clamp(16px, 3vw, 48px);
+    bottom: clamp(84px, 12vh, 110px);
+    z-index: 1;
+    width: 340px;
+    max-width: calc(100vw - 24px);
+    box-sizing: border-box;
+    padding: 16px 18px;
+    border-radius: 14px;
+    background: rgba(18, 18, 22, 0.95);
+    -webkit-backdrop-filter: blur(24px) saturate(140%);
+    backdrop-filter: blur(24px) saturate(140%);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.82);
+    color: #ffffff;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    animation: streamflixPopIn 0.18s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.bfx-extras-group {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+}
+.bfx-extras-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    font-size: 11.5px;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.62);
+}
+.bfx-osd-sleep-rem {
+    font-size: 11.5px;
+    font-weight: 800;
+    color: #93c5fd;
+    font-variant-numeric: tabular-nums;
+}
+.bfx-extras-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+}
+.bfx-osd-extra-pill {
+    flex: 1 1 auto;
+    min-width: 48px;
+    height: 34px;
+    padding: 0 10px;
+    border-radius: 9px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: rgba(255, 255, 255, 0.86);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.bfx-osd-extra-pill:hover {
+    background: rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+}
+.bfx-osd-extra-pill.is-on {
+    background: #ffffff;
+    color: #09090b;
+    border-color: #ffffff;
+}
+.bfx-extras-pip-row {
+    padding-top: 10px;
+    border-top: 1px solid rgba(255, 255, 255, 0.09);
+}
+.bfx-extras-pip-btn {
+    width: 100%;
+    height: 36px;
+    padding: 0 12px;
+    border-radius: 9px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: #ffffff;
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+}
+.bfx-extras-pip-btn:hover {
+    background: rgba(255, 255, 255, 0.14);
+}
+.bfx-extras-pip-btn b {
+    color: #93c5fd;
+    font-weight: 800;
+}
+
+.bfx-osd-drawer-mode-bar {
+    display: flex;
+    gap: 8px;
+    padding: 10px 22px 4px 22px;
+}
+.bfx-osd-mode-pill {
+    flex: 1 1 0%;
+    height: 32px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    color: rgba(255, 255, 255, 0.78);
+    font-family: inherit;
+    font-size: 12.5px;
+    font-weight: 800;
+    cursor: pointer;
+    transition: background 0.15s ease, color 0.15s ease;
+}
+.bfx-osd-mode-pill.is-on {
+    background: var(--bfx-accent, var(--streamflix-red, #e50914));
+    border-color: transparent;
+    color: #ffffff;
+}
+.bfx-osd-ch-badge {
+    width: 36px;
+    height: 36px;
+    border-radius: 9px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 800;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+}
+
+.bfx-autoskip-undo-pill {
+    position: fixed;
+    right: clamp(20px, 4vw, 56px);
+    bottom: clamp(92px, 13vh, 128px);
+    z-index: 10018;
+    display: inline-flex;
+    align-items: center;
+    gap: 12px;
+    padding: 9px 11px 9px 16px;
+    border-radius: 999px;
+    background: rgba(16, 16, 20, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.72);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+    color: #ffffff;
+    font-family: "Netflix Sans", "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    animation: streamflixPopIn 0.2s ease both;
+}
+.bfx-autoskip-undo-msg {
+    font-size: 13px;
+    font-weight: 700;
+    color: rgba(255, 255, 255, 0.92);
+}
+.bfx-autoskip-undo-btn {
+    height: 28px;
+    padding: 0 12px;
+    border-radius: 999px;
+    border: 0;
+    background: #ffffff;
+    color: #09090b;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+}
+.bfx-autoskip-undo-btn:hover {
+    background: rgba(255, 255, 255, 0.88);
+}
+
 /* ==========================================================================
    v0.5.6 — Themed Auth Forms (Hybrid / Standard / Admin), Bold Top 10 Rank
    Badges, Configurable Hero Navigation & Keyboard / TV D-Pad Focus Polish

@@ -1,6 +1,6 @@
 # StreamFlix Error Code Reference
 
-Canonical diagnostic reference for `SF-*` error codes emitted by Jellyfin StreamFlix across Web, Desktop (Jellyfin Media Player), and Server APIs. Error descriptions live in this GitHub document rather than inside the compiled plugin binary so remediation steps stay up to date without bloating plugin payloads.
+> **Official GitHub Wiki Location:** Full interactive documentation and troubleshooting guides are hosted in the **[StreamFlix GitHub Wiki — Error Codes (`SF-*`)](https://github.com/streamflix-dev/jellyfin-streamflix/wiki/Error-Codes)**. This mirror is kept synchronized in `docs/` for offline reference and automated verification.
 
 ---
 
@@ -150,13 +150,18 @@ Canonical diagnostic reference for `SF-*` error codes emitted by Jellyfin Stream
 
 ## SF-PROF-306
 - **Title:** Profile Validation Error
-- **Meaning:** A profile setting (name, 4–8 digit PIN format, bedtime `HH:mm`, or library list) failed validation.
-- **How to Fix:** Ensure PINs are 4–8 digits and profile names are 1–40 characters, then save again.
+- **Meaning:** A profile setting (name, 4–8 digit PIN format, custom avatar image bytes, bedtime `HH:mm`, or library list) failed validation.
+- **How to Fix:** Ensure PINs are 4–8 digits, uploaded avatars are PNG/JPEG/WebP under 256 KB, and profile names are 1–40 characters, then save again.
 
 ## SF-PROF-307
 - **Title:** Profile Switch Not Permitted
 - **Meaning:** Your current sign-in session is not permitted to activate this profile.
 - **How to Fix:** Sign in with the matching account or set a PIN / Account Lock on the profile.
+
+## SF-PROF-308
+- **Title:** Kids Profile Locked for Bedtime
+- **Meaning:** This Kids profile is currently inside its configured server-enforced Bedtime Window (`bedtimeStart`–`bedtimeEnd`).
+- **How to Fix:** Wait until the bedtime window ends, unlock with an adult profile PIN where supported, or adjust the Kids profile bedtime schedule in **Manage Profiles**.
 
 ## SF-PIN-310
 - **Title:** Profile PIN Required
@@ -282,7 +287,7 @@ Canonical diagnostic reference for `SF-*` error codes emitted by Jellyfin Stream
 ## SF-REQ-740
 - **Title:** Malformed Request Payload
 - **Meaning:** The server rejected a request because a required parameter or JSON field was missing or invalid.
-- **How to Fix:** Hard-refresh the browser tab so your cached UI bundle matches the active server version.
+- **How to Fix:** Hard-refresh the browser tab or update your custom client request body.
 
 ## SF-REQ-743
 - **Title:** Access Denied (`HTTP 403`)
@@ -312,3 +317,32 @@ Canonical diagnostic reference for `SF-*` error codes emitted by Jellyfin Stream
 - **Title:** Isolated UI Widget or Card Render Fault
 - **Meaning:** One individual card, carousel row, modal section, or player sub-widget encountered unexpected metadata and was safely skipped by StreamFlix's fault boundary so the rest of the UI continued rendering normally.
 - **How to Fix:** Check browser DevTools Console for `[StreamFlix SF-UI-801]` to identify the malformed library item or metadata field, refresh metadata on that item in Jellyfin if needed, or share the sanitized diagnostic summary on GitHub Issues.
+
+---
+
+## Custom Client REST API `v1` (`900`–`999`)
+
+## SF-API-901
+- **Title:** Custom Client API Disabled
+- **Meaning:** The administrator has turned off `/StreamFlix/Api/v1` in **Dashboard -> StreamFlix -> Features & Requests**.
+- **How to Fix:** Enable **Enable StreamFlix Custom Client API for native TV, mobile & desktop apps** in StreamFlix Admin Settings.
+
+## SF-API-902
+- **Title:** Client API Authentication Required
+- **Meaning:** The request to `/StreamFlix/Api/v1/*` did not include a valid Jellyfin access token (`Authorization: MediaBrowser Token="..."` or `X-Emby-Token`) or signed StreamFlix household session (`X-StreamFlix-Session`).
+- **How to Fix:** Authenticate via `/StreamFlix/Api/v1/Auth/*` (or standard Jellyfin `/Users/AuthenticateByName`) and pass `X-Emby-Token` or `X-StreamFlix-Session` on every API call.
+
+## SF-API-903
+- **Title:** Client API Scope Disabled
+- **Meaning:** The requested capability scope (`Auth`, `Segments`, `Discovery`, `ProfileSync`, `WatchParty`, or `Seerr`) is currently disabled by the server administrator.
+- **How to Fix:** Check `GET /StreamFlix/Api/v1/Capabilities` for active scopes or enable the scope under **Features & Requests -> Custom Client & Third-Party App API -> API Endpoint Scopes**.
+
+## SF-API-904
+- **Title:** Client API Rate-Limited (`HTTP 429`)
+- **Meaning:** This client IP exceeded the per-minute Custom Client API rate limit (`Retry-After` header indicates seconds until reset).
+- **How to Fix:** Respect the `Retry-After` response header, cache `/Capabilities` and `/Segments` per item, and ensure your reverse proxy forwards `X-Forwarded-For` from a trusted private proxy IP.
+
+## SF-API-905
+- **Title:** Browser Origin Not Allowlisted (`CORS`)
+- **Meaning:** A browser-based web app sent a cross-origin request with an `Origin` header that is not listed in **Explicit Browser CORS Origins** (`CustomClientAllowedOrigins`).
+- **How to Fix:** Add the exact `https://origin` (without path or wildcard `*`) to **Explicit Browser CORS Origins** in **Features & Requests**, or use a native non-browser HTTP client.

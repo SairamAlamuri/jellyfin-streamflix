@@ -191,6 +191,10 @@ public class SaveProfileRequest
 
     public bool AutoplayPreviews { get; set; } = true;
 
+    public string? AutoSkipIntroMode { get; set; }
+
+    public bool? ClearCustomAvatar { get; set; }
+
     public List<string>? AllowedLibraryIds { get; set; }
 
     public int? SeerrRequestQuota { get; set; }
@@ -234,6 +238,8 @@ public class SaveProfileUiPreferencesRequest
 
     public string? UiLanguage { get; set; }
 
+    public bool? ResetVisualOverrides { get; set; }
+
     public List<string>? HomeRowOrder { get; set; }
 
     public List<string>? HomeHiddenRows { get; set; }
@@ -243,6 +249,23 @@ public class SaveProfileUiPreferencesRequest
     public List<string>? NavLibraryIds { get; set; }
 
     public bool? NavLibrariesConfigured { get; set; }
+
+    public string? AutoSkipIntroMode { get; set; }
+
+    public bool? AutoplayNextEpisode { get; set; }
+
+    public bool? AutoplayPreviews { get; set; }
+}
+
+public class UploadProfileAvatarRequest
+{
+    public string? DataUrl { get; set; }
+}
+
+public class ClientApiVerifyPinRequest
+{
+    [JsonPropertyName("pin")]
+    public string? Pin { get; set; }
 }
 
 public class DeleteProfileRequest
@@ -324,6 +347,8 @@ public class SaveAdminConfigRequest
 
     public string? UiLanguage { get; set; }
 
+    public bool? ResetVisualOverrides { get; set; }
+
     public List<string>? HomeRowOrder { get; set; }
 
     public List<string>? HomeHiddenRows { get; set; }
@@ -365,6 +390,40 @@ public class SaveAdminConfigRequest
     public bool SeerrAllowGuests { get; set; }
 
     public bool AllowSelfSignedSeerrCerts { get; set; }
+
+    public bool? EnableHoverVideoPreviews { get; set; }
+
+    public bool? EnableCommandPalette { get; set; }
+
+    public bool? EnableCollectionShowcase { get; set; }
+
+    public bool? EnableMyListTools { get; set; }
+
+    public bool? EnablePlayerExtras { get; set; }
+
+    public bool? AllowAutoSkipSegments { get; set; }
+
+    public bool? EnablePlayerChapterStrip { get; set; }
+
+    public bool? EnableSeerrReadyBadge { get; set; }
+
+    public bool? DismissedWelcomeV1Banner { get; set; }
+
+    public bool? EnableCustomClientApi { get; set; }
+
+    public bool? ClientApiAllowAuth { get; set; }
+
+    public bool? ClientApiAllowDiscovery { get; set; }
+
+    public bool? ClientApiAllowSegments { get; set; }
+
+    public bool? ClientApiAllowProfileSync { get; set; }
+
+    public bool? ClientApiAllowWatchParty { get; set; }
+
+    public bool? ClientApiAllowSeerr { get; set; }
+
+    public List<string>? CustomClientAllowedOrigins { get; set; }
 
     public bool? SetupWizardCompleted { get; set; }
 }
@@ -435,6 +494,8 @@ public class ImportConfigBackupRequest
 
     public string? UiLanguage { get; set; }
 
+    public bool? ResetVisualOverrides { get; set; }
+
     public List<string>? HomeRowOrder { get; set; }
 
     public List<string>? HomeHiddenRows { get; set; }
@@ -468,6 +529,40 @@ public class ImportConfigBackupRequest
     public bool? SeerrAllowGuests { get; set; }
 
     public bool? AllowSelfSignedSeerrCerts { get; set; }
+
+    public bool? EnableHoverVideoPreviews { get; set; }
+
+    public bool? EnableCommandPalette { get; set; }
+
+    public bool? EnableCollectionShowcase { get; set; }
+
+    public bool? EnableMyListTools { get; set; }
+
+    public bool? EnablePlayerExtras { get; set; }
+
+    public bool? AllowAutoSkipSegments { get; set; }
+
+    public bool? EnablePlayerChapterStrip { get; set; }
+
+    public bool? EnableSeerrReadyBadge { get; set; }
+
+    public bool? DismissedWelcomeV1Banner { get; set; }
+
+    public bool? EnableCustomClientApi { get; set; }
+
+    public bool? ClientApiAllowAuth { get; set; }
+
+    public bool? ClientApiAllowDiscovery { get; set; }
+
+    public bool? ClientApiAllowSegments { get; set; }
+
+    public bool? ClientApiAllowProfileSync { get; set; }
+
+    public bool? ClientApiAllowWatchParty { get; set; }
+
+    public bool? ClientApiAllowSeerr { get; set; }
+
+    public List<string>? CustomClientAllowedOrigins { get; set; }
 
     public bool? SetupWizardCompleted { get; set; }
 

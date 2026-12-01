@@ -85,6 +85,8 @@
             if (document.body) {
                 document.body.removeAttribute('data-bfx-preset');
                 document.body.removeAttribute('data-bfx-density');
+                document.body.removeAttribute('data-bfx-ui-size');
+                document.body.removeAttribute('data-bfx-lang');
             }
             [
                 '#streamflix-overlay-root',
@@ -559,6 +561,9 @@
                 state.activeProfile.isAdmin = Boolean(sp.isAdmin);
                 state.activeProfile.autoplayNextEpisode = sp.autoplayNextEpisode !== false;
                 state.activeProfile.autoplayPreviews = sp.autoplayPreviews !== false;
+                state.activeProfile.autoSkipIntroMode = sp.autoSkipIntroMode || state.activeProfile.autoSkipIntroMode || 'off';
+                state.activeProfile.useCustomAvatarImage = Boolean(sp.useCustomAvatarImage);
+                state.activeProfile.avatarImageTag = sp.avatarImageTag || '';
                 state.activeProfile.bedtimeStart = sp.bedtimeStart || '';
                 state.activeProfile.bedtimeEnd = sp.bedtimeEnd || '';
                 state.activeProfile.allowedLibraryIds = Array.isArray(sp.allowedLibraryIds) ? sp.allowedLibraryIds.slice() : [];
@@ -982,6 +987,22 @@
                         renderCinemaHubContents();
                         return;
                     }
+                }
+            }
+            if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && String(ev.key || '').toLowerCase() === 'k') {
+                if (!(state.config && state.config.enableCommandPalette === false) && !isGateOpen() && !isAdminConfigRoute()) {
+                    ev.preventDefault();
+                    openCommandPaletteModal();
+                    return;
+                }
+            }
+            if (ev.key === '?' && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+                var qTag = (document.activeElement && document.activeElement.tagName) || '';
+                if (!/^(INPUT|TEXTAREA|SELECT)$/.test(qTag) && !(document.activeElement && document.activeElement.isContentEditable)
+                    && !(state.config && state.config.enableCommandPalette === false) && !isGateOpen() && !isAdminConfigRoute()) {
+                    ev.preventDefault();
+                    openShortcutsGuideModal();
+                    return;
                 }
             }
             if (handleDpadArrowKey(ev)) {
@@ -1622,7 +1643,15 @@
     window.__STREAMFLIX_VERSION__ = VERSION;
     window.__STREAMFLIX_REFRESH_CONFIG__ = function () {
         return fetchPublicConfig().then(function (cfg) {
+            state.smartCache = null;
+            if (typeof applyVisualPresetAndDensity === 'function') {
+                applyVisualPresetAndDensity();
+            }
+            ensureHeaderWidgets();
             replaceToolbarLogoInPlace();
+            if (document.getElementById('streamflix-cinema-hub') && typeof renderCinemaHubContents === 'function') {
+                renderCinemaHubContents();
+            }
             return cfg;
         });
     };
@@ -1804,6 +1833,299 @@
                 evaluateAuthAndProfileGate();
             });
         }
+    }
+
+    /* ----------------------------------------------------------------------
+       A2: Quick Jump Command Palette (Ctrl+K / ⌘K) & Keyboard Shortcuts (?)
+       ---------------------------------------------------------------------- */
+    function openShortcutsGuideModal() {
+        var existing = document.getElementById('bfx-shortcuts-modal-backdrop');
+        if (existing && existing.parentNode) {
+            existing.parentNode.removeChild(existing);
+            return;
+        }
+        var bd = document.createElement('div');
+        bd.id = 'bfx-shortcuts-modal-backdrop';
+        bd.className = 'streamflix-modal-backdrop';
+        bd.innerHTML = ''
+            + '<div class="streamflix-modal bfx-shortcuts-modal" role="dialog" aria-modal="true" aria-labelledby="bfx-shortcuts-title">'
+            + '  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;">'
+            + '    <div>'
+            + '      <h2 id="bfx-shortcuts-title" style="margin:0;font-size:20px;font-weight:800;">Keyboard Shortcuts</h2>'
+            + '      <p class="streamflix-modal-text" style="margin:4px 0 0 0;">Navigate StreamFlix and control video playback hands-free.</p>'
+            + '    </div>'
+            + '    <button type="button" class="streamflix-ghost-btn" id="bfx-shortcuts-close" style="padding:7px 14px;">Close</button>'
+            + '  </div>'
+            + '  <div class="bfx-shortcuts-cols">'
+            + '    <div class="bfx-shortcuts-col">'
+            + '      <div class="bfx-shortcuts-sec">Browsing &amp; Navigation</div>'
+            + '      <div class="bfx-sc-row"><span>Quick Jump Command Palette</span><span><kbd>Ctrl</kbd>+<kbd>K</kbd></span></div>'
+            + '      <div class="bfx-sc-row"><span>Focus Search</span><span><kbd>/</kbd></span></div>'
+            + '      <div class="bfx-sc-row"><span>Keyboard Shortcut Guide</span><span><kbd>?</kbd></span></div>'
+            + '      <div class="bfx-sc-row"><span>Close Modal / Drawer</span><span><kbd>Esc</kbd></span></div>'
+            + '      <div class="bfx-sc-row"><span>Spatial D-Pad Navigation</span><span><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></span></div>'
+            + '    </div>'
+            + '    <div class="bfx-shortcuts-col">'
+            + '      <div class="bfx-shortcuts-sec">Video Player</div>'
+            + '      <div class="bfx-sc-row"><span>Play / Pause</span><span><kbd>Space</kbd> / <kbd>K</kbd></span></div>'
+            + '      <div class="bfx-sc-row"><span>Skip Intro / Recap / Credits</span><span><kbd>S</kbd></span></div>'
+            + '      <div class="bfx-sc-row"><span>Toggle Fullscreen</span><span><kbd>F</kbd></span></div>'
+            + '      <div class="bfx-sc-row"><span>Mute / Unmute</span><span><kbd>M</kbd></span></div>'
+            + '      <div class="bfx-sc-row"><span>Rewind / Fast-Forward</span><span><kbd>←</kbd> / <kbd>→</kbd></span></div>'
+            + '    </div>'
+            + '  </div>'
+            + '</div>';
+        var closeIt = function () {
+            document.removeEventListener('keydown', onKey);
+            if (bd.parentNode) { bd.parentNode.removeChild(bd); }
+        };
+        var onKey = function (e) {
+            if (e.key === 'Escape' || e.key === '?') {
+                e.preventDefault();
+                closeIt();
+            }
+        };
+        bd.addEventListener('click', function (ev) { if (ev.target === bd) { closeIt(); } });
+        document.body.appendChild(bd);
+        var cBtn = bd.querySelector('#bfx-shortcuts-close');
+        if (cBtn) { cBtn.addEventListener('click', closeIt); cBtn.focus(); }
+        document.addEventListener('keydown', onKey);
+    }
+
+    function openCommandPaletteModal() {
+        var existing = document.getElementById('bfx-cmd-palette-backdrop');
+        if (existing && existing.parentNode) {
+            existing.parentNode.removeChild(existing);
+            return;
+        }
+        if (typeof hidePreviewNow === 'function') {
+            hidePreviewNow();
+        }
+        var bd = document.createElement('div');
+        bd.id = 'bfx-cmd-palette-backdrop';
+        bd.className = 'streamflix-modal-backdrop bfx-cmd-backdrop';
+        bd.innerHTML = ''
+            + '<div class="streamflix-modal bfx-cmd-palette" role="dialog" aria-modal="true" aria-label="Quick Jump Command Palette">'
+            + '  <div class="bfx-cmd-head">'
+            + '    <span class="bfx-cmd-ico">' + icon('search') + '</span>'
+            + '    <input type="text" id="bfx-cmd-input" class="bfx-cmd-input" placeholder="Jump to a title, switch profile, change theme, or run an action…" autocomplete="off" />'
+            + '    <kbd class="bfx-cmd-esc">ESC</kbd>'
+            + '  </div>'
+            + '  <div class="bfx-cmd-results" id="bfx-cmd-results" role="listbox"></div>'
+            + '  <div class="bfx-cmd-foot">'
+            + '    <span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span>'
+            + '    <span><kbd>Enter</kbd> Open</span>'
+            + '    <span><kbd>Shift</kbd>+<kbd>Enter</kbd> Play</span>'
+            + '    <span><kbd>?</kbd> All Shortcuts</span>'
+            + '  </div>'
+            + '</div>';
+        document.body.appendChild(bd);
+        var inputEl = bd.querySelector('#bfx-cmd-input');
+        var listEl = bd.querySelector('#bfx-cmd-results');
+        var activeIdx = 0;
+        var currentEntries = [];
+        var remoteItems = [];
+        var searchTimer = null;
+
+        var closePalette = function () {
+            if (searchTimer) { clearTimeout(searchTimer); }
+            document.removeEventListener('keydown', onPaletteKey, true);
+            if (bd.parentNode) { bd.parentNode.removeChild(bd); }
+        };
+
+        var buildStaticActions = function () {
+            var acts = [
+                { kind: 'action', title: 'Go to Home', sub: 'Browse featured billboard & rows', iconName: 'home', run: function () { navigateToCategory('all'); } },
+                { kind: 'action', title: 'Browse Movies', sub: 'Filter cinema hub to films', iconName: 'film', run: function () { navigateToCategory('movies'); } },
+                { kind: 'action', title: 'Browse Series', sub: 'Filter cinema hub to TV shows', iconName: 'tv', run: function () { navigateToCategory('series'); } },
+                { kind: 'action', title: 'New & Popular', sub: 'Trending, Coming Soon & Just Added', iconName: 'sparkles', run: function () { navigateToCategory('hot'); } },
+                { kind: 'action', title: 'My List', sub: 'Saved favorites & watchlist', iconName: 'plus', run: function () { navigateToCategory('mylist'); } },
+                { kind: 'action', title: 'Surprise Me', sub: 'Pick a random title to watch', iconName: 'shuffle', run: function () { if (typeof triggerSurpriseMe === 'function') { triggerSurpriseMe(); } } },
+                { kind: 'action', title: 'Appearance & Home Layout', sub: 'Visual presets, UI size, language & rows', iconName: 'sliders', run: function () { if (typeof openHomeLayoutCustomizerModal === 'function') { openHomeLayoutCustomizerModal(); } } },
+                { kind: 'action', title: 'Keyboard Shortcuts (?)', sub: 'View player & navigation hotkeys', iconName: 'info', run: function () { openShortcutsGuideModal(); } }
+            ];
+            if (state.config && state.config.enableWatchTogether !== false && !(state.activeProfile && state.activeProfile.isKids) && typeof openWatchTogetherHubModal === 'function') {
+                acts.push({ kind: 'action', title: 'Watch Together', sub: 'Host or join a synced watch party', iconName: 'users', run: function () { openWatchTogetherHubModal(); } });
+            }
+            if (state.config && state.config.seerrEnabled && typeof openSeerrRequestsModal === 'function') {
+                acts.push({ kind: 'action', title: 'Media Requests (Seerr)', sub: 'Track or submit movie & show requests', iconName: 'plus', run: function () { openSeerrRequestsModal(); } });
+            }
+            var profiles = (state.config && Array.isArray(state.config.profiles)) ? state.config.profiles : [];
+            profiles.forEach(function (p) {
+                if (!p || p.isExternalUser || (state.activeProfile && p.id === state.activeProfile.id) || p.canActivate === false) {
+                    return;
+                }
+                acts.push({
+                    kind: 'profile',
+                    title: 'Switch Profile: ' + p.name,
+                    sub: p.isKids ? 'Kids Profile' : 'Household Profile',
+                    emoji: p.avatarEmoji || '🎬',
+                    color: p.avatarColorHex || '#E50914',
+                    run: function () {
+                        if (typeof initiateProfileSwitch === 'function') {
+                            initiateProfileSwitch(p);
+                        } else if (typeof openProfilePickerOverlay === 'function') {
+                            openProfilePickerOverlay(false);
+                        }
+                    }
+                });
+            });
+            var isCmdAdmin = typeof isActiveProfileAdmin === 'function'
+                ? isActiveProfileAdmin()
+                : Boolean(state.activeProfile && state.activeProfile.isAdmin);
+            if (isCmdAdmin && typeof openStreamFlixAdminSettings === 'function') {
+                acts.push({ kind: 'action', title: 'StreamFlix Admin Settings', sub: 'Configure profiles, SSO, Seerr & Client API', iconName: 'settings', run: function () { openStreamFlixAdminSettings(); } });
+            }
+            return acts;
+        };
+
+        var navigateToCategory = function (catId) {
+            if (!isOnHomeRoute()) {
+                window.location.hash = '#/home';
+            }
+            state.activeCategory = catId;
+            state.searchQuery = '';
+            state.browseFilter = null;
+            if (typeof renderCinemaHubContents === 'function') {
+                renderCinemaHubContents();
+            }
+        };
+
+        var collectLocalMatchingItems = function (qLower) {
+            if (!qLower) { return []; }
+            var seen = {};
+            var out = [];
+            var pools = [
+                state.hubData && state.hubData.allMovies,
+                state.hubData && state.hubData.allSeries,
+                state.hubData && state.hubData.collectionsItems,
+                remoteItems
+            ];
+            pools.forEach(function (pool) {
+                if (!Array.isArray(pool)) { return; }
+                pool.forEach(function (it) {
+                    if (!it || !it.Id || seen[it.Id]) { return; }
+                    var nm = String(it.Name || '').toLowerCase();
+                    if (nm.indexOf(qLower) !== -1) {
+                        seen[it.Id] = true;
+                        out.push(it);
+                    }
+                });
+            });
+            return out.slice(0, 10);
+        };
+
+        var renderList = function () {
+            var q = String((inputEl && inputEl.value) || '').trim();
+            var qLower = q.toLowerCase();
+            var staticActs = buildStaticActions().filter(function (a) {
+                if (!qLower) { return true; }
+                return a.title.toLowerCase().indexOf(qLower) !== -1 || a.sub.toLowerCase().indexOf(qLower) !== -1;
+            });
+            var mediaHits = collectLocalMatchingItems(qLower).map(function (it) {
+                return {
+                    kind: 'media',
+                    item: it,
+                    title: it.Name || 'Untitled',
+                    sub: [it.Type === 'Series' ? 'Series' : (it.Type === 'BoxSet' ? 'Collection' : 'Movie'), it.ProductionYear || ''].filter(Boolean).join(' · '),
+                    run: function (playDirect) {
+                        if (playDirect) {
+                            navigateOrPlayItem(it);
+                        } else {
+                            openHeroDetailModal(it);
+                        }
+                    }
+                };
+            });
+            currentEntries = mediaHits.concat(staticActs.slice(0, qLower ? 8 : 10));
+            if (activeIdx >= currentEntries.length) {
+                activeIdx = Math.max(0, currentEntries.length - 1);
+            }
+            if (!currentEntries.length) {
+                listEl.innerHTML = '<div class="bfx-cmd-empty">No matching titles or actions found.</div>';
+                return;
+            }
+            listEl.innerHTML = currentEntries.map(function (ent, idx) {
+                var badgeHtml = ent.kind === 'media'
+                    ? '<img class="bfx-cmd-thumb" src="' + escapeHtml(getItemPosterUrl(ent.item, 120)) + '" alt="" />'
+                    : (ent.kind === 'profile'
+                        ? '<span class="bfx-cmd-av" style="background:' + escapeHtml(ent.color) + ';">' + escapeHtml(ent.emoji) + '</span>'
+                        : '<span class="bfx-cmd-act-ico">' + icon(ent.iconName || 'chevronRight') + '</span>');
+                return ''
+                    + '<button type="button" class="bfx-cmd-row' + (idx === activeIdx ? ' is-active' : '') + '" role="option" aria-selected="' + (idx === activeIdx ? 'true' : 'false') + '" data-cmd-idx="' + idx + '">'
+                    + badgeHtml
+                    + '  <span class="bfx-cmd-copy"><span class="bfx-cmd-title">' + escapeHtml(ent.title) + '</span><span class="bfx-cmd-sub">' + escapeHtml(ent.sub) + '</span></span>'
+                    + '  <span class="bfx-cmd-tag">' + (ent.kind === 'media' ? 'Title' : (ent.kind === 'profile' ? 'Profile' : 'Action')) + '</span>'
+                    + '</button>';
+            }).join('');
+            Array.prototype.forEach.call(listEl.querySelectorAll('[data-cmd-idx]'), function (rowBtn) {
+                rowBtn.addEventListener('mouseenter', function () {
+                    activeIdx = parseInt(rowBtn.getAttribute('data-cmd-idx'), 10) || 0;
+                    Array.prototype.forEach.call(listEl.querySelectorAll('.bfx-cmd-row'), function (r, rIdx) {
+                        r.classList.toggle('is-active', rIdx === activeIdx);
+                    });
+                });
+                rowBtn.addEventListener('click', function (ev) {
+                    var idx = parseInt(rowBtn.getAttribute('data-cmd-idx'), 10) || 0;
+                    var chosen = currentEntries[idx];
+                    closePalette();
+                    if (chosen && chosen.run) { chosen.run(Boolean(ev.shiftKey)); }
+                });
+            });
+        };
+
+        var onPaletteKey = function (ev) {
+            if (ev.key === 'Escape') {
+                ev.preventDefault();
+                ev.stopPropagation();
+                closePalette();
+            } else if (ev.key === 'ArrowDown') {
+                ev.preventDefault();
+                if (currentEntries.length) {
+                    activeIdx = (activeIdx + 1) % currentEntries.length;
+                    renderList();
+                }
+            } else if (ev.key === 'ArrowUp') {
+                ev.preventDefault();
+                if (currentEntries.length) {
+                    activeIdx = (activeIdx - 1 + currentEntries.length) % currentEntries.length;
+                    renderList();
+                }
+            } else if (ev.key === 'Enter') {
+                ev.preventDefault();
+                var chosen = currentEntries[activeIdx];
+                if (chosen && chosen.run) {
+                    var shiftPlay = Boolean(ev.shiftKey);
+                    closePalette();
+                    chosen.run(shiftPlay);
+                }
+            }
+        };
+
+        inputEl.addEventListener('input', function () {
+            activeIdx = 0;
+            renderList();
+            if (searchTimer) { clearTimeout(searchTimer); }
+            var q = String(inputEl.value || '').trim();
+            var auth = getJellyfinAuthContext();
+            if (q.length >= 2 && auth && auth.userId) {
+                searchTimer = setTimeout(function () {
+                    apiFetch('/Items?userId=' + encodeURIComponent(auth.userId) + '&Recursive=true&IncludeItemTypes=Movie,Series,BoxSet&SearchTerm=' + encodeURIComponent(q) + '&Limit=8')
+                        .then(function (res) {
+                            remoteItems = (res && Array.isArray(res.Items)) ? res.Items : [];
+                            if (bd.parentNode) { renderList(); }
+                        })
+                        .catch(function () {});
+                }, 180);
+            } else {
+                remoteItems = [];
+            }
+        });
+
+        bd.addEventListener('click', function (ev) { if (ev.target === bd) { closePalette(); } });
+        document.addEventListener('keydown', onPaletteKey, true);
+        renderList();
+        try { inputEl.focus(); } catch (eFoc) {}
     }
 
     if (document.readyState === 'loading') {

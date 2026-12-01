@@ -1199,4 +1199,91 @@ public class StreamFlixCoreTests
         Assert.True(StreamFlixController.IsExternalUserProfile(extProf));
         Assert.False(StreamFlixController.IsExternalUserProfile(extTestCfg.Profiles[0])); // Owner profile can never be hidden
     }
+
+    [Fact]
+    public void ClientApi_OriginAllowlist_EnforcesExactOriginAndRejectsWildcards()
+    {
+        var allowlist = new[] { "https://tv.example.com", "https://app.example.org:8443/", "*", "http://evil-wildcard.*" };
+
+        Assert.True(StreamFlixSameOriginGuardAttribute.IsExplicitlyAllowedClientOrigin("https://tv.example.com", allowlist));
+        Assert.True(StreamFlixSameOriginGuardAttribute.IsExplicitlyAllowedClientOrigin("HTTPS://TV.EXAMPLE.COM/", allowlist));
+        Assert.True(StreamFlixSameOriginGuardAttribute.IsExplicitlyAllowedClientOrigin("https://app.example.org:8443", allowlist));
+
+        // Wildcard '*' in config must NEVER allow arbitrary external origins
+        Assert.False(StreamFlixSameOriginGuardAttribute.IsExplicitlyAllowedClientOrigin("https://attacker.example.com", allowlist));
+        Assert.False(StreamFlixSameOriginGuardAttribute.IsExplicitlyAllowedClientOrigin("http://tv.example.com", allowlist));
+        Assert.False(StreamFlixSameOriginGuardAttribute.IsExplicitlyAllowedClientOrigin(string.Empty, allowlist));
+        Assert.False(StreamFlixSameOriginGuardAttribute.IsExplicitlyAllowedClientOrigin("https://tv.example.com", Array.Empty<string>()));
+    }
+
+    [Fact]
+    public void BedtimeLock_IsProfileInBedtimeWindowLocalNow_HandlesOvernightAndDaytimeSpans()
+    {
+        var kidsOvernight = new StreamFlixProfileConfig
+        {
+            Id = "kids_1",
+            IsKids = true,
+            BedtimeStart = "20:30",
+            BedtimeEnd = "06:30",
+        };
+
+        Assert.True(StreamFlixController.IsProfileInBedtimeWindowLocalNow(kidsOvernight, new DateTime(2026, 12, 1, 21, 15, 0)));
+        Assert.True(StreamFlixController.IsProfileInBedtimeWindowLocalNow(kidsOvernight, new DateTime(2026, 12, 2, 5, 45, 0)));
+        Assert.False(StreamFlixController.IsProfileInBedtimeWindowLocalNow(kidsOvernight, new DateTime(2026, 12, 1, 15, 0, 0)));
+
+        // Adult profile with leftover bedtime strings must never lock
+        var adultProf = new StreamFlixProfileConfig
+        {
+            Id = "adult_1",
+            IsKids = false,
+            BedtimeStart = "20:30",
+            BedtimeEnd = "06:30",
+        };
+        Assert.False(StreamFlixController.IsProfileInBedtimeWindowLocalNow(adultProf, new DateTime(2026, 12, 1, 22, 0, 0)));
+    }
+
+    [Fact]
+    public void AvatarValidator_AcceptsBinaryImagesAndRejectsSvgAndOversizedPayloads()
+    {
+        var validPng = new byte[32];
+        validPng[0] = 0x89; validPng[1] = 0x50; validPng[2] = 0x4E; validPng[3] = 0x47;
+        validPng[4] = 0x0D; validPng[5] = 0x0A; validPng[6] = 0x1A; validPng[7] = 0x0A;
+        Assert.True(Plugin.TryValidateAvatarImageBytes(validPng, out var pngMime, out var pngExt));
+        Assert.Equal("image/png", pngMime);
+        Assert.Equal("png", pngExt);
+
+        var validJpeg = new byte[32];
+        validJpeg[0] = 0xFF; validJpeg[1] = 0xD8; validJpeg[2] = 0xFF;
+        Assert.True(Plugin.TryValidateAvatarImageBytes(validJpeg, out var jpgMime, out var jpgExt));
+        Assert.Equal("image/jpeg", jpgMime);
+        Assert.Equal("jpg", jpgExt);
+
+        var validWebp = new byte[32];
+        System.Text.Encoding.ASCII.GetBytes("RIFF").CopyTo(validWebp, 0);
+        System.Text.Encoding.ASCII.GetBytes("WEBP").CopyTo(validWebp, 8);
+        Assert.True(Plugin.TryValidateAvatarImageBytes(validWebp, out var webpMime, out var webpExt));
+        Assert.Equal("image/webp", webpMime);
+        Assert.Equal("webp", webpExt);
+
+        // SVG XSS payload must be strictly rejected
+        var svgXss = System.Text.Encoding.UTF8.GetBytes("<svg xmlns=\"http://www.w3.org/2000/svg\" onload=\"alert(1)\"></svg>");
+        Assert.False(Plugin.TryValidateAvatarImageBytes(svgXss, out _, out _));
+
+        // Oversized (> 256 KB) payload must be rejected
+        var oversized = new byte[270_000];
+        oversized[0] = 0xFF; oversized[1] = 0xD8; oversized[2] = 0xFF;
+        Assert.False(Plugin.TryValidateAvatarImageBytes(oversized, out _, out _));
+    }
+
+    [Fact]
+    public void ErrorCodes_WikiUrlAndClientApiCodes_AreCanonical()
+    {
+        Assert.Equal("https://github.com/streamflix-dev/jellyfin-streamflix/wiki/Error-Codes", StreamFlixErrorCodes.GitHubErrorDocsBaseUrl);
+        Assert.Equal("SF-PROF-308", StreamFlixErrorCodes.Resolve("profile_bedtime_locked", 403, "/StreamFlix/Api/v1/Profiles/p1/Activate"));
+        Assert.Equal("SF-API-901", StreamFlixErrorCodes.Resolve("client_api_disabled", 403, "/StreamFlix/Api/v1/Capabilities"));
+        Assert.Equal("SF-API-902", StreamFlixErrorCodes.Resolve("client_api_auth_required", 401, "/StreamFlix/Api/v1/Profiles"));
+        Assert.Equal("SF-API-903", StreamFlixErrorCodes.Resolve("client_api_scope_disabled", 403, "/StreamFlix/Api/v1/Seerr/Search"));
+        Assert.Equal("SF-API-904", StreamFlixErrorCodes.Resolve("client_api_rate_limited", 429, "/StreamFlix/Api/v1/Items/x/Segments"));
+        Assert.Equal("SF-API-905", StreamFlixErrorCodes.Resolve("client_api_origin_denied", 403, "/StreamFlix/Api/v1/Capabilities"));
+    }
 }

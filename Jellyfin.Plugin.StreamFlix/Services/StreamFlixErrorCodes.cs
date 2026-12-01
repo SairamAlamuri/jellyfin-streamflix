@@ -51,6 +51,7 @@ public static class StreamFlixErrorCodes
     public const string ProfileAdminLinkForbidden = "SF-PROF-305";
     public const string ProfileValidationFailed = "SF-PROF-306";
     public const string ProfileActivationForbidden = "SF-PROF-307";
+    public const string ProfileBedtimeLocked = "SF-PROF-308";
     public const string PinRequired = "SF-PIN-310";
     public const string AdultPinRequired = "SF-PIN-311";
     public const string PinInvalid = "SF-PIN-312";
@@ -89,10 +90,17 @@ public static class StreamFlixErrorCodes
     // Client UI Render Fault Boundaries (800-899)
     public const string UiRenderFault = "SF-UI-801";
 
+    // Custom Client API (900-949)
+    public const string ClientApiDisabled = "SF-API-901";
+    public const string ClientApiAuthRequired = "SF-API-902";
+    public const string ClientApiScopeDisabled = "SF-API-903";
+    public const string ClientApiRateLimited = "SF-API-904";
+    public const string ClientApiOriginDenied = "SF-API-905";
+
     /// <summary>
     /// External GitHub documentation URL where all <c>SF-*</c> error explanations and remediation steps are hosted.
     /// </summary>
-    public const string GitHubErrorDocsBaseUrl = "https://github.com/streamflix-dev/jellyfin-streamflix/blob/dev/docs/ERROR_CODES.md";
+    public const string GitHubErrorDocsBaseUrl = "https://github.com/streamflix-dev/jellyfin-streamflix/wiki/Error-Codes";
 
     private static readonly Regex CanonicalErrorCodeRegex = new(
         @"^SF-[A-Z]+-\d{2,3}$",
@@ -136,6 +144,8 @@ public static class StreamFlixErrorCodes
         ["admin_profile_required"] = ProfileActivationForbidden,
         ["profile_account_mismatch"] = ProfileActivationForbidden,
         ["profile_protection_required"] = ProfileActivationForbidden,
+        ["bedtime_locked"] = ProfileBedtimeLocked,
+        ["profile_bedtime_locked"] = ProfileBedtimeLocked,
         ["invalid_link"] = ProfileValidationFailed,
 
         ["pin_required"] = PinRequired,
@@ -176,6 +186,11 @@ public static class StreamFlixErrorCodes
         ["code_expired"] = NotFoundGeneric,
         ["item_not_found"] = NotFoundGeneric,
         ["ui_render_fault"] = UiRenderFault,
+        ["client_api_disabled"] = ClientApiDisabled,
+        ["client_api_auth_required"] = ClientApiAuthRequired,
+        ["client_api_scope_disabled"] = ClientApiScopeDisabled,
+        ["client_api_rate_limited"] = ClientApiRateLimited,
+        ["client_api_origin_denied"] = ClientApiOriginDenied,
     };
 
     /// <summary>
@@ -424,15 +439,27 @@ public sealed class StreamFlixSameOriginGuardAttribute : ActionFilterAttribute
         }
 
         var remoteIp = context.HttpContext.Connection?.RemoteIpAddress;
-        var allowTailscale = Plugin.Instance?.Configuration?.TreatTailscaleAsLocalLan ?? true;
+        var cfg = Plugin.Instance?.Configuration;
+        var allowTailscale = cfg?.TreatTailscaleAsLocalLan ?? true;
         var trustedForwardedHost = StreamFlixSessionService.IsTrustedReverseProxyConnection(remoteIp, allowTailscale)
             ? req.Headers["X-Forwarded-Host"].ToString()
             : string.Empty;
+        var originHdr = req.Headers["Origin"].ToString();
 
-        if (!IsSameOriginOrNativeRequest(
+        var isAllowlistedCustomClientPost = cfg is { EnableCustomClientApi: true }
+            && req.Path.Value != null
+            && req.Path.Value.Contains("/StreamFlix/Api/v1/", StringComparison.OrdinalIgnoreCase)
+            && IsExplicitlyAllowedClientOrigin(originHdr, cfg.CustomClientAllowedOrigins)
+            && (!string.IsNullOrWhiteSpace(req.Headers["Authorization"])
+                || !string.IsNullOrWhiteSpace(req.Headers["X-Emby-Token"])
+                || !string.IsNullOrWhiteSpace(req.Headers["X-MediaBrowser-Token"])
+                || !string.IsNullOrWhiteSpace(req.Headers["X-StreamFlix-Session"])
+                || req.Path.Value.Contains("/StreamFlix/Api/v1/Auth/", StringComparison.OrdinalIgnoreCase));
+
+        if (!isAllowlistedCustomClientPost && !IsSameOriginOrNativeRequest(
             req.Host.Value,
             trustedForwardedHost,
-            req.Headers["Origin"].ToString(),
+            originHdr,
             req.Headers["Sec-Fetch-Site"].ToString()))
         {
             context.Result = new ObjectResult(new
@@ -532,5 +559,59 @@ public sealed class StreamFlixSameOriginGuardAttribute : ActionFilterAttribute
         }
 
         return false;
+    }
+
+    public static bool IsExplicitlyAllowedClientOrigin(string? originHeader, IReadOnlyList<string>? allowedOrigins)
+    {
+        var rawOrigin = NormalizeOriginEntry(originHeader);
+        if (string.IsNullOrEmpty(rawOrigin) || allowedOrigins == null || allowedOrigins.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (var entry in allowedOrigins)
+        {
+            var norm = NormalizeOriginEntry(entry);
+            if (!string.IsNullOrEmpty(norm) && string.Equals(rawOrigin, norm, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static string NormalizeOriginEntry(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return string.Empty;
+        }
+
+        var trimmed = raw.Trim().TrimEnd('/');
+        if (trimmed == "*" || string.Equals(trimmed, "null", StringComparison.OrdinalIgnoreCase))
+        {
+            return string.Empty;
+        }
+
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var u))
+        {
+            return string.Empty;
+        }
+
+        var scheme = u.Scheme.ToLowerInvariant();
+        if (scheme is not ("https" or "http" or "tauri" or "capacitor" or "app"))
+        {
+            return string.Empty;
+        }
+
+        if (!string.IsNullOrEmpty(u.UserInfo) || !string.IsNullOrEmpty(u.Query) || !string.IsNullOrEmpty(u.Fragment))
+        {
+            return string.Empty;
+        }
+
+        return u.IsDefaultPort
+            ? $"{scheme}://{u.Host.ToLowerInvariant()}"
+            : $"{scheme}://{u.Host.ToLowerInvariant()}:{u.Port}";
     }
 }

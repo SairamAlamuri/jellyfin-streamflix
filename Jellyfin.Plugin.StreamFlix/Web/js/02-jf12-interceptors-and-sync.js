@@ -1065,6 +1065,8 @@
             name: p.name || ('Profile ' + (idx + 1)),
             color: color,
             icon: icon,
+            useCustomAvatarImage: Boolean(p.useCustomAvatarImage),
+            avatarImageTag: String(p.avatarImageTag || ''),
             avatarColorIndex: typeof p.avatarColorIndex === 'number' ? p.avatarColorIndex : 0,
             avatarIconIndex: typeof p.avatarIconIndex === 'number' ? p.avatarIconIndex : 0,
             isKids: Boolean(p.isKids),
@@ -1078,6 +1080,7 @@
             allowLiveTv: !p.isKids && p.allowLiveTv !== false,
             autoplayNextEpisode: p.autoplayNextEpisode !== false,
             autoplayPreviews: p.autoplayPreviews !== false,
+            autoSkipIntroMode: String(p.autoSkipIntroMode || 'off'),
             allowedLibraryIds: Array.isArray(p.allowedLibraryIds) ? p.allowedLibraryIds.slice() : [],
             seerrRequestQuota: typeof p.seerrRequestQuota === 'number' ? p.seerrRequestQuota : 0,
             bedtimeStart: String(p.bedtimeStart || ''),
@@ -1424,6 +1427,16 @@
             allowHeroTrailerAudio: nextAllowHeroTrailerAudio,
             enableRichDetailBadges: nextEnableRichBadges,
             enableSkipIntro: nextEnableSkipIntro,
+            enableHoverVideoPreviews: cfg.enableHoverVideoPreviews !== false,
+            enableCommandPalette: cfg.enableCommandPalette !== false,
+            enableCollectionShowcase: cfg.enableCollectionShowcase !== false,
+            enableMyListTools: cfg.enableMyListTools !== false,
+            enablePlayerExtras: cfg.enablePlayerExtras !== false,
+            allowAutoSkipSegments: cfg.allowAutoSkipSegments !== false,
+            enablePlayerChapterStrip: cfg.enablePlayerChapterStrip !== false,
+            enableSeerrReadyBadge: cfg.enableSeerrReadyBadge !== false,
+            dismissedWelcomeV1Banner: Boolean(cfg.dismissedWelcomeV1Banner),
+            enableCustomClientApi: cfg.enableCustomClientApi !== false,
             visualPreset: nextVisualPreset,
             cardDensity: nextCardDensity,
             uiScale: nextUiScale,
@@ -1447,6 +1460,9 @@
                     state.activeProfile.isAdmin = normalizedProfiles[apIdx].isAdmin;
                     state.activeProfile.canManageGuestPasses = normalizedProfiles[apIdx].canManageGuestPasses;
                     state.activeProfile.allowLiveTv = normalizedProfiles[apIdx].allowLiveTv;
+                    state.activeProfile.useCustomAvatarImage = normalizedProfiles[apIdx].useCustomAvatarImage;
+                    state.activeProfile.avatarImageTag = normalizedProfiles[apIdx].avatarImageTag;
+                    state.activeProfile.autoSkipIntroMode = normalizedProfiles[apIdx].autoSkipIntroMode;
                     saveJson(PROFILE_KEY, state.activeProfile);
                     if (typeof saveSessionJson === 'function') {
                         saveSessionJson(TAB_PROFILE_KEY, state.activeProfile);

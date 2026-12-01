@@ -730,6 +730,56 @@ body.streamflix-nf-player .videoOsdBottom .sliderMarker { display: none !importa
 }
 .bfx-pv-img { opacity: 0; transition: opacity 0.25s ease; }
 .bfx-pv-img.is-loaded { opacity: 1; }
+video.bfx-pv-video,
+.bfx-pv-yt-wrap {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.45s ease;
+    overflow: hidden;
+}
+video.bfx-pv-video.is-playing,
+.bfx-pv-yt-wrap.is-playing { opacity: 1; }
+.bfx-pv-yt-iframe {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 138%;
+    height: 138%;
+    transform: translate(-50%, -50%);
+    border: 0;
+    pointer-events: none;
+}
+.bfx-pv-mute-btn {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    z-index: 4;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border-radius: 50%;
+    border: 1px solid rgba(255, 255, 255, 0.34);
+    background: rgba(14, 14, 18, 0.72);
+    color: #fff;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+}
+.bfx-pv-mute-btn .bfx-icon { width: 14px; height: 14px; }
+.bfx-pv-mute-btn:hover { background: rgba(28, 28, 36, 0.92); border-color: #fff; }
+.bfx-pv-mute-btn.is-hidden { display: none !important; }
 .bfx-pv-scrim { background: linear-gradient(180deg, rgba(27, 27, 32, 0) 42%, rgba(27, 27, 32, 0.58) 74%, #1b1b20 100%); }
 .bfx-pv-logo { left: 16px; bottom: 12px; max-width: 58%; max-height: 44%; }
 .bfx-pv-title { left: 16px; right: 16px; bottom: 14px; font-size: 20px; }

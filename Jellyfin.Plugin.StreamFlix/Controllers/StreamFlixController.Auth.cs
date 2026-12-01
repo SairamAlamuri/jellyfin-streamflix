@@ -237,7 +237,7 @@ public partial class StreamFlixController
     c.style.opacity = '1';
     var base = detectBase();
     var code = reasonCode || 'SF-BOOT-001';
-    var docsHref = 'https://github.com/streamflix-dev/jellyfin-streamflix/blob/dev/docs/ERROR_CODES.md#' + String(code).toLowerCase();
+    var docsHref = 'https://github.com/streamflix-dev/jellyfin-streamflix/wiki/Error-Codes#' + String(code).toLowerCase();
     c.innerHTML = ''
       + '<div style=""width:100%;max-width:440px;margin:20px;background:#14151b;border:1px solid rgba(255,255,255,.15);border-radius:16px;padding:24px 26px;box-shadow:0 24px 64px rgba(0,0,0,.78);color:#f5f5f7;box-sizing:border-box;"">'
       + '  <div style=""display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;"">'

@@ -1,0 +1,49 @@
+# Jellyfin StreamFlix Wiki
+
+Welcome to the official **StreamFlix `1.0`** documentation wiki. StreamFlix turns your self-hosted Jellyfin server (`10.9.x`, `10.10.x`, `10.11.x`, and `12.x`) into a zero-flash cinema streaming platform — complete with Household SSO, per-profile isolation, temporary QR Guest Passes, synchronized Watch Together rooms, keyless Seerr media requests, and a fortress-grade **Custom Client REST API (`/StreamFlix/Api/v1`)** for native TV, mobile, and desktop apps.
+
+> **1.0 Feature Freeze Status:** `v1.0.6-rc.7` (`1.0.0.9`) marks the official **Feature Freeze** for the `1.0` milestone. All remaining pre-`1.0` release candidates focus strictly on stability, compatibility, and security hardening.
+
+---
+
+## Documentation Index
+
+| Guide | What You Will Find |
+| :--- | :--- |
+| **[Custom Client API (`v1`)](Custom-Client-API)** | Build or integrate native iOS, Android, Apple TV, Android TV, Roku, Kodi, MPV, or Electron clients with `/StreamFlix/Api/v1/*` (Auth, QR Pairing, OIDC PKCE Relay, Guest Passes, Unified Skip Intro Segments, Cinema Hub Discovery, Watch Together, and Keyless Seerr). |
+| **[Security Architecture](Security-Architecture)** | Deep dive into StreamFlix's cryptographic session tokens, revocation epochs, PBKDF2-SHA256 PINs, strict Origin/CORS defense, SSRF protection, magic-byte binary avatar validation, and zero-trust secret isolation. |
+| **[Authentication & SSO](Authentication-and-SSO)** | Step-by-step setup for Google OAuth 2.0, Custom OpenID Connect (`Authentik`, `Authelia`, `Pocket ID`, `Keycloak`), Scan-with-Phone QR Pairing, Household vs. External Profiles, and Temporary QR Guest Passes. |
+| **[Reverse Proxy & fail2ban](Reverse-Proxy-and-Fail2Ban)** | Production configurations for Nginx, Caddy, Traefik, `/jellyfin` subpath deployments, Jellyfin Known Proxies, and `fail2ban` brute-force jails. |
+| **[Configuration Guide](Configuration-Guide)** | Calm, plain-English walkthrough of all 7 Admin Console tabs, progressive-disclosure `<details>` controls, per-profile settings, and user visual/accessibility preferences. |
+| **[Error Codes (`SF-*`)](Error-Codes)** | Canonical troubleshooting reference for every `SF-*` diagnostic code (`SF-BOOT`, `SF-AUTH`, `SF-OIDC`, `SF-PROF`, `SF-PIN`, `SF-SEERR`, `SF-GUEST`, `SF-ADMIN`, `SF-WP`, `SF-HUB`, `SF-UI`, and `SF-API`). |
+
+---
+
+## High-Level Architecture
+
+```
+┌────────────────────────────────────────────────────────────────────────────┐
+│  Web Browser · Jellyfin Media Player 2.0+ · Native TV & Mobile Clients     │
+└───────────────────┬────────────────────────────────────┬───────────────────┘
+                    │ Zero-Flash Web UI                  │ /StreamFlix/Api/v1/*
+                    ▼                                    ▼
+┌────────────────────────────────────────────────────────────────────────────┐
+│                     Jellyfin.Plugin.StreamFlix (C#)                        │
+│  • IStartupFilter Zero-Flash Boot Curtain + 4.5s Recovery Watchdog         │
+│  • HMAC-SHA256 v1 Household Sessions + Revocation Epoch Enforcement        │
+│  • PBKDF2-SHA256 (210k) Profile PINs + Server-Enforced Kids Bedtime Lock   │
+│  • Same-Origin / Explicit-CORS Guard + Per-IP / Per-Profile Rate Limiters  │
+│  • Multi-ABI Reflection Layer (Jellyfin 10.9 / 10.10 / 10.11 / 12.0)       │
+└───────────┬──────────────────────────┬─────────────────────────┬───────────┘
+            │                          │                         │
+            ▼                          ▼                         ▼
+   Jellyfin Core Services     OIDC / Google OAuth 2.0     Seerr / Jellyseerr
+   (Users, MediaSegments,     (PKCE + JWKS Signature      (Server-Side Keyless
+    Chapters, Sessions)        Verification + SSRF Guard)  Search & Requests)
+```
+
+---
+
+## Desktop Client Compatibility Note
+
+- **Jellyfin Media Player `2.0+` Required on Desktop:** On Windows, macOS, and Linux desktop clients, use **Jellyfin Media Player `2.0` or newer**. Legacy Jellyfin Media Player `1.x` bundles an older Chromium `QtWebEngine` runtime that is unsupported.

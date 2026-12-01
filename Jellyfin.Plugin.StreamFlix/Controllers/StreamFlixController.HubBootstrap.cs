@@ -190,6 +190,22 @@ public partial class StreamFlixController
             seerrAllowKids = config.SeerrAllowKids,
             seerrAllowGuests = config.SeerrAllowGuests,
             allowSelfSignedSeerrCerts = config.AllowSelfSignedSeerrCerts,
+            enableHoverVideoPreviews = config.EnableHoverVideoPreviews,
+            enableCommandPalette = config.EnableCommandPalette,
+            enableCollectionShowcase = config.EnableCollectionShowcase,
+            enableMyListTools = config.EnableMyListTools,
+            enablePlayerExtras = config.EnablePlayerExtras,
+            allowAutoSkipSegments = config.AllowAutoSkipSegments,
+            enablePlayerChapterStrip = config.EnablePlayerChapterStrip,
+            enableSeerrReadyBadge = config.EnableSeerrReadyBadge,
+            enableCustomClientApi = config.EnableCustomClientApi,
+            clientApiAllowAuth = config.ClientApiAllowAuth,
+            clientApiAllowDiscovery = config.ClientApiAllowDiscovery,
+            clientApiAllowSegments = config.ClientApiAllowSegments,
+            clientApiAllowProfileSync = config.ClientApiAllowProfileSync,
+            clientApiAllowWatchParty = config.ClientApiAllowWatchParty,
+            clientApiAllowSeerr = config.ClientApiAllowSeerr,
+            customClientAllowedOrigins = NormalizeClientAllowedOrigins(config.CustomClientAllowedOrigins),
             profiles = exportedProfiles,
         });
     }
@@ -369,6 +385,89 @@ public partial class StreamFlixController
             if (request.EnableSkipIntro.HasValue)
             {
                 config.EnableSkipIntro = request.EnableSkipIntro.Value;
+            }
+
+            if (request.EnableHoverVideoPreviews.HasValue)
+            {
+                config.EnableHoverVideoPreviews = request.EnableHoverVideoPreviews.Value;
+            }
+
+            if (request.EnableCommandPalette.HasValue)
+            {
+                config.EnableCommandPalette = request.EnableCommandPalette.Value;
+            }
+
+            if (request.EnableCollectionShowcase.HasValue)
+            {
+                config.EnableCollectionShowcase = request.EnableCollectionShowcase.Value;
+            }
+
+            if (request.EnableMyListTools.HasValue)
+            {
+                config.EnableMyListTools = request.EnableMyListTools.Value;
+            }
+
+            if (request.EnablePlayerExtras.HasValue)
+            {
+                config.EnablePlayerExtras = request.EnablePlayerExtras.Value;
+            }
+
+            if (request.AllowAutoSkipSegments.HasValue)
+            {
+                config.AllowAutoSkipSegments = request.AllowAutoSkipSegments.Value;
+            }
+
+            if (request.EnablePlayerChapterStrip.HasValue)
+            {
+                config.EnablePlayerChapterStrip = request.EnablePlayerChapterStrip.Value;
+            }
+
+            if (request.EnableSeerrReadyBadge.HasValue)
+            {
+                config.EnableSeerrReadyBadge = request.EnableSeerrReadyBadge.Value;
+            }
+
+            if (!isLayoutOnly)
+            {
+                if (request.EnableCustomClientApi.HasValue)
+                {
+                    config.EnableCustomClientApi = request.EnableCustomClientApi.Value;
+                }
+
+                if (request.ClientApiAllowAuth.HasValue)
+                {
+                    config.ClientApiAllowAuth = request.ClientApiAllowAuth.Value;
+                }
+
+                if (request.ClientApiAllowDiscovery.HasValue)
+                {
+                    config.ClientApiAllowDiscovery = request.ClientApiAllowDiscovery.Value;
+                }
+
+                if (request.ClientApiAllowSegments.HasValue)
+                {
+                    config.ClientApiAllowSegments = request.ClientApiAllowSegments.Value;
+                }
+
+                if (request.ClientApiAllowProfileSync.HasValue)
+                {
+                    config.ClientApiAllowProfileSync = request.ClientApiAllowProfileSync.Value;
+                }
+
+                if (request.ClientApiAllowWatchParty.HasValue)
+                {
+                    config.ClientApiAllowWatchParty = request.ClientApiAllowWatchParty.Value;
+                }
+
+                if (request.ClientApiAllowSeerr.HasValue)
+                {
+                    config.ClientApiAllowSeerr = request.ClientApiAllowSeerr.Value;
+                }
+
+                if (request.CustomClientAllowedOrigins != null)
+                {
+                    config.CustomClientAllowedOrigins = NormalizeClientAllowedOrigins(request.CustomClientAllowedOrigins);
+                }
             }
 
             if (request.VisualPreset != null)

@@ -801,6 +801,12 @@
     }
 
     function navigateOrPlayItem(itemOrId) {
+        if (itemOrId && typeof itemOrId === 'object' && itemOrId.Type === 'BoxSet'
+            && !(state.config && state.config.enableCollectionShowcase === false)
+            && typeof openHeroDetailModal === 'function') {
+            openHeroDetailModal(itemOrId);
+            return;
+        }
         playItemImmediately(itemOrId);
     }
 
@@ -1612,6 +1618,99 @@
             }
             loadCinemaHubDataClassicFallback(auth, reqSeq, silentRefresh, hadSwr);
         });
+    }
+
+    function syncPostPlaybackHubProgress(playedItem, posTicks, durTicks) {
+        var auth = getJellyfinAuthContext();
+        if (auth && auth.userId) {
+            try {
+                sessionStorage.removeItem(HUB_SWR_KEY_PREFIX + normalizeGuid(auth.userId));
+                sessionStorage.removeItem(getHubSwrStorageKey(auth.userId));
+            } catch (eSwrClr) {}
+        }
+        var targetObj = (playedItem && typeof playedItem === 'object') ? playedItem : null;
+        var rawId = targetObj ? targetObj.Id : (typeof playedItem === 'string' ? playedItem : '');
+        var normId = normalizeGuid(rawId);
+        var ticks = Math.max(0, Math.floor(Number(posTicks) || 0));
+        var runtimeTicks = Math.max(0, Math.floor(Number(durTicks) || (targetObj && Number(targetObj.RunTimeTicks)) || 0));
+        if (normId && state.hubData && state.hubData.loaded && ticks > 0) {
+            var completed = runtimeTicks > 0 && (ticks / runtimeTicks) >= 0.93;
+            var pct = runtimeTicks > 0 ? Math.min(100, Math.max(2, Math.round((ticks / runtimeTicks) * 100))) : 10;
+            var patchItem = function (it) {
+                if (!it || normalizeGuid(it.Id) !== normId) {
+                    return false;
+                }
+                var nextUd = {};
+                var prevUd = it.UserData || {};
+                Object.keys(prevUd).forEach(function (k) { nextUd[k] = prevUd[k]; });
+                if (completed) {
+                    nextUd.PlaybackPositionTicks = 0;
+                    nextUd.PlayedPercentage = 100;
+                    nextUd.Played = true;
+                } else {
+                    nextUd.PlaybackPositionTicks = ticks;
+                    nextUd.PlayedPercentage = pct;
+                    nextUd.LastPlayedDate = new Date().toISOString();
+                }
+                if (!it.RunTimeTicks && runtimeTicks > 0) {
+                    it.RunTimeTicks = runtimeTicks;
+                }
+                it.UserData = nextUd;
+                return true;
+            };
+            var touched = false;
+            [
+                state.hubData.heroItems,
+                state.hubData.rawHeroItems,
+                state.hubData.filteredHeroPool,
+                state.hubData.resumeItems,
+                state.hubData.nextUpItems,
+                state.hubData.allMovies,
+                state.hubData.allSeries,
+                state.hubData.recentMovies,
+                state.hubData.recentSeries,
+                state.hubData.top10Items,
+                state.hubData.favoriteItems
+            ].forEach(function (arr) {
+                if (!Array.isArray(arr)) { return; }
+                arr.forEach(function (it) {
+                    if (patchItem(it)) {
+                        touched = true;
+                    }
+                });
+            });
+            if (state.itemCache && state.itemCache[rawId]) {
+                patchItem(state.itemCache[rawId]);
+            }
+            if (!completed && Array.isArray(state.hubData.resumeItems)) {
+                var resumeCandidate = targetObj || findCachedItemById(rawId);
+                if (resumeCandidate && resumeCandidate.Id && (resumeCandidate.Type === 'Movie' || resumeCandidate.Type === 'Episode' || resumeCandidate.Type === 'Video')) {
+                    patchItem(resumeCandidate);
+                    var filteredRes = state.hubData.resumeItems.filter(function (x) {
+                        return x && normalizeGuid(x.Id) !== normId;
+                    });
+                    filteredRes.unshift(resumeCandidate);
+                    state.hubData.resumeItems = filteredRes.slice(0, 16);
+                    touched = true;
+                }
+            } else if (completed && Array.isArray(state.hubData.resumeItems)) {
+                state.hubData.resumeItems = state.hubData.resumeItems.filter(function (x) {
+                    return x && normalizeGuid(x.Id) !== normId;
+                });
+                touched = true;
+            }
+            if (touched && isOnHomeRoute() && document.getElementById('streamflix-cinema-hub')) {
+                renderCinemaHubContents();
+            }
+        }
+        setTimeout(function () {
+            if (!isVideoPlayerActive()) {
+                loadCinemaHubData(true);
+                if (typeof loadPersonalRows === 'function') {
+                    loadPersonalRows(true);
+                }
+            }
+        }, 700);
     }
 
     function loadCinemaHubDataClassicFallback(auth, reqSeq, silentRefresh, hadSwr) {
@@ -3302,6 +3401,124 @@
         }, '');
     }
 
+    function openManageContinueWatchingModal() {
+        var resumeList = (state.hubData && Array.isArray(state.hubData.resumeItems)) ? state.hubData.resumeItems.slice() : [];
+        if (!resumeList.length) {
+            showToast('Nothing in Continue Watching right now.', 'info');
+            return;
+        }
+        var selectedMap = {};
+        var m = openModal('<div id="bfx-cw-manage-root"></div>', { className: 'streamflix-modal-md bfx-cw-manage-modal' });
+
+        function renderModal() {
+            var root = m.modal.querySelector('#bfx-cw-manage-root');
+            if (!root) { return; }
+            var selCount = Object.keys(selectedMap).filter(function (k) { return selectedMap[k]; }).length;
+            var rowsHtml = resumeList.map(function (it) {
+                var nid = normalizeGuid(it.Id);
+                var checked = Boolean(selectedMap[nid]);
+                var pct = (it.UserData && it.UserData.PlayedPercentage) ? Math.min(100, Math.max(1, Math.round(it.UserData.PlayedPercentage))) : 0;
+                var title = it.SeriesName ? it.SeriesName : (it.Name || 'Title');
+                var sub = it.SeriesName
+                    ? ('S' + (it.ParentIndexNumber || 1) + ' E' + (it.IndexNumber || 1) + ' · ' + (it.Name || '') + (pct ? ' (' + pct + '%)' : ''))
+                    : ((it.ProductionYear ? it.ProductionYear + ' · ' : '') + (pct ? pct + '% watched' : 'Started'));
+                return ''
+                    + '<label class="bfx-cw-row' + (checked ? ' is-checked' : '') + '">'
+                    + '  <input type="checkbox" data-cw-id="' + escapeHtml(nid) + '"' + (checked ? ' checked' : '') + ' />'
+                    + '  <img class="bfx-cw-thumb" src="' + escapeHtml(getItemBackdropUrl(it, 320)) + '" alt="" data-bfx-img="fade" />'
+                    + '  <span class="bfx-cw-meta">'
+                    + '    <span class="bfx-cw-title">' + escapeHtml(title) + '</span>'
+                    + '    <span class="bfx-cw-sub">' + escapeHtml(sub) + '</span>'
+                    + '  </span>'
+                    + '</label>';
+            }).join('');
+
+            root.innerHTML = ''
+                + '<div class="bfx-modal-top">'
+                + '  <div class="bfx-modal-top-title">'
+                + '    <span class="bfx-modal-kicker">CLEAN UP</span>'
+                + '    <h2>Manage Continue Watching</h2>'
+                + '    <p class="streamflix-modal-text">Select titles to clear from your Continue Watching row.</p>'
+                + '  </div>'
+                + '  <button type="button" class="streamflix-detail-close bfx-modal-close-inline" data-cw-close="1" aria-label="Close">' + icon('close') + '</button>'
+                + '</div>'
+                + '<div class="bfx-cw-toolbar">'
+                + '  <button type="button" class="streamflix-ghost-btn bfx-btn-xs" id="bfx-cw-sel-barely">Select &lt; 10% Watched</button>'
+                + '  <button type="button" class="streamflix-ghost-btn bfx-btn-xs" id="bfx-cw-sel-all">' + (selCount === resumeList.length ? 'Clear Selection' : 'Select All') + '</button>'
+                + '</div>'
+                + '<div class="bfx-cw-manage-list">' + rowsHtml + '</div>'
+                + '<div class="streamflix-modal-actions">'
+                + '  <button type="button" class="streamflix-ghost-btn" data-cw-close="1">Cancel</button>'
+                + '  <button type="button" class="streamflix-btn-primary" id="bfx-cw-remove-btn"' + (selCount === 0 ? ' disabled' : '') + '>Remove Selected' + (selCount > 0 ? ' (' + selCount + ')' : '') + '</button>'
+                + '</div>';
+
+            hydrateCompleteImages(root);
+            Array.prototype.forEach.call(root.querySelectorAll('[data-cw-close]'), function (btn) {
+                btn.addEventListener('click', function () { m.close(false); });
+            });
+            Array.prototype.forEach.call(root.querySelectorAll('input[data-cw-id]'), function (cb) {
+                cb.addEventListener('change', function () {
+                    selectedMap[cb.getAttribute('data-cw-id')] = Boolean(cb.checked);
+                    renderModal();
+                });
+            });
+            var barelyBtn = root.querySelector('#bfx-cw-sel-barely');
+            if (barelyBtn) {
+                barelyBtn.addEventListener('click', function () {
+                    var matchedAny = false;
+                    resumeList.forEach(function (it) {
+                        var pct = (it.UserData && Number(it.UserData.PlayedPercentage)) || 0;
+                        if (pct < 10) {
+                            selectedMap[normalizeGuid(it.Id)] = true;
+                            matchedAny = true;
+                        }
+                    });
+                    if (!matchedAny) {
+                        showToast('No items are under 10% watched.', 'info');
+                    }
+                    renderModal();
+                });
+            }
+            var selAllBtn = root.querySelector('#bfx-cw-sel-all');
+            if (selAllBtn) {
+                selAllBtn.addEventListener('click', function () {
+                    var allSelected = selCount === resumeList.length;
+                    resumeList.forEach(function (it) {
+                        selectedMap[normalizeGuid(it.Id)] = !allSelected;
+                    });
+                    renderModal();
+                });
+            }
+            var remBtn = root.querySelector('#bfx-cw-remove-btn');
+            if (remBtn) {
+                remBtn.addEventListener('click', function () {
+                    var toRemove = resumeList.filter(function (it) { return Boolean(selectedMap[normalizeGuid(it.Id)]); });
+                    if (!toRemove.length) { return; }
+                    var removeIds = {};
+                    toRemove.forEach(function (it) {
+                        removeIds[normalizeGuid(it.Id)] = true;
+                        var wasPlayed = Boolean(it.UserData && it.UserData.Played);
+                        if (it.UserData) {
+                            it.UserData.PlaybackPositionTicks = 0;
+                            it.UserData.PlayedPercentage = 0;
+                        }
+                        syncServerPlaybackPosition(it.Id, 0, !wasPlayed);
+                    });
+                    if (state.hubData && Array.isArray(state.hubData.resumeItems)) {
+                        state.hubData.resumeItems = state.hubData.resumeItems.filter(function (x) {
+                            return x && !removeIds[normalizeGuid(x.Id)];
+                        });
+                    }
+                    m.close(true);
+                    renderCinemaHubContents();
+                    showToast('Removed ' + toRemove.length + ' ' + (toRemove.length === 1 ? 'title' : 'titles') + ' from Continue Watching.', 'success');
+                });
+            }
+        }
+
+        renderModal();
+    }
+
     function buildRowHtml(rowId, title, cardsHtml, opts) {
         if (!cardsHtml) {
             return '';
@@ -3312,7 +3529,7 @@
             + '<section class="streamflix-row' + (safeRowCls ? ' ' + safeRowCls : '') + '" data-row-id="' + escapeHtml(rowId) + '">'
             + '  <div class="streamflix-row-header">'
             + '    <h2 class="streamflix-row-title">' + title + '</h2>'
-            + (opts.link ? '<button type="button" class="streamflix-row-link" data-cat-link="' + escapeHtml(opts.link) + '">' + escapeHtml(sfT('explore_all')) + icon('chevronRight') + '</button>' : '')
+            + (opts.actionHtml || (opts.link ? '<button type="button" class="streamflix-row-link" data-cat-link="' + escapeHtml(opts.link) + '">' + escapeHtml(sfT('explore_all')) + icon('chevronRight') + '</button>' : ''))
             + '  </div>'
             + '  <div class="streamflix-carousel-wrap at-start">'
             + '    <button type="button" class="streamflix-paddle left" data-scroll-dir="-1" aria-label="Scroll left">' + icon('chevronLeft') + '</button>'

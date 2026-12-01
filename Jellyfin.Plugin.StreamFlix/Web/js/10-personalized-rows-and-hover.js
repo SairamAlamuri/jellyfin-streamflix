@@ -342,7 +342,7 @@
         var isWide = card.classList.contains('streamflix-wide-card');
         var cardImg = card.querySelector('img');
         var placeholder = cardImg && cardImg.classList.contains('is-loaded') ? (cardImg.currentSrc || cardImg.src || '') : '';
-        var W = Math.round(Math.min(isWide ? 420 : 356, Math.max(isWide ? 332 : 280, rect.width * (isWide ? 1.28 : 1.46))));
+        var W = Math.round(Math.min(isWide ? 420 : 356, Math.max(isWide ? 332 : 296, rect.width * (isWide ? 1.28 : 1.46))));
         W = Math.min(W, window.innerWidth - 24);
         clearTimeout(hoverPreview.hideTimer);
         hoverPreview.hideTimer = null;

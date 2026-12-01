@@ -449,9 +449,12 @@ video.bfx-modal-trailer-video {
     position: absolute;
     /* sit just below Jellyfin's (transparent) header no matter how far the hero bleeds up */
     top: var(--bfx-subnav-top, 0px);
-    top: max(0px, calc(var(--bfx-header-h) - var(--bfx-bleed, 0px)));
     left: 0;
     right: 0;
+}
+#streamflix-cinema-hub:not(.streamflix-has-hero) > .streamflix-subnav,
+#streamflix-cinema-hub:not(.streamflix-has-hero) > #streamflix-search-page > .bfx-sp-subnav {
+    margin-top: var(--bfx-subnav-top, 0px);
 }
 .streamflix-FilterPills {
     display: inline-flex;
@@ -601,8 +604,18 @@ video.bfx-modal-trailer-video {
     from { transform: scale(1.12) translate3d(1.2%, 0.6%, 0); }
     to { transform: scale(1.02) translate3d(0, 0, 0); }
 }
-.streamflix-hero-content { max-width: min(640px, 92vw); }
-.streamflix-hero-brand-row { gap: 8px; margin-bottom: 14px; }
+.streamflix-hero-content-slot {
+    display: flex;
+    flex-direction: column;
+    min-height: 412px;
+}
+.streamflix-hero-content {
+    max-width: min(640px, 92vw);
+    flex: 1 1 auto;
+    display: flex;
+    flex-direction: column;
+}
+.streamflix-hero-brand-row { gap: 8px; margin-bottom: 12px; }
 .streamflix-n-badge {
     width: 20px;
     height: 20px;
@@ -636,19 +649,26 @@ video.bfx-modal-trailer-video {
     -webkit-backdrop-filter: blur(8px);
 }
 .streamflix-hero-title {
-    font-size: clamp(2.6rem, 5.4vw, 5rem);
+    font-size: clamp(2.4rem, 4.8vw, 4.2rem);
     font-weight: 800;
     letter-spacing: -0.025em;
-    line-height: 0.98;
+    line-height: 1.06;
     margin: 0 0 18px 0;
     text-shadow: 0 8px 40px rgba(0, 0, 0, 0.55);
     text-wrap: balance;
 }
-.streamflix-hero-title-has-logo { margin-bottom: 22px; line-height: 0; }
+.streamflix-hero-title:not(.streamflix-hero-title-has-logo) {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    padding-bottom: 0.04em;
+}
+.streamflix-hero-title-has-logo { margin-bottom: 18px; line-height: 0; }
 .streamflix-hero-logo {
     display: block;
     max-width: min(500px, 78vw);
-    max-height: 170px;
+    max-height: 152px;
     width: auto;
     height: auto;
     object-fit: contain;
@@ -699,16 +719,16 @@ video.bfx-modal-trailer-video {
 .streamflix-hero-overview {
     max-width: 560px;
     font-size: clamp(0.98rem, 1.1vw, 1.08rem);
-    line-height: 1.55;
+    line-height: 1.52;
     color: rgba(255, 255, 255, 0.82);
-    margin: 0 0 22px 0;
+    margin: 0 0 18px 0;
     text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
 }
 .streamflix-hero-progress {
     display: flex;
     align-items: center;
     gap: 12px;
-    margin: -6px 0 20px 0;
+    margin: -6px 0 16px 0;
     font-size: 13px;
     color: var(--bfx-text-2);
 }
@@ -729,7 +749,7 @@ video.bfx-modal-trailer-video {
     border-radius: inherit;
     background: var(--streamflix-red);
 }
-.streamflix-hero-actions { gap: 10px; }
+.streamflix-hero-actions { margin-top: auto; gap: 10px; }
 .streamflix-hero-play,
 .streamflix-hero-secondary {
     height: 48px;

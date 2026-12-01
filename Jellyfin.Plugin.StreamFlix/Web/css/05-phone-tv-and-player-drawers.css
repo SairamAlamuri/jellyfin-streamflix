@@ -122,8 +122,8 @@
 
     /* Hero Billboard: balanced mobile height so Continue Watching & Top Picks sit above the fold */
     #streamflix-hero-billboard {
-        min-height: clamp(370px, 56vh, 480px) !important;
-        min-height: clamp(370px, 56svh, 480px) !important;
+        min-height: clamp(428px, 58vh, 500px) !important;
+        min-height: clamp(428px, 58svh, 500px) !important;
         margin-bottom: -20px !important;
         padding-top: var(--bfx-hero-pad-top, 128px) !important;
         padding-bottom: 44px !important;
@@ -131,6 +131,7 @@
     .streamflix-subnav.is-search-open + #streamflix-hero-billboard {
         padding-top: var(--bfx-hero-pad-top, 176px) !important;
     }
+    .streamflix-hero-content-slot { min-height: 252px; }
     .streamflix-hero-brand-row { margin-bottom: 6px; }
     .streamflix-hero-title {
         font-size: clamp(1.75rem, 7.6vw, 2.35rem) !important;
@@ -446,10 +447,14 @@ html.layout-tv .streamflix-search-box {
 /* TV Hero Billboard */
 body.bfx-tv-mode #streamflix-hero-billboard,
 html.layout-tv #streamflix-hero-billboard {
-    min-height: clamp(540px, 72vh, 860px);
+    min-height: clamp(560px, 74vh, 880px);
     margin-bottom: -84px !important;
     padding-top: var(--bfx-hero-pad-top, 148px);
     padding-bottom: 132px !important;
+}
+body.bfx-tv-mode .streamflix-hero-content-slot,
+html.layout-tv .streamflix-hero-content-slot {
+    min-height: 436px;
 }
 body.bfx-tv-mode .streamflix-hero-title,
 html.layout-tv .streamflix-hero-title {

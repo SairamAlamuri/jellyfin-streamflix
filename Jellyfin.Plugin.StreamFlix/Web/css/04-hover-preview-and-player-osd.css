@@ -188,10 +188,10 @@ body.bfx-hover-previews .streamflix-top10-card:hover:not(:focus-visible) .stream
     padding-bottom: clamp(96px, 9vw, 150px);
 }
 .streamflix-hero-title {
-    font-size: clamp(2.2rem, 5.4vw, 5rem);
-    font-size: clamp(2.2rem, min(5.4vw, 9vh), 5rem);
+    font-size: clamp(2.2rem, 4.8vw, 4.2rem);
+    font-size: clamp(2.2rem, min(4.8vw, 8.6vh), 4.2rem);
 }
-.streamflix-hero-logo { max-height: clamp(70px, 18vh, 170px); max-width: min(460px, 70vw); }
+.streamflix-hero-logo { max-height: clamp(70px, 16vh, 152px); max-width: min(460px, 70vw); }
 .streamflix-hero-overview {
     display: -webkit-box;
     -webkit-line-clamp: 3;
@@ -204,6 +204,7 @@ body.bfx-hover-previews .streamflix-top10-card:hover:not(:focus-visible) .stream
         padding-top: var(--bfx-hero-pad-top, 132px);
         padding-bottom: clamp(84px, 8vw, 120px);
     }
+    .streamflix-hero-content-slot { min-height: 308px; }
     .streamflix-hero-brand-row { margin-bottom: 10px; }
     .streamflix-hero-logo { max-height: 14vh; }
     .streamflix-hero-title-has-logo { margin-bottom: 14px; }
@@ -217,6 +218,7 @@ body.bfx-hover-previews .streamflix-top10-card:hover:not(:focus-visible) .stream
     .streamflix-hero-dots { bottom: clamp(100px, 9.5vw, 136px); }
 }
 @media (max-height: 480px) {
+    .streamflix-hero-content-slot { min-height: 196px; }
     .streamflix-hero-overview { display: none; }
 }
 @media (max-width: 860px) {
@@ -742,34 +744,41 @@ body.streamflix-nf-player .videoOsdBottom .sliderMarker { display: none !importa
     overflow: hidden;
 }
 .bfx-pv-bar span { display: block; height: 100%; border-radius: 3px; background: var(--bfx-accent, var(--streamflix-red, #e50914)); }
-.bfx-pv-body { padding: 14px 16px 16px; gap: 10px; cursor: pointer; }
-.bfx-pv-actions { gap: 8px; }
+.bfx-pv-body { padding: 14px 14px 16px; gap: 10px; cursor: pointer; }
+.bfx-pv-actions { gap: 6px; min-width: 0; }
 .bfx-pv-play {
+    flex: 0 1 auto;
+    min-width: 0;
     display: inline-flex;
     align-items: center;
-    gap: 7px;
-    height: 36px;
-    padding: 0 18px 0 14px;
+    gap: 6px;
+    height: 34px;
+    padding: 0 12px 0 10px;
     border: 0;
-    border-radius: 999px;
+    border-radius: 9px;
     background: #fff;
     color: #0a0a0a;
     font-family: inherit;
-    font-size: 14px;
+    font-size: 13.5px;
     font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
     cursor: pointer;
-    transition: background 0.15s ease, transform 0.15s var(--bfx-ease);
+    transition: background-color 0.15s ease, transform 0.15s var(--bfx-ease);
 }
-.bfx-pv-play .bfx-icon { width: 16px; height: 16px; }
+.bfx-pv-play .bfx-icon { flex: 0 0 15px; width: 15px; height: 15px; }
+.bfx-pv-play > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .bfx-pv-play:hover,
 .bfx-pv-play:focus-visible { background: rgba(255, 255, 255, 0.86); transform: scale(1.03); outline: none; }
 .bfx-pv-btn {
-    width: 36px;
-    height: 36px;
+    flex: 0 0 34px;
+    width: 34px;
+    height: 34px;
     border-color: rgba(255, 255, 255, 0.32);
     background: rgba(255, 255, 255, 0.06);
 }
-.bfx-pv-btn .bfx-icon { width: 17px; height: 17px; }
+.bfx-pv-btn .bfx-icon { width: 16px; height: 16px; }
 .bfx-pv-meta { gap: 8px; font-size: 12.5px; color: rgba(255, 255, 255, 0.7); }
 .bfx-pv-left { color: #fff; font-weight: 600; }
 .bfx-pv-sub { font-size: 13px; }

@@ -9,6 +9,30 @@
     "imageUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/main/Jellyfin.Plugin.StreamFlix/thumb.png",
     "versions": [
       {
+        "version": "1.0.0.8",
+        "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- v1.0.6-rc.6 (1.0.0.8 — StreamFlix 1.0-dev Pre-Release): Match Hover Preview Play/Resume button shape to Hero buttons and prevent action button clipping on narrow Top 10 cards (#39); lock Hero Film/Series kicker & action buttons to consistent vertical coordinates across slides and eliminate the 10px top-bar jump between Hero and Hero-less tabs (#40).",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/dev/dist/Jellyfin.Plugin.StreamFlix_1.0.0.8_12.0.0.zip",
+        "checksum": "715e2dad693b5fa6a22b2229497215e3",
+        "timestamp": "2026-12-01T16:40:42Z"
+      },
+      {
+        "version": "1.0.0.8",
+        "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- v1.0.6-rc.6 (1.0.0.8 — StreamFlix 1.0-dev Pre-Release): Match Hover Preview Play/Resume button shape to Hero buttons and prevent action button clipping on narrow Top 10 cards (#39); lock Hero Film/Series kicker & action buttons to consistent vertical coordinates across slides and eliminate the 10px top-bar jump between Hero and Hero-less tabs (#40).",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/dev/dist/Jellyfin.Plugin.StreamFlix_1.0.0.8_10.11.0.zip",
+        "checksum": "20136f9fe8ac7b632a5777f6494a9ed8",
+        "timestamp": "2026-12-01T16:40:42Z"
+      },
+      {
+        "version": "1.0.0.8",
+        "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- v1.0.6-rc.6 (1.0.0.8 — StreamFlix 1.0-dev Pre-Release): Match Hover Preview Play/Resume button shape to Hero buttons and prevent action button clipping on narrow Top 10 cards (#39); lock Hero Film/Series kicker & action buttons to consistent vertical coordinates across slides and eliminate the 10px top-bar jump between Hero and Hero-less tabs (#40).",
+        "targetAbi": "10.9.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/dev/dist/Jellyfin.Plugin.StreamFlix_1.0.0.8_10.9.0.zip",
+        "checksum": "f23103cb71fb6b054e77fca148465f1c",
+        "timestamp": "2026-12-01T16:40:42Z"
+      },
+      {
         "version": "1.0.0.7",
         "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- v1.0.6-rc.5 (1.0.0.7 — StreamFlix 1.0-dev Pre-Release): Redesign the Profile Configurator into a clean 3-tab modal (Profile & Avatar, Access & Parental, Account & Playback) with live avatar/role preview and sticky header/footer, add direct + Add Profile & Edit actions and 2-row profile cards in the StreamFlix Admin Console, fix .streamflix-field label CSS specificity collisions on checkboxes and library chips, and polish Manage Profiles, Appearance/Navigation customizer, and modal layouts across desktop, mobile, and TV.",
         "targetAbi": "12.0.0.0",

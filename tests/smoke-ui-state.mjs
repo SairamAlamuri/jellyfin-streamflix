@@ -1793,7 +1793,20 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
         assert.match(configHtmlV1, /id="StreamFlixAddProfileAdminBtn"/, 'Admin Console Household Profiles section must provide a direct + Add Profile button');
         assert.match(configHtmlV1, /data-act="edit"/, 'Admin Console profile cards must provide a direct Edit action button');
 
-        console.log('[PASS] v1.0.6-rc.5 UI & 3-Tab Profile Configurator Repolish + All 12 GitHub Issues (#27 through #38) verified');
+        // #39: Hover preview Play/Resume rounded-rectangle shape & zero button clipping on narrow Top 10 cards
+        const css04 = fs.readFileSync(path.join(cssDir, '04-hover-preview-and-player-osd.css'), 'utf8');
+        const css05 = fs.readFileSync(path.join(cssDir, '05-phone-tv-and-player-drawers.css'), 'utf8');
+        assert.match(css04, /\.bfx-pv-play\s*\{[\s\S]*?border-radius:\s*9px;/, 'Hover preview Play/Resume button must match Hero rounded-rectangle shape rather than a 999px pill (#39)');
+        assert.match(css04, /\.bfx-pv-play\s*\{[\s\S]*?flex:\s*0\s+1\s+auto;\s*min-width:\s*0;/, 'Hover preview Play/Resume button must shrink gracefully without pushing action buttons off-card (#39)');
+        assert.match(css04, /\.bfx-pv-btn\s*\{[\s\S]*?flex:\s*0\s+0\s+34px;\s*width:\s*34px;\s*height:\s*34px;/, 'Hover preview circular action buttons must all fit inside narrow Top 10 preview cards (#39)');
+        // #40: Consistent Hero brand-row ("S Film / S Series") & action-row vertical anchors + 0px subnav jump across hero/hero-less tabs
+        assert.match(css03, /\.streamflix-hero-content-slot\s*\{[\s\S]*?min-height:\s*412px;/, 'Hero content slot must reserve consistent vertical height so S Film / S Series stays anchored across slides and tabs (#40)');
+        assert.match(css03, /\.streamflix-hero-actions\s*\{\s*margin-top:\s*auto;/, 'Hero action row must pin to the bottom of .streamflix-hero-content-slot across slides (#40)');
+        assert.match(css03, /#streamflix-cinema-hub:not\(\.streamflix-has-hero\)\s*>\s*\.streamflix-subnav[\s\S]*?margin-top:\s*var\(--bfx-subnav-top,\s*0px\);/, 'Hero-less tabs must offset .streamflix-subnav by --bfx-subnav-top so the top bar never jumps 10px (#40)');
+        assert.match(combinedJs, /hub\.style\.setProperty\('--bfx-subnav-top',\s*subnavTop\s*\+\s*'px'\);\s*if\s*\(!hub\.classList\.contains\('streamflix-has-hero'\)\)/, 'syncHeroBleed must set --bfx-subnav-top before early-returning on hero-less tabs (#40)');
+        assert.match(css05, /\.streamflix-hero-content-slot\s*\{\s*min-height:\s*252px;\s*\}/, 'Phone hero content slot must define responsive min-height (#40)');
+
+        console.log('[PASS] v1.0.6-rc.6 UI Repolish + All 14 GitHub Issues (#27 through #40) verified');
     }
 }
 

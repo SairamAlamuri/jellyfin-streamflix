@@ -4537,16 +4537,11 @@
         }, HERO_TICK_MS);
     }
 
-        // Let the hero billboard bleed up underneath Jellyfin's fixed header for an edge-to-edge look
+    // Let the hero billboard bleed up underneath Jellyfin's fixed header for an edge-to-edge look,
+    // and keep .streamflix-subnav pinned at the exact same vertical Y coordinate on hero and hero-less tabs.
     function syncHeroBleed(hub) {
         hub = hub || document.getElementById('streamflix-cinema-hub');
         if (!hub) {
-            return;
-        }
-        if (!hub.classList.contains('streamflix-has-hero')) {
-            hub.style.removeProperty('--bfx-bleed');
-            hub.style.removeProperty('--bfx-subnav-top');
-            hub.style.removeProperty('--bfx-hero-pad-top');
             return;
         }
         var offset = 0;
@@ -4561,11 +4556,25 @@
             offset = 0;
         }
         offset = Math.max(0, Math.min(220, Math.round(offset)));
-        hub.style.setProperty('--bfx-bleed', offset + 'px');
 
-        var headerH = (window.innerWidth || 1024) <= 600 ? 56 : 64;
+        var headerH = (window.innerWidth || 1024) <= 640 ? 54 : 64;
+        if (typeof window.getComputedStyle === 'function') {
+            try {
+                var cssHeaderH = parseInt(window.getComputedStyle(hub).getPropertyValue('--bfx-header-h'), 10);
+                if (isFinite(cssHeaderH) && cssHeaderH > 0) {
+                    headerH = cssHeaderH;
+                }
+            } catch (eHdr) {}
+        }
         var subnavTop = Math.max(0, headerH - offset);
         hub.style.setProperty('--bfx-subnav-top', subnavTop + 'px');
+
+        if (!hub.classList.contains('streamflix-has-hero')) {
+            hub.style.removeProperty('--bfx-bleed');
+            hub.style.removeProperty('--bfx-hero-pad-top');
+            return;
+        }
+        hub.style.setProperty('--bfx-bleed', offset + 'px');
         var topAnchor = Math.max(offset, headerH);
         var subnav = hub.querySelector('.streamflix-subnav');
         var subnavH = (subnav && subnav.offsetHeight) ? subnav.offsetHeight : 62;

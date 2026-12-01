@@ -1099,39 +1099,55 @@
 
         var profName = (state.activeProfile && state.activeProfile.name) || 'this profile';
         var m = openModal(''
-            + '<div class="bfx-cs-head">'
-            + '  <div class="bfx-cs-head-ico">' + icon('sliders') + '</div>'
-            + '  <div class="bfx-cs-head-copy">'
-            + '    <h2>Appearance, Navigation &amp; Home Layout</h2>'
-            + '    <p class="streamflix-modal-text">Personalize visual preset, card density, top-bar categories, and Home screen row order for <strong>' + escapeHtml(profName) + '</strong>.</p>'
+            + '<div class="bfx-nav-cust-top">'
+            + '  <div class="bfx-cs-head" style="margin-bottom:0;">'
+            + '    <div class="bfx-cs-head-ico">' + icon('sliders') + '</div>'
+            + '    <div class="bfx-cs-head-copy">'
+            + '      <h2>Appearance, Navigation &amp; Home Layout</h2>'
+            + '      <p class="streamflix-modal-text">Personalize visual preset, card density, top-bar categories, and Home screen row order for <strong>' + escapeHtml(profName) + '</strong>.</p>'
+            + '    </div>'
+            + '    <button type="button" class="bfx-prof-ed-close" data-nav-act="cancel" title="Close" aria-label="Close">' + icon('close') + '</button>'
             + '  </div>'
             + '</div>'
-            + '<div class="bfx-nav-cust-section">'
-            + '  <div class="bfx-nav-cust-label">Visual Preset &amp; Poster Density</div>'
-            + '  <div class="bfx-preset-grid" id="bfx-vis-preset-grid">' + presetsHtml + '</div>'
-            + '  <div class="bfx-density-row"><span>Card Size</span><div class="bfx-density-pills" id="bfx-vis-density-pills">' + densityHtml + '</div></div>'
+            + '<div class="bfx-nav-cust-scroll">'
+            + '  <div class="bfx-nav-cust-section" style="margin-top:0;">'
+            + '    <div class="bfx-nav-cust-label">Visual Preset &amp; Poster Density</div>'
+            + '    <div class="bfx-preset-grid" id="bfx-vis-preset-grid">' + presetsHtml + '</div>'
+            + '    <div class="bfx-density-card">'
+            + '      <div class="bfx-density-row"><span>Card Size</span><div class="bfx-density-pills" id="bfx-vis-density-pills">' + densityHtml + '</div></div>'
+            + '    </div>'
+            + '  </div>'
+            + '  <div class="bfx-nav-cust-section">'
+            + '    <div class="bfx-nav-cust-label">Built-In Tabs</div>'
+            + '    <div class="bfx-nav-cust-grid">' + builtInRowsHtml + '</div>'
+            + '  </div>'
+            + '  <div class="bfx-nav-cust-section">'
+            + '    <div class="bfx-nav-cust-label">Your Jellyfin Libraries</div>'
+            + '    <div class="bfx-nav-cust-grid">' + libRowsHtml + '</div>'
+            + '  </div>'
+            + '  <div class="bfx-nav-cust-section" style="margin-bottom:0;">'
+            + '    <div class="bfx-nav-cust-label">Home Screen Row Order</div>'
+            + '    <div class="bfx-home-rows-cust-list" id="bfx-prof-home-rows-list"></div>'
+            + '  </div>'
             + '</div>'
-            + '<div class="bfx-nav-cust-section">'
-            + '  <div class="bfx-nav-cust-label">Built-In Tabs</div>'
-            + '  <div class="bfx-nav-cust-grid">' + builtInRowsHtml + '</div>'
-            + '</div>'
-            + '<div class="bfx-nav-cust-section">'
-            + '  <div class="bfx-nav-cust-label">Your Jellyfin Libraries</div>'
-            + '  <div class="bfx-nav-cust-grid">' + libRowsHtml + '</div>'
-            + '</div>'
-            + '<div class="bfx-nav-cust-section">'
-            + '  <div class="bfx-nav-cust-label">Home Screen Row Order</div>'
-            + '  <div class="bfx-home-rows-cust-list" id="bfx-prof-home-rows-list"></div>'
-            + '</div>'
-            + '<div class="streamflix-modal-actions" style="justify-content:space-between;">'
+            + '<div class="bfx-nav-cust-foot">'
+            + '  <div class="streamflix-modal-actions" style="justify-content:space-between;margin-top:0;">'
             + ((profPrefs || profRowPrefs || profVisualPrefs)
-                ? '  <button type="button" class="streamflix-ghost-btn" data-nav-act="reset">Use Server Default</button>'
-                : '  <span></span>')
-            + '  <div style="display:flex;gap:8px;">'
-            + '    <button type="button" class="streamflix-ghost-btn" data-nav-act="cancel">Cancel</button>'
-            + '    <button type="button" class="streamflix-btn-primary" data-nav-act="save">Save</button>'
+                ? '    <button type="button" class="streamflix-ghost-btn" data-nav-act="reset">Use Server Default</button>'
+                : '    <span></span>')
+            + '    <div class="streamflix-inline-row">'
+            + '      <button type="button" class="streamflix-ghost-btn" data-nav-act="cancel">Cancel</button>'
+            + '      <button type="button" class="streamflix-btn-primary" data-nav-act="save">Save</button>'
+            + '    </div>'
             + '  </div>'
-            + '</div>', { className: 'bfx-nav-customize-modal' });
+            + '</div>', {
+            className: 'bfx-nav-customize-modal',
+            onClose: function (result) {
+                if (result !== true) {
+                    applyVisualPresetAndDensity();
+                }
+            }
+        });
 
         Array.prototype.forEach.call(m.modal.querySelectorAll('[data-vis-preset]'), function (pBtn) {
             pBtn.addEventListener('click', function () {
@@ -1212,13 +1228,11 @@
         };
         renderModalHomeRows();
 
-        var cancelBtn = m.modal.querySelector('[data-nav-act="cancel"]');
-        if (cancelBtn) {
-            cancelBtn.addEventListener('click', function () {
-                applyVisualPresetAndDensity();
+        Array.prototype.forEach.call(m.modal.querySelectorAll('[data-nav-act="cancel"]'), function (cBtn) {
+            cBtn.addEventListener('click', function () {
                 m.close(false);
             });
-        }
+        });
         var resetBtn = m.modal.querySelector('[data-nav-act="reset"]');
         if (resetBtn) {
             resetBtn.addEventListener('click', function () {

@@ -786,29 +786,41 @@ body.streamflix-nf-player .videoOsdBottom .sliderMarker { display: none !importa
    ========================================================================== */
 .streamflix-editor-head-copy { flex: 1; min-width: 0; }
 .streamflix-editor-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.streamflix-editor-title-row h2 { margin: 0; }
+.streamflix-editor-title-row h2 { margin: 0; font-size: 20px; line-height: 1.2; }
 .streamflix-editor-role-pill {
     display: inline-flex;
     align-items: center;
     gap: 4px;
     padding: 2px 8px;
     border-radius: 999px;
-    font-size: 11px;
-    font-weight: 700;
-    letter-spacing: 0.3px;
+    font-size: 10.5px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
     background: rgba(229, 9, 20, 0.16);
     border: 1px solid rgba(229, 9, 20, 0.42);
-    color: #ff8a8f;
+    color: #fca5a5;
 }
-.streamflix-editor-role-pill .bfx-icon { width: 12px; height: 12px; }
+.streamflix-editor-role-pill.is-kids {
+    background: rgba(16, 185, 129, 0.18);
+    border-color: rgba(16, 185, 129, 0.42);
+    color: #6ee7b7;
+}
+.streamflix-editor-role-pill.is-muted {
+    background: rgba(255, 255, 255, 0.08);
+    border-color: rgba(255, 255, 255, 0.16);
+    color: #e5e7eb;
+}
+.streamflix-editor-role-pill .bfx-icon { width: 11px; height: 11px; }
 .streamflix-shuffle-btn {
     display: inline-flex;
     align-items: center;
     gap: 6px;
     height: 34px;
-    padding: 0 13px;
+    padding: 0 12px;
+    border-radius: 10px;
     font-size: 12.5px;
-    font-weight: 600;
+    font-weight: 700;
     flex: none;
 }
 .streamflix-shuffle-btn .bfx-icon { width: 14px; height: 14px; }
@@ -820,23 +832,32 @@ body.streamflix-nf-player .videoOsdBottom .sliderMarker { display: none !importa
     flex-wrap: wrap;
     margin-bottom: 8px;
 }
-.streamflix-field-label-row > label { margin-bottom: 0 !important; }
+.streamflix-field-label-row > label {
+    display: inline-flex;
+    align-items: center;
+    font-size: 11.5px;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.07em;
+    color: #9ca3af;
+    margin-bottom: 0 !important;
+}
 .streamflix-icon-tabs {
     display: inline-flex;
     align-items: center;
-    gap: 4px;
+    gap: 3px;
     padding: 3px;
     border-radius: 999px;
     background: rgba(255, 255, 255, 0.05);
-    border: 1px solid rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(255, 255, 255, 0.1);
 }
 .streamflix-icon-tab {
     border: 0;
     background: transparent;
-    color: rgba(255, 255, 255, 0.65);
+    color: rgba(255, 255, 255, 0.68);
     font-family: inherit;
     font-size: 11.5px;
-    font-weight: 600;
+    font-weight: 700;
     padding: 4px 10px;
     border-radius: 999px;
     cursor: pointer;
@@ -847,33 +868,42 @@ body.streamflix-nf-player .videoOsdBottom .sliderMarker { display: none !importa
     background: rgba(255, 255, 255, 0.16);
     color: #fff;
 }
+#streamflix-color-picker {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    gap: 8px;
+    justify-items: start;
+}
 .streamflix-color-swatch {
-    border-radius: 50%;
-    width: 30px;
-    height: 30px;
-    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+    border-radius: 10px;
+    width: 100%;
+    max-width: 44px;
+    height: 32px;
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.22);
+}
+.streamflix-color-swatch.selected {
+    box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.95), 0 6px 14px rgba(0, 0, 0, 0.45);
 }
 #streamflix-icon-picker {
     display: grid;
     grid-template-columns: repeat(8, minmax(0, 1fr));
-    gap: 8px;
+    gap: 7px;
 }
 #streamflix-icon-picker .streamflix-swatch {
     width: 100%;
     height: 38px;
     font-size: 20px;
-    border-radius: 9px;
+    border-radius: 10px;
 }
 @media (max-width: 520px) {
     #streamflix-icon-picker { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    .bfx-prof-check-grid { grid-template-columns: 1fr; }
 }
 .streamflix-modal-editor {
     max-height: calc(100vh - 36px);
-    overflow-y: auto;
 }
-.streamflix-modal-editor .streamflix-field { margin-bottom: 12px; }
+.streamflix-modal-editor .streamflix-field { margin-bottom: 13px; }
 .streamflix-modal-editor .streamflix-editor-section { margin: 16px 0 10px 0; padding-top: 12px; }
-.streamflix-modal-editor .streamflix-modal-actions { margin-top: 18px; }
 .streamflix-google-btn:focus { outline: none; }
 .streamflix-google-btn:focus-visible { outline: 2px solid rgba(255, 255, 255, 0.55); outline-offset: 3px; }
 .streamflix-linked-readonly {

@@ -233,22 +233,49 @@
         box-sizing: border-box !important;
         overflow-x: hidden !important;
     }
-    .streamflix-modal-backdrop > .streamflix-modal:not(.bfx-seerr-modal) {
+    .streamflix-modal-backdrop > .streamflix-modal:not(.bfx-seerr-modal):not(.streamflix-modal-editor):not(.bfx-nav-customize-modal) {
         padding: 20px 16px calc(24px + env(safe-area-inset-bottom, 0px)) !important;
     }
-    .streamflix-modal-editor {
-        padding: 18px 16px calc(22px + env(safe-area-inset-bottom, 0px)) !important;
+    .streamflix-modal-editor,
+    .bfx-nav-customize-modal {
+        padding: 0 !important;
+    }
+    .bfx-prof-ed-top,
+    .bfx-nav-cust-top {
+        padding: 16px 16px 12px 16px !important;
+    }
+    .bfx-prof-ed-scroll,
+    .bfx-nav-cust-scroll {
+        padding: 14px 16px !important;
+    }
+    .bfx-prof-ed-foot,
+    .bfx-nav-cust-foot {
+        padding: 10px 16px calc(18px + env(safe-area-inset-bottom, 0px)) 16px !important;
+    }
+    .bfx-prof-ed-tab {
+        padding: 0 7px !important;
+        font-size: 11.5px !important;
+        gap: 5px !important;
+    }
+    .bfx-shuffle-hide-sm,
+    .streamflix-shuffle-btn span {
+        display: none;
+    }
+    .streamflix-shuffle-btn {
+        width: 34px;
+        padding: 0 !important;
+        justify-content: center;
     }
     .streamflix-editor-head {
         flex-wrap: nowrap !important;
         align-items: center;
-        gap: 12px !important;
-        margin-bottom: 14px !important;
+        gap: 11px !important;
+        margin-bottom: 12px !important;
     }
     .streamflix-editor-preview {
-        width: 52px !important;
-        height: 52px !important;
-        font-size: 26px !important;
+        width: 50px !important;
+        height: 50px !important;
+        font-size: 25px !important;
         border-radius: 12px !important;
         flex: none;
     }
@@ -257,7 +284,7 @@
         min-width: 0;
     }
     .streamflix-editor-title-row h2 {
-        font-size: 19px !important;
+        font-size: 18px !important;
         line-height: 1.2;
     }
     .streamflix-editor-head .streamflix-modal-text {
@@ -283,8 +310,14 @@
     #streamflix-color-picker {
         display: grid;
         grid-template-columns: repeat(7, minmax(0, 1fr));
-        gap: 8px;
-        justify-items: center;
+        gap: 7px;
+        justify-items: stretch;
+    }
+    .bfx-bedtime-row {
+        flex-wrap: wrap;
+    }
+    .bfx-prof-check-grid {
+        grid-template-columns: 1fr !important;
     }
     .streamflix-field-row {
         flex-direction: column;

@@ -1940,6 +1940,14 @@ body.bfx-active .streamflix-modal-actions .streamflix-ghost-btn:not(.hide) {
     box-sizing: border-box !important;
     transition-property: background-color, border-color, color, box-shadow !important;
 }
+@media (max-width: 520px) {
+    body.bfx-active .streamflix-modal-actions .streamflix-ghost-btn:not(.hide),
+    body.bfx-active .streamflix-modal-actions .streamflix-btn-primary:not(.hide),
+    body.bfx-active .streamflix-modal-actions .streamflix-btn-danger:not(.hide) {
+        padding: 10px 14px !important;
+        font-size: 13px !important;
+    }
+}
 
 /* Top bar rounded-rectangle geometry matching Hero buttons (#36) */
 body.bfx-active .streamflix-FilterPills {

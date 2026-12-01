@@ -1685,7 +1685,15 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
         assert.match(css08, /body\.bfx-admin-route\s+\.MuiButton-containedPrimary:not\(\.Mui-disabled\)/, 'Admin routes must style primary MUI and .button-submit buttons in StreamFlix red (#37)');
         assert.match(combinedJs, /var householdProfiles = profiles\.filter\(function \(p\) \{ return !p\.isExternalUser; \}\);/, 'Profile Picker must filter out external user profiles when not in Manage mode (#38)');
         assert.match(configHtml09102, /data-act="toggle-household"/, 'Admin console profile cards must expose 1-click Household / External toggle (#38)');
-        console.log('[PASS] v0.9.10.2 All 12 GitHub Issues (#27 through #38) & Fail2Ban/Nginx safety verified');
+
+        // 8. v0.9.10.3 UI & 3-Tab Profile Configurator Repolish
+        assert.match(combinedJs, /data-prof-tab="identity"[\s\S]*?data-prof-tab="access"[\s\S]*?data-prof-tab="account"/, 'Profile Configurator must organize settings into 3 clean tabs (Profile & Avatar, Access & Parental, Account & Playback)');
+        assert.match(combinedJs, /window\.__STREAMFLIX_OPEN_PROFILE_EDITOR__\s*=/, 'Client must expose __STREAMFLIX_OPEN_PROFILE_EDITOR__ for direct Admin Console profile editing');
+        assert.match(css02, /\.streamflix-field\s*>\s*label:not\(\.streamflix-check\):not\(\.bfx-nav-cust-chip\)/, 'Field label uppercase rule must not override .streamflix-check or .bfx-nav-cust-chip labels');
+        assert.match(configHtml09102, /id="StreamFlixAddProfileAdminBtn"/, 'Admin Console Household Profiles section must provide a direct + Add Profile button');
+        assert.match(configHtml09102, /data-act="edit"/, 'Admin Console profile cards must provide a direct Edit action button');
+
+        console.log('[PASS] v0.9.10.3 UI & 3-Tab Profile Configurator Repolish + All 12 GitHub Issues (#27 through #38) & Fail2Ban/Nginx safety verified');
     }
 }
 

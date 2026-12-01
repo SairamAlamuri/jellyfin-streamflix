@@ -493,7 +493,7 @@ body.bfx-dpad-nav .streamflix-oidc-btn:focus {
     gap: 8px;
     height: 40px;
     padding: 0 15px;
-    border-radius: 999px;
+    border-radius: 12px;
     background: var(--bfx-glass);
     backdrop-filter: blur(18px) saturate(160%);
     -webkit-backdrop-filter: blur(18px) saturate(160%);
@@ -761,7 +761,7 @@ body.bfx-dpad-nav .streamflix-credit-chip:focus {
         width: 38px !important;
         height: 38px !important;
         padding: 0 !important;
-        border-radius: 50%;
+        border-radius: 12px;
     }
     .streamflix-surprise-btn span {
         display: none !important;
@@ -1104,13 +1104,13 @@ textarea.bfx-meta-textarea {
     [data-bfx-tip]::after { display: none !important; }
 }
 
-/* Compact desktop Surprise Me icon pill (keeps label only in TV mode) */
+/* Compact desktop Surprise Me icon button (keeps label only in TV mode) */
 body:not(.bfx-tv-mode) #streamflix-surprise-btn {
     width: 40px;
     min-width: 40px;
     height: 40px;
     padding: 0;
-    border-radius: 50%;
+    border-radius: 12px;
 }
 body:not(.bfx-tv-mode) #streamflix-surprise-btn span {
     display: none;
@@ -1404,12 +1404,19 @@ html.bfx-no-flex-gap .bfx-quality-badges-wrap > * {
     border-color: var(--streamflix-accent, #E50914);
     box-shadow: 0 0 0 1px var(--streamflix-accent, #E50914) inset;
 }
+.bfx-preset-tile .bfx-preset-swatch,
 .bfx-preset-swatch {
-    width: 28px;
-    height: 28px;
-    border-radius: 8px;
-    border: 1px solid rgba(255, 255, 255, 0.24);
-    flex-shrink: 0;
+    width: 30px !important;
+    height: 30px !important;
+    flex: none !important;
+    border: 2px solid rgba(255, 255, 255, 0.5) !important;
+    border-radius: 4px !important;
+    box-sizing: border-box !important;
+}
+body.bfx-active .bfx-preset-tile.is-active .bfx-preset-swatch,
+.bfx-preset-tile.is-active .bfx-preset-swatch {
+    background: var(--streamflix-red, #e50914) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%231c1c1f' d='M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z'/%3E%3C/svg%3E") center / 22px 22px no-repeat !important;
+    border-color: var(--streamflix-red, #e50914) !important;
 }
 .bfx-preset-copy {
     display: flex;

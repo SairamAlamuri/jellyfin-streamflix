@@ -1066,6 +1066,8 @@
             kidsExitPinRequired: p.kidsExitPinRequired !== false,
             isAdmin: Boolean(p.isAdmin),
             isOwner: Boolean(p.isOwner || p.id === 'streamflix_owner'),
+            isExternalUser: Boolean(p.isExternalUser),
+            showInHouseholdPicker: p.showInHouseholdPicker !== false && !p.isExternalUser,
             canActivate: p.canActivate !== false,
             canManageGuestPasses: Boolean(p.canManageGuestPasses || (p.isAdmin && !p.isKids)),
             allowLiveTv: !p.isKids && p.allowLiveTv !== false,

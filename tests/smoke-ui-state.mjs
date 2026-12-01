@@ -1664,6 +1664,28 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
         assert.match(css08, /body\.bfx-settings-subpage\s+label\.checkboxContainer\.emby-checkbox-label/, 'CSS must prevent checkbox overlap when <label> is itself .checkboxContainer (#25)');
         assert.match(css08, /body\.bfx-settings-subpage\s+\.userPreferencesPage\s+form\s+\.MuiFilledInput-root/, 'CSS must theme Jellyfin React/MUI Display settings controls (#26)');
         console.log('[PASS] v0.9.10.1 bugfixes (#24 OSD track session targeting, #25 checkbox label clearance, #26 MUI Display preferences theme) verified');
+
+        // 7. v0.9.10.2 bugfix checks: Issues #27 through #38
+        const css03 = fs.readFileSync(path.join(cssDir, '03-header-hero-and-hub-cards.css'), 'utf8');
+        const css06 = fs.readFileSync(path.join(cssDir, '06-login-top10-and-detail-modal.css'), 'utf8');
+        const css07 = fs.readFileSync(path.join(cssDir, '07-guest-passes-seerr-and-devices.css'), 'utf8');
+        const configHtml09102 = fs.readFileSync(path.join(cssDir, '../../Configuration/configPage.html'), 'utf8');
+        assert.match(combinedJs, /data-ep-watched-id="/, 'Series Detail Modal episode rows must expose per-episode watched/unwatched toggle buttons (#27)');
+        assert.match(combinedJs, /id="streamflix-modal-season-watched-btn"/, 'Series Detail Modal must expose per-season watched/unwatched toggle button (#27)');
+        assert.match(css07, /ArrowBackIcon[\s\S]*?#bfx-fixed-corner-brand[\s\S]*?left:\s*64px\s*!important/, 'Native app MUI ArrowBackIcon must shift #bfx-fixed-corner-brand to left: 64px (#28)');
+        assert.match(css08, /\.emby-checkbox-label:not\(\.hide\)\s*>\s*\.checkboxOutline\s*\{[\s\S]*?width:\s*16\.5px\s*!important/, 'Legacy .emby-checkbox must use 16.5px box (#29)');
+        assert.match(css08, /form\s*>\s*\.verticalSection:not\(\.hide\)\s*\+\s*\.checkboxContainer:not\(\.hide\)::before/, 'Trailing sibling .checkboxContainer on Subtitles settings must visually merge into .verticalSection card (#30)');
+        assert.match(combinedJs, /function installTouchSelectBottomSheetInterceptor\b/, 'Coarse-pointer <select> bottom-sheet interceptor must be installed (#31)');
+        assert.doesNotMatch(combinedJs, /function applyProfileAccent[\s\S]{0,650}setProperty\('--bfx-accent'/, 'applyProfileAccent must NEVER overwrite --bfx-accent with the profile avatar color (#32)');
+        assert.match(css08, /\.bfx-cs-head-ico\s*\{[\s\S]*?rgba\(229,\s*9,\s*20,\s*0\.16\)/, 'Modal header icon tile (.bfx-cs-head-ico) must use StreamFlix red instead of sky/indigo (#32)');
+        assert.match(css06, /\.bfx-preset-tile\.is-active\s+\.bfx-preset-swatch\s*\{[\s\S]*?viewBox='0 0 24 24'/, 'Selected visual preset swatch must render as a StreamFlix-red checked square (#33)');
+        assert.match(css08, /body\.bfx-active\s+\.streamflix-modal\s+input\[type="checkbox"\][\s\S]*?flex:\s*none\s*!important;[\s\S]*?width:\s*16\.5px\s*!important/, 'StreamFlix modal checkboxes must be fixed 16.5px flex:none boxes (#34)');
+        assert.match(css08, /body\.bfx-active\s+\.streamflix-modal-actions\s+\.streamflix-ghost-btn:not\(\.hide\)\s*\{[\s\S]*?border-radius:\s*6px\s*!important;[\s\S]*?padding:\s*11px\s+24px\s*!important/, 'Modal action ghost buttons must match Save button 6px corners and 11px 24px padding (#35)');
+        assert.match(css03, /\.streamflix-FilterPills\s*\{[\s\S]*?border-radius:\s*12px;/, 'Top-bar .streamflix-FilterPills must use 12px rounded-rectangle corners (#36)');
+        assert.match(css08, /body\.bfx-admin-route\s+\.MuiButton-containedPrimary:not\(\.Mui-disabled\)/, 'Admin routes must style primary MUI and .button-submit buttons in StreamFlix red (#37)');
+        assert.match(combinedJs, /var householdProfiles = profiles\.filter\(function \(p\) \{ return !p\.isExternalUser; \}\);/, 'Profile Picker must filter out external user profiles when not in Manage mode (#38)');
+        assert.match(configHtml09102, /data-act="toggle-household"/, 'Admin console profile cards must expose 1-click Household / External toggle (#38)');
+        console.log('[PASS] v0.9.10.2 All 12 GitHub Issues (#27 through #38) & Fail2Ban/Nginx safety verified');
     }
 }
 

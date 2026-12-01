@@ -847,33 +847,71 @@ body.bfx-settings-subpage .fieldDescription {
     color: #9ca3af !important;
 }
 
-body.bfx-settings-subpage .checkboxContainer:not(.hide) {
-    margin: 0 0 10px 0 !important;
-    padding: 8px 10px !important;
-    border-radius: 10px !important;
-    background: rgba(255, 255, 255, 0.02);
-    transition: background 0.15s ease;
-}
-body.bfx-settings-subpage .checkboxContainer:hover {
-    background: rgba(255, 255, 255, 0.045);
-}
-body.bfx-settings-subpage .emby-checkbox-label {
-    position: relative !important;
-    display: inline-flex !important;
+/* Unified StreamFlix 16.5px legacy checkboxes (#29) & seamless trailing section checkbox card (#30) */
+body.bfx-active:not(.streamflix-in-video-player) .emby-checkbox-label:not(.hide) > .checkboxOutline {
+    width: 16.5px !important;
+    height: 16.5px !important;
+    border: 2px solid rgba(255, 255, 255, 0.5) !important;
+    border-radius: 2px !important;
+    background: transparent !important;
+    box-sizing: border-box !important;
+    display: flex !important;
     align-items: center !important;
-    min-height: 24px !important;
-    padding-left: 34px !important;
-    padding-right: 6px !important;
+    justify-content: center !important;
+}
+body.bfx-active:not(.streamflix-in-video-player) .emby-checkbox-label:not(.hide) > .checkboxOutline > .checkboxIcon {
+    font-size: 14px !important;
+    font-weight: 700 !important;
+    width: auto !important;
+    height: auto !important;
+    background: transparent !important;
+    line-height: 1 !important;
+}
+body.bfx-active:not(.streamflix-in-video-player) .emby-checkbox-label:not(.hide) > .emby-checkbox:checked + span + .checkboxOutline {
+    background: var(--streamflix-red, #e50914) !important;
+    border-color: var(--streamflix-red, #e50914) !important;
+    border-radius: 2px !important;
+}
+body.bfx-active:not(.streamflix-in-video-player) .emby-checkbox-label:not(.hide) > .emby-checkbox:checked + span + .checkboxOutline > .checkboxIcon-checked {
+    color: #1c1c1f !important;
+}
+
+body.bfx-settings-subpage div.checkboxContainer:not(.hide),
+body.bfx-settings-subpage div.checkboxContainer:not(.hide):hover {
+    margin: 0 0 10px 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+}
+body.bfx-settings-subpage .checkboxContainer:not(.hide) > .emby-checkbox-label,
+body.bfx-settings-subpage label.checkboxContainer.emby-checkbox-label:not(.hide) {
+    position: relative !important;
+    display: flex !important;
+    align-items: center !important;
+    height: auto !important;
+    min-height: 38px !important;
+    padding: 8px 12px 8px 46px !important;
+    background: rgba(255, 255, 255, 0.02) !important;
+    border-radius: 10px !important;
     font-size: 14px !important;
     font-weight: 600 !important;
     color: #f3f4f6 !important;
     line-height: 1.4 !important;
     cursor: pointer !important;
     box-sizing: border-box !important;
+    transition: background 0.15s ease;
 }
-body.bfx-settings-subpage .emby-checkbox-label .checkboxOutline {
+body.bfx-settings-subpage .checkboxContainer:not(.hide) > .emby-checkbox-label:hover,
+body.bfx-settings-subpage label.checkboxContainer.emby-checkbox-label:not(.hide):hover {
+    background: rgba(255, 255, 255, 0.045) !important;
+}
+html body.bfx-settings-subpage label.checkboxContainer.emby-checkbox-label:not(.hide) {
+    margin: 0 0 10px 0 !important;
+    padding-left: 46px !important;
+}
+body.bfx-settings-subpage .checkboxContainer:not(.hide) > .emby-checkbox-label > .checkboxOutline,
+body.bfx-settings-subpage label.checkboxContainer.emby-checkbox-label:not(.hide) > .checkboxOutline {
     position: absolute !important;
-    left: 0 !important;
+    left: 14.75px !important;
     top: 50% !important;
     transform: translateY(-50%) !important;
     margin: 0 !important;
@@ -882,19 +920,65 @@ body.bfx-settings-subpage .emby-checkbox-label .checkboxLabel {
     margin: 0 !important;
     padding: 0 !important;
 }
-/* Fix #25: when Jellyfin renders <label class="checkboxContainer emby-checkbox-label"> directly
-   (e.g. chkPlayDefaultAudioTrack on Playback, chkHidePlayedFromLatest on Libraries & Home),
-   preserve 10px container inset + 34px checkbox clearance so .checkboxOutline never overlaps label text */
-body.bfx-settings-subpage label.checkboxContainer.emby-checkbox-label,
-body.bfx-settings-subpage label.checkboxContainer.emby-checkbox-label:not(.hide) {
-    display: flex !important;
-    padding: 8px 10px 8px 44px !important;
-}
-body.bfx-settings-subpage label.checkboxContainer.emby-checkbox-label > .checkboxOutline {
-    left: 10px !important;
-}
+body.bfx-settings-subpage .checkboxContainer:not(.hide) > .checkboxFieldDescription,
 body.bfx-settings-subpage .checkboxFieldDescription {
-    margin: -4px 0 12px 10px !important;
+    margin: 4px 0 6px !important;
+    padding-left: 46px !important;
+    padding-right: 6px !important;
+    font-size: 12.5px !important;
+    line-height: 1.45 !important;
+    color: #9ca3af !important;
+}
+
+/* Extend .verticalSection card seamlessly around an orphaned trailing .checkboxContainer sibling (#30) */
+body.bfx-settings-subpage form > .verticalSection.bfx-has-trailing-checkbox:not(.hide) {
+    border-bottom-left-radius: 0 !important;
+    border-bottom-right-radius: 0 !important;
+    border-bottom-width: 0 !important;
+    padding-bottom: 0 !important;
+    margin-bottom: 0 !important;
+}
+@supports selector(:has(*)) {
+    body.bfx-settings-subpage form > .verticalSection:not(.hide):has(+ .checkboxContainer:not(.hide)) {
+        border-bottom-left-radius: 0 !important;
+        border-bottom-right-radius: 0 !important;
+        border-bottom-width: 0 !important;
+        padding-bottom: 0 !important;
+        margin-bottom: 0 !important;
+    }
+}
+body.bfx-settings-subpage form > .verticalSection:not(.hide) + .checkboxContainer:not(.hide),
+body.bfx-settings-subpage form > .checkboxContainer.bfx-trailing-section-checkbox:not(.hide) {
+    position: relative !important;
+    isolation: isolate;
+    margin: 0 21px 35px !important;
+}
+body.bfx-settings-subpage form > .verticalSection:not(.hide) + .checkboxContainer:not(.hide)::before,
+body.bfx-settings-subpage form > .checkboxContainer.bfx-trailing-section-checkbox:not(.hide)::before {
+    content: "" !important;
+    position: absolute !important;
+    top: -10px;
+    left: -21px;
+    right: -21px;
+    bottom: -19px;
+    z-index: -1;
+    pointer-events: none;
+    background: rgba(255, 255, 255, 0.035);
+    border: 1px solid rgba(255, 255, 255, 0.085);
+    border-top: 0;
+    border-radius: 0 0 16px 16px;
+}
+@media (max-width: 640px) {
+    body.bfx-settings-subpage form > .verticalSection:not(.hide) + .checkboxContainer:not(.hide),
+    body.bfx-settings-subpage form > .checkboxContainer.bfx-trailing-section-checkbox:not(.hide) {
+        margin: 0 17px 31px !important;
+    }
+    body.bfx-settings-subpage form > .verticalSection:not(.hide) + .checkboxContainer:not(.hide)::before,
+    body.bfx-settings-subpage form > .checkboxContainer.bfx-trailing-section-checkbox:not(.hide)::before {
+        left: -17px;
+        right: -17px;
+        bottom: -16px;
+    }
 }
 
 /* Fix #26: Jellyfin 10.11+ / 12.x React + MUI User Preferences Subpages (e.g. #/mypreferencesdisplay) */
@@ -1179,9 +1263,9 @@ body.bfx-settings-route button:focus-visible {
     width: 46px;
     height: 46px;
     border-radius: 14px;
-    background: linear-gradient(135deg, rgba(14, 165, 233, 0.22) 0%, rgba(99, 102, 241, 0.22) 100%);
-    border: 1px solid rgba(56, 189, 248, 0.38);
-    color: #7dd3fc;
+    background: rgba(229, 9, 20, 0.16);
+    border: 1px solid rgba(229, 9, 20, 0.36);
+    color: #f87171;
     display: flex;
     align-items: center;
     justify-content: center;
@@ -1799,4 +1883,293 @@ body.bfx-settings-route button:focus-visible {
 body.bfx-settings-route #languagePreferencesPage .fldWebGPUPreferredVideoPlayer,
 body.bfx-settings-route #playbackPreferencesPage .fldWebGPUPreferredVideoPlayer {
     display: none !important;
+}
+
+/* ==========================================================================
+   v0.9.10.2 — Brand Accent Defaults (#32), Modal Checkboxes (#34),
+   Modal Action Ghost Buttons (#35), Rounded-Rect Top Bar (#36),
+   Admin Primary Buttons / Legacy Checkboxes (#37), and Touch Select Sheet (#31)
+   ========================================================================== */
+:root {
+    --bfx-accent: #e50914;
+    --bfx-accent-rgb: 229, 9, 20;
+    --bfx-accent-ink: #ffffff;
+}
+
+/* StreamFlix modal checkboxes (#34) */
+body.bfx-active .streamflix-modal input[type="checkbox"],
+body.bfx-active .bfx-nav-customize-modal input[type="checkbox"],
+body.bfx-active .bfx-confirm-dialog input[type="checkbox"] {
+    -webkit-appearance: none !important;
+    appearance: none !important;
+    flex: none !important;
+    width: 16.5px !important;
+    height: 16.5px !important;
+    min-width: 16.5px !important;
+    margin: 0 !important;
+    border: 2px solid rgba(255, 255, 255, 0.5) !important;
+    border-radius: 2px !important;
+    background: transparent !important;
+    box-sizing: border-box !important;
+    cursor: pointer;
+}
+body.bfx-active .streamflix-modal input[type="checkbox"]:checked,
+body.bfx-active .bfx-nav-customize-modal input[type="checkbox"]:checked,
+body.bfx-active .bfx-confirm-dialog input[type="checkbox"]:checked {
+    background: var(--streamflix-red, #e50914) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%231c1c1f' d='M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z'/%3E%3C/svg%3E") center / 14px 14px no-repeat !important;
+    border-color: var(--streamflix-red, #e50914) !important;
+}
+body.bfx-active .streamflix-modal input[type="checkbox"]:disabled,
+body.bfx-active .bfx-nav-customize-modal input[type="checkbox"]:disabled,
+body.bfx-active .bfx-confirm-dialog input[type="checkbox"]:disabled {
+    opacity: 0.45 !important;
+    cursor: default;
+}
+body.bfx-active .streamflix-modal input[type="checkbox"]:focus-visible,
+body.bfx-active .bfx-nav-customize-modal input[type="checkbox"]:focus-visible,
+body.bfx-active .bfx-confirm-dialog input[type="checkbox"]:focus-visible {
+    outline: none !important;
+    box-shadow: 0 0 0 3px rgba(229, 9, 20, 0.35) !important;
+}
+
+/* Modal action row ghost buttons match Save button shape & height (#35) */
+body.bfx-active .streamflix-modal-actions .streamflix-ghost-btn:not(.hide) {
+    border-radius: 6px !important;
+    padding: 11px 24px !important;
+    font-size: 14px !important;
+    box-sizing: border-box !important;
+    transition-property: background-color, border-color, color, box-shadow !important;
+}
+
+/* Top bar rounded-rectangle geometry matching Hero buttons (#36) */
+body.bfx-active .streamflix-FilterPills {
+    border-radius: 12px !important;
+}
+body.bfx-active .streamflix-FilterPills .streamflix-pill {
+    border-radius: 8px !important;
+    transition-property: background-color, color, box-shadow !important;
+}
+body.bfx-active .streamflix-search-box,
+body.bfx-active .streamflix-surprise-btn,
+body.bfx-active #streamflix-surprise-btn {
+    border-radius: 12px !important;
+}
+
+/* Admin pages: primary Save buttons & centered 16.5px legacy checkboxes (#37) */
+body.bfx-admin-route .button-submit:not(.hide),
+body.bfx-admin-route button.raised.button-submit:not(.hide),
+body.bfx-admin-route .MuiButton-containedPrimary:not(.Mui-disabled) {
+    background: linear-gradient(135deg, var(--streamflix-red, #e50914) 0%, #b80710 100%) !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    border-radius: 11px !important;
+    color: #ffffff !important;
+    font-weight: 800 !important;
+    letter-spacing: 0.2px !important;
+    text-transform: none !important;
+    box-shadow: 0 10px 26px rgba(229, 9, 20, 0.34) !important;
+    transition: transform 0.16s ease, filter 0.16s ease !important;
+}
+body.bfx-admin-route .button-submit:not(.hide):hover,
+body.bfx-admin-route .MuiButton-containedPrimary:not(.Mui-disabled):hover {
+    filter: brightness(1.08) !important;
+    transform: translateY(-1px) !important;
+}
+body.bfx-admin-route .button-submit:not(.hide) {
+    min-height: 46px !important;
+    font-size: 15px !important;
+}
+body.bfx-admin-route .emby-checkbox-label:not(.hide) > .checkboxOutline {
+    width: 16.5px !important;
+    height: 16.5px !important;
+    border: 2px solid rgba(255, 255, 255, 0.5) !important;
+    border-radius: 2px !important;
+    background: transparent !important;
+    box-sizing: border-box !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    top: 50% !important;
+    transform: translateY(-50%) !important;
+}
+body.bfx-admin-route .emby-checkbox-label:not(.hide) > .checkboxOutline > .checkboxIcon {
+    font-size: 14px !important;
+    font-weight: 700 !important;
+    width: auto !important;
+    height: auto !important;
+    background: transparent !important;
+    line-height: 1 !important;
+}
+body.bfx-admin-route .emby-checkbox-label:not(.hide) > .emby-checkbox:checked + span + .checkboxOutline {
+    background: var(--streamflix-red, #e50914) !important;
+    border-color: var(--streamflix-red, #e50914) !important;
+}
+body.bfx-admin-route .emby-checkbox-label:not(.hide) > .emby-checkbox:checked + span + .checkboxOutline > .checkboxIcon-checked {
+    color: #1c1c1f !important;
+}
+
+/* ---------- Touch Bottom-Sheet Select Picker (#31) ---------- */
+.bfx-touch-select-backdrop {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    inset: 0;
+    z-index: 2147483400;
+    background: rgba(0, 0, 0, 0.72);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    animation: bfxTouchSheetFadeIn 0.16s ease-out;
+}
+@keyframes bfxTouchSheetFadeIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+@keyframes bfxTouchSheetSlideUp {
+    from { transform: translateY(24px); opacity: 0.85; }
+    to { transform: translateY(0); opacity: 1; }
+}
+.bfx-touch-select-sheet {
+    width: 100%;
+    max-width: 520px;
+    max-height: 78vh;
+    background: #16171d;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    border-bottom: 0;
+    border-radius: 20px 20px 0 0;
+    box-shadow: 0 -18px 54px rgba(0, 0, 0, 0.78);
+    color: #f3f4f6;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
+    box-sizing: border-box;
+    animation: bfxTouchSheetSlideUp 0.2s cubic-bezier(0.2, 0.85, 0.25, 1);
+}
+.bfx-touch-select-grabber {
+    width: 38px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.22);
+    margin: 10px auto 4px auto;
+    flex: none;
+}
+.bfx-touch-select-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 8px 18px 12px 20px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    flex: none;
+}
+.bfx-touch-select-title {
+    font-size: 15px;
+    font-weight: 800;
+    letter-spacing: -0.01em;
+    color: #ffffff;
+    line-height: 1.3;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
+.bfx-touch-select-close {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    background: rgba(255, 255, 255, 0.06);
+    color: #d1d5db;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    flex: none;
+}
+.bfx-touch-select-close svg,
+.bfx-touch-select-close .bfx-icon {
+    width: 16px;
+    height: 16px;
+}
+.bfx-touch-select-list {
+    flex: 1 1 auto;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    padding: 8px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+}
+.bfx-touch-select-group-label {
+    padding: 10px 12px 4px 12px;
+    font-size: 11px;
+    font-weight: 800;
+    letter-spacing: 0.07em;
+    text-transform: uppercase;
+    color: #9ca3af;
+}
+.bfx-touch-select-option {
+    width: 100%;
+    min-height: 46px;
+    padding: 10px 14px;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: #f3f4f6;
+    font: inherit;
+    font-size: 14.5px;
+    font-weight: 600;
+    text-align: left;
+    display: flex;
+    align-items: center;
+    gap: 13px;
+    cursor: pointer;
+    box-sizing: border-box;
+    transition: background-color 0.14s ease, color 0.14s ease;
+}
+.bfx-touch-select-option:active:not(:disabled) {
+    background: rgba(255, 255, 255, 0.08);
+}
+.bfx-touch-select-option.is-selected {
+    background: rgba(229, 9, 20, 0.14);
+    color: #ffffff;
+    font-weight: 700;
+}
+.bfx-touch-select-option.is-disabled,
+.bfx-touch-select-option:disabled {
+    opacity: 0.42;
+    cursor: default;
+}
+.bfx-touch-select-radio {
+    width: 18px;
+    height: 18px;
+    min-width: 18px;
+    flex: none;
+    border-radius: 50%;
+    border: 2px solid rgba(255, 255, 255, 0.45);
+    box-sizing: border-box;
+    position: relative;
+}
+.bfx-touch-select-option.is-selected .bfx-touch-select-radio {
+    border-color: var(--streamflix-red, #e50914);
+}
+.bfx-touch-select-option.is-selected .bfx-touch-select-radio::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--streamflix-red, #e50914);
+}
+.bfx-touch-select-option-label {
+    flex: 1 1 auto;
+    min-width: 0;
+    line-height: 1.35;
+    word-break: break-word;
 }

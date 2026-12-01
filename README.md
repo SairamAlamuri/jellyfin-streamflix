@@ -174,6 +174,9 @@ The plugin repository manifest includes builds for all supported Jellyfin releas
 | **10.11.x** | `10.11.0.0` | .NET 9.0 | `Jellyfin.Plugin.StreamFlix_10.11.0.zip` |
 | **10.9.x – 10.10.x** | `10.9.0.0` / `10.10.0.0` | .NET 8.0 | `Jellyfin.Plugin.StreamFlix_10.9.0.zip` |
 
+> [!IMPORTANT]
+> **Windows Desktop Client Requirement:** If you use Jellyfin's desktop media player on Windows, you **must use Jellyfin Media Player 2.0 (`v2.0+`)**. Older `1.x` releases ship an outdated Qt 5 WebEngine (`Chromium 87`) and are not supported — please upgrade to the `2.0` Windows client or use a modern web browser.
+
 ---
 
 ## Installation

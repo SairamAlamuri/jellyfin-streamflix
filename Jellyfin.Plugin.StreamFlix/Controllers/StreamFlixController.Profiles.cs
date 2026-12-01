@@ -594,9 +594,29 @@ public partial class StreamFlixController
 
             existing.GoogleAccountEmail = newLock;
             existing.AccountLockKind = newLock == null ? null : newLockKind;
-            if (effectiveAdmin && newLock == null)
+            if (effectiveAdmin)
             {
-                existing.AutoProvisionedFromJellyfinLogin = false;
+                if (StreamFlixStartupTask.IsOwnerProfile(existing))
+                {
+                    existing.HideFromHouseholdPicker = false;
+                    existing.AutoProvisionedFromJellyfinLogin = false;
+                }
+                else if (request.ShowInHouseholdPicker.HasValue)
+                {
+                    if (request.ShowInHouseholdPicker.Value)
+                    {
+                        existing.HideFromHouseholdPicker = false;
+                        existing.AutoProvisionedFromJellyfinLogin = false;
+                    }
+                    else
+                    {
+                        existing.HideFromHouseholdPicker = true;
+                    }
+                }
+                else if (newLock == null && !existing.HideFromHouseholdPicker)
+                {
+                    existing.AutoProvisionedFromJellyfinLogin = false;
+                }
             }
 
             if (cleanPin != null)
@@ -693,6 +713,63 @@ public partial class StreamFlixController
         foreach (var revokedId in autoRevokedPassIds)
         {
             await RevokeGuestJellyfinSessionsAsync(revokedId).ConfigureAwait(false);
+        }
+
+        return Ok(BuildPublicState(config, caller));
+    }
+
+    [HttpPost("Profiles/Visibility")]
+    [AllowAnonymous]
+    [Produces(MediaTypeNames.Application.Json)]
+    public async Task<ActionResult<object>> SetProfileHouseholdVisibility([FromBody] SetProfileHouseholdVisibilityRequest? request)
+    {
+        SetNoStoreSecurityHeaders();
+        if (request == null || string.IsNullOrWhiteSpace(request.ProfileId))
+        {
+            return BadRequest(new { message = "Missing profile identifier." });
+        }
+
+        var config = Config;
+        var caller = await GetCallerAsync(config).ConfigureAwait(false);
+        if (!HasHouseholdAccess(config, caller))
+        {
+            return GoogleRequired(config);
+        }
+
+        if (IsGuestSession(caller) || !IsEffectiveActiveAdmin(caller))
+        {
+            return StatusCode(403, new { code = "admin_required", message = "Switch to an administrator profile to change household profile visibility." });
+        }
+
+        await SyncLock.WaitAsync().ConfigureAwait(false);
+        try
+        {
+            var target = FindProfile(config, request.ProfileId);
+            if (target == null)
+            {
+                return NotFound(new { code = "profile_not_found", message = "Profile not found." });
+            }
+
+            if (StreamFlixStartupTask.IsOwnerProfile(target))
+            {
+                target.HideFromHouseholdPicker = false;
+                target.AutoProvisionedFromJellyfinLogin = false;
+            }
+            else if (request.ShowInHouseholdPicker)
+            {
+                target.HideFromHouseholdPicker = false;
+                target.AutoProvisionedFromJellyfinLogin = false;
+            }
+            else
+            {
+                target.HideFromHouseholdPicker = true;
+            }
+
+            Plugin.Instance?.SaveConfiguration();
+        }
+        finally
+        {
+            SyncLock.Release();
         }
 
         return Ok(BuildPublicState(config, caller));
@@ -1145,6 +1222,7 @@ public partial class StreamFlixController
         {
             StreamFlixSessionService.RegisterPinFailure(lockKey);
             StreamFlixSessionService.RegisterPinTargetFailure(profile.Id);
+            LogFail2BanAuthDenied("pin:" + profile.Name);
             return StatusCode(403, new { code = "pin_invalid", message = "Incorrect PIN. Please try again." });
         }
 
@@ -1192,6 +1270,7 @@ public partial class StreamFlixController
         {
             StreamFlixSessionService.RegisterPinFailure(lockKey);
             StreamFlixSessionService.RegisterPinTargetFailure(targetKey);
+            LogFail2BanAuthDenied("adult-pin", config);
             return StatusCode(403, new { code = "pin_invalid", message = "Incorrect adult PIN. Please try again." });
         }
 
@@ -1319,6 +1398,7 @@ public partial class StreamFlixController
             IsPluginCreatedJellyfinUser = false,
             PermissionsInitialized = true,
             AutoProvisionedFromJellyfinLogin = !isAdminUser,
+            HideFromHouseholdPicker = !isAdminUser,
         };
         config.Profiles.Add(created);
         return (created, true);
@@ -1626,6 +1706,8 @@ public partial class StreamFlixController
             kidsExitPinRequired = p.IsKids && p.KidsExitPinRequired,
             isAdmin,
             isOwner = StreamFlixStartupTask.IsOwnerProfile(p),
+            isExternalUser = IsExternalUserProfile(p),
+            showInHouseholdPicker = !IsExternalUserProfile(p),
             canActivate,
             canManageGuestPasses,
             allowLiveTv = !p.IsKids && StreamFlixStartupTask.HasLiveTvAccessCompat(linkedUser),

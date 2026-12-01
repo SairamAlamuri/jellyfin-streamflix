@@ -68,7 +68,8 @@
                 '#bfx-wp-autoplay-unlock',
                 '#streamflix-osd-skip-pill',
                 '#bfx-audio-miniplayer',
-                '#bfx-audio-engine'
+                '#bfx-audio-engine',
+                '#bfx-touch-select-backdrop'
             ].forEach(function (sel) {
                 var el = document.querySelector(sel);
                 if (el && el.parentNode) {
@@ -1003,6 +1004,10 @@
         if (osdState.upNextVisible && upNextEl) {
             return { kind: 'osd-overlay', roots: [upNextEl] };
         }
+        var touchSelectBackdrop = document.getElementById('bfx-touch-select-backdrop');
+        if (touchSelectBackdrop) {
+            return { kind: 'modal', roots: [touchSelectBackdrop] };
+        }
         var modals = document.querySelectorAll('.streamflix-modal-backdrop:not(.streamflix-modal-leave)');
         if (modals.length > 0) {
             return { kind: 'modal', roots: [modals[modals.length - 1]] };
@@ -1442,6 +1447,9 @@
         installJellyfin12FetchInterceptor();
         patchJellyfinApiClientMethods();
         installGlobalCardClickInterceptor();
+        if (typeof installTouchSelectBottomSheetInterceptor === 'function') {
+            installTouchSelectBottomSheetInterceptor();
+        }
         clearStaleHtmlCaches();
         fixBrokenJellyfinRoutes();
         installLifecycleWatchers();

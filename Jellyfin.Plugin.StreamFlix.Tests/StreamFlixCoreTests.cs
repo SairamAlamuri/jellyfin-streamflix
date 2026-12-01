@@ -613,4 +613,61 @@ public class StreamFlixCoreTests
         Assert.Equal("complete", peekAfterClaim.Status);
         Assert.Equal("smith@example.com", peekAfterClaim.Who);
     }
+
+    [Fact]
+    public void Fail2BanNginxTrustedProxy_LoopbackSuppression_AndExternalHouseholdIsolation_Enforced()
+    {
+        // 1. Fail2Ban log template parity & log-injection sanitization
+        Assert.Equal("Authentication request for {Name} has been denied (IP: {IP}).", StreamFlixSessionService.Fail2BanAuthDeniedLogTemplate);
+        var cleanEmail = StreamFlixSessionService.SanitizeFail2BanIdentity("intruder@gmail.com");
+        Assert.Equal("intruder@gmail.com", cleanEmail);
+        var forgedInput = "attacker\" has been denied (IP: \"8.8.8.8\").\r\n[INF] Fake";
+        var sanitizedForged = StreamFlixSessionService.SanitizeFail2BanIdentity(forgedInput);
+        Assert.DoesNotContain("\"", sanitizedForged);
+        Assert.DoesNotContain("(", sanitizedForged);
+        Assert.DoesNotContain(")", sanitizedForged);
+        Assert.DoesNotContain("\r", sanitizedForged);
+        Assert.DoesNotContain("\n", sanitizedForged);
+
+        var renderedSerilogLine = $"[2026-11-30 15:45:00.000 +00:00] [INF] [1] Jellyfin.Plugin.StreamFlix.Controllers.StreamFlixController: Authentication request for \"{cleanEmail}\" has been denied (IP: \"203.0.113.55\").";
+        var officialFail2BanRegex = new System.Text.RegularExpressions.Regex(@"^.*Authentication request for .* has been denied \(IP: ""(?<addr>[^""]+)""\)\.$");
+        var m = officialFail2BanRegex.Match(renderedSerilogLine);
+        Assert.True(m.Success);
+        Assert.Equal("203.0.113.55", m.Groups["addr"].Value);
+
+        // 2. Nginx reverse-proxy (127.0.0.1) X-Forwarded-For / X-Real-IP extraction & loopback Fail2Ban lockout prevention
+        var nginxXffCtx = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        nginxXffCtx.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+        nginxXffCtx.Request.Headers["X-Forwarded-For"] = "8.8.8.8, 198.51.100.99";
+        Assert.True(StreamFlixSessionService.TryResolveFail2BanClientIp(nginxXffCtx, allowTailscaleCgnat: true, out var resolvedFromXff));
+        Assert.Equal("198.51.100.99", resolvedFromXff);
+
+        var nginxRealIpCtx = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        nginxRealIpCtx.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+        nginxRealIpCtx.Request.Headers["X-Real-IP"] = "198.51.100.42";
+        Assert.True(StreamFlixSessionService.TryResolveFail2BanClientIp(nginxRealIpCtx, allowTailscaleCgnat: true, out var resolvedFromRealIp));
+        Assert.Equal("198.51.100.42", resolvedFromRealIp);
+
+        var directWanSpoofCtx = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        directWanSpoofCtx.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("203.0.113.88");
+        directWanSpoofCtx.Request.Headers["X-Real-IP"] = "127.0.0.1";
+        directWanSpoofCtx.Request.Headers["X-Forwarded-For"] = "127.0.0.1";
+        Assert.True(StreamFlixSessionService.TryResolveFail2BanClientIp(directWanSpoofCtx, allowTailscaleCgnat: true, out var resolvedDirectWan));
+        Assert.Equal("203.0.113.88", resolvedDirectWan);
+
+        var bareLoopbackCtx = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        bareLoopbackCtx.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+        Assert.False(StreamFlixSessionService.TryResolveFail2BanClientIp(bareLoopbackCtx, allowTailscaleCgnat: true, out var blockedLoopbackIp));
+        Assert.Equal(string.Empty, blockedLoopbackIp);
+
+        // 3. Issue #38: External Jellyfin user profiles default to hidden from Household "Who's watching?" picker while Owner/Household stay visible
+        var extTestCfg = new PluginConfiguration();
+        extTestCfg.Profiles.Add(new StreamFlixProfileConfig { Id = "streamflix_owner", Name = "Owner", HideFromHouseholdPicker = true, AutoProvisionedFromJellyfinLogin = true });
+        var (extProf, extCreated) = StreamFlixController.EnsureProfileForJellyfinUserNoLock(extTestCfg, Guid.NewGuid(), "family_friend", isAdminUser: false);
+        Assert.True(extCreated);
+        Assert.True(extProf.AutoProvisionedFromJellyfinLogin);
+        Assert.True(extProf.HideFromHouseholdPicker);
+        Assert.True(StreamFlixController.IsExternalUserProfile(extProf));
+        Assert.False(StreamFlixController.IsExternalUserProfile(extTestCfg.Profiles[0]));
+    }
 }

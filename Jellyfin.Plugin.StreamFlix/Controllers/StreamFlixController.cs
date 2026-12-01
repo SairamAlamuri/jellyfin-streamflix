@@ -120,6 +120,29 @@ public partial class StreamFlixController : ControllerBase
 
     private static PluginConfiguration Config => Plugin.Instance?.Configuration ?? new PluginConfiguration();
 
+    /// <summary>
+    /// Emits a native Jellyfin-compatible authentication-denied log line (<c>Authentication request for "{Name}" has been denied (IP: "{IP}").</c>)
+    /// so existing <c>fail2ban</c> <c>jellyfin</c> jails automatically track and ban brute-force / unapproved SSO / invalid password / invalid PIN attempts.
+    /// Reads <c>X-Forwarded-For</c> / <c>X-Real-IP</c> / <c>Forwarded</c> when behind a trusted reverse proxy (e.g. Nginx on <c>127.0.0.1</c>)
+    /// and strictly suppresses the Fail2Ban pattern if the resolved IP is loopback (<c>127.0.0.1</c> / <c>::1</c>) so Fail2Ban never bans localhost.
+    /// </summary>
+    private void LogFail2BanAuthDenied(string? rawIdentity, PluginConfiguration? config = null)
+    {
+        var cfg = config ?? Config;
+        var safeName = StreamFlixSessionService.SanitizeFail2BanIdentity(rawIdentity);
+        if (StreamFlixSessionService.TryResolveFail2BanClientIp(HttpContext, cfg.TreatTailscaleAsLocalLan, out var safeIp))
+        {
+            _logger.LogInformation(StreamFlixSessionService.Fail2BanAuthDeniedLogTemplate, safeName, safeIp);
+            return;
+        }
+
+        var rawSocketIp = HttpContext?.Connection?.RemoteIpAddress?.ToString() ?? "loopback";
+        _logger.LogWarning(
+            "StreamFlix: denied authentication attempt for {Name} from local socket {SocketIp} without forwarded client IP headers (ensure Nginx sets X-Real-IP / X-Forwarded-For so Fail2Ban sees the remote client IP).",
+            safeName,
+            rawSocketIp);
+    }
+
     [HttpGet("ClientScript")]
     [AllowAnonymous]
     public ActionResult GetClientScript()
@@ -512,6 +535,16 @@ public partial class StreamFlixController : ControllerBase
         return StatusCode(401, new { code = "google_required", message = msg });
     }
 
+    internal static bool IsExternalUserProfile(StreamFlixProfileConfig? profile)
+    {
+        if (profile == null || StreamFlixStartupTask.IsOwnerProfile(profile))
+        {
+            return false;
+        }
+
+        return profile.HideFromHouseholdPicker || profile.AutoProvisionedFromJellyfinLogin;
+    }
+
     private async Task<CallerContext> GetCallerAsync(PluginConfiguration config)
     {
         var isLocalLan = StreamFlixSessionService.IsLocalLanRequest(HttpContext, config.TreatTailscaleAsLocalLan);
@@ -709,7 +742,9 @@ public partial class StreamFlixController : ControllerBase
             else
             {
                 profilesSnapshot = profilesSnapshot
-                    .Where(p => !p.AutoProvisionedFromJellyfinLogin)
+                    .Where(p => !IsExternalUserProfile(p)
+                        || (!string.IsNullOrWhiteSpace(p.GoogleAccountEmail)
+                            && DoesCallerOwnExplicitLock(config, p.GoogleAccountEmail, p.AccountLockKind, caller)))
                     .ToList();
             }
         }

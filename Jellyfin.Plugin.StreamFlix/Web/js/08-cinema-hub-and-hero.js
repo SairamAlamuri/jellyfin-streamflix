@@ -135,32 +135,45 @@
         }).catch(function () {});
     }
 
-    function togglePlayedItem(item, btnEl) {
+    function togglePlayedItem(item, btnEl, onComplete) {
         var auth = getJellyfinAuthContext();
         if (!auth.userId || !auth.token || !item || !item.Id) {
-            return;
+            return Promise.resolve(null);
         }
         var uid = encodeURIComponent(auth.userId);
         var iid = encodeURIComponent(item.Id);
-        var isPlayed = item.UserData && item.UserData.Played;
+        var isPlayed = Boolean(item.UserData && item.UserData.Played);
+        var nextPlayed = !isPlayed;
         var method = isPlayed ? 'DELETE' : 'POST';
-        apiFetch('/UserPlayedItems/' + iid + '?userId=' + uid, {
+        return apiFetch('/UserPlayedItems/' + iid + '?userId=' + uid, {
             method: method
         }).catch(function () {
             return apiFetch('/Users/' + uid + '/PlayedItems/' + iid, {
                 method: method
             });
         }).then(function (userData) {
-            item.UserData = userData || item.UserData || {};
-            item.UserData.Played = !isPlayed;
+            item.UserData = (userData && typeof userData === 'object') ? userData : (item.UserData || {});
+            item.UserData.Played = nextPlayed;
+            if (!userData || typeof userData !== 'object') {
+                item.UserData.PlaybackPositionTicks = 0;
+                item.UserData.PlayedPercentage = 0;
+            }
             if (btnEl) {
-                btnEl.classList.toggle('active', item.UserData.Played);
+                btnEl.classList.toggle('active', nextPlayed);
+                btnEl.setAttribute('aria-label', nextPlayed ? 'Mark unwatched' : 'Mark watched');
+                if (btnEl.hasAttribute('title')) {
+                    btnEl.setAttribute('title', nextPlayed ? 'Mark unwatched' : 'Mark watched');
+                }
             }
             if (state.personalRowsByUser && auth.userId) {
                 delete state.personalRowsByUser[auth.userId];
             }
+            if (typeof onComplete === 'function') {
+                try { onComplete(nextPlayed, item.UserData); } catch (eCb) {}
+            }
             loadCinemaHubData(true);
-        }).catch(function () {});
+            return item.UserData;
+        }).catch(function () { return null; });
     }
 
     function syncServerPlaybackPosition(itemId, ticks, fallbackUnplayed) {
@@ -3225,6 +3238,8 @@
     function buildWideCardHtml(item, opts) {
         var backdropUrl = getItemBackdropUrl(item, 640);
         var pct = (item.UserData && item.UserData.PlayedPercentage) ? Math.min(100, Math.max(2, Math.round(item.UserData.PlayedPercentage))) : 0;
+        var isPlayed = Boolean(item.UserData && item.UserData.Played);
+        var canMarkPlayed = item.Type !== 'TvChannel' && item.Type !== 'Program';
         var hasResumePos = Boolean((opts && typeof opts === 'object' && opts.removable) || pct > 0 || (item.UserData && item.UserData.PlaybackPositionTicks > 0));
         var title = item.SeriesName ? item.SeriesName : item.Name;
         var timeLeft = formatTimeLeft(item);
@@ -3241,6 +3256,7 @@
             + '    <button type="button" class="streamflix-wide-play" data-action="play" title="' + (pct > 0 ? 'Resume' : 'Play') + '" aria-label="Play">' + icon('play') + '</button>'
             + '    <div class="streamflix-wide-actions">'
             + (hasResumePos ? '      <button type="button" class="streamflix-qbtn streamflix-qbtn-remove-resume" data-action="remove-resume" title="Remove from Continue Watching" aria-label="Remove from Continue Watching">' + icon('close') + '</button>' : '')
+            + (canMarkPlayed ? '      <button type="button" class="streamflix-qbtn' + (isPlayed ? ' active' : '') + '" data-action="played" title="' + (isPlayed ? 'Mark unwatched' : 'Mark watched') + '" aria-label="' + (isPlayed ? 'Mark unwatched' : 'Mark watched') + '">' + icon('eye') + '</button>' : '')
             + '      <button type="button" class="streamflix-qbtn" data-action="info" title="Details" aria-label="Details">' + icon('info') + '</button>'
             + '    </div>'
             + '    <div class="streamflix-wide-caption">'

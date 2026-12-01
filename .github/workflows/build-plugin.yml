@@ -15,27 +15,33 @@ permissions:
   contents: write
 
 env:
-  PLUGIN_VERSION: "0.9.10.1"
+  PLUGIN_VERSION: "0.9.10.2"
   PLUGIN_GUID: "7cc1a505-91f6-4661-b4f9-7eee8be33b19"
   PLUGIN_NAME: "StreamFlix"
   PLUGIN_OVERVIEW: "Netflix-style UI, Household Profiles, Guest Passes & Seerr Requests for Jellyfin"
   PLUGIN_DESCRIPTION: "Transforms Jellyfin Web into StreamFlix: a Netflix-style cinema UI with flexible Google/OIDC/Jellyfin sign-in, dedicated Kids profiles, real-time synced Watch Together, Skip Intro & Credits support (Intro Skipper & MediaSegments), opt-in Live TV compatibility, toggleable QR Guest Passes, optional Seerr/Jellyseerr search requests, automatic WebGPU Player support, and 'Who's watching?' profiles mapped to real Jellyfin users."
   PLUGIN_CHANGELOG: |
-    - **Fix OSD Audio & Subtitles Track Switching (`#24`)**: Session track-switch commands (`SetSubtitleStreamIndex` / `SetAudioStreamIndex`) now resolve and target the active user's `SupportsRemoteControl: true` WebSocket session when browsers maintain separate `NowPlayingItem` and WebSocket session records, without clobbering Jellyfin's subtitle track loader.
-    - **Fix Settings Checkbox Label Overlap (`#25`)**: Added dedicated alignment and `44px` checkbox clearance when Jellyfin renders `<label class="checkboxContainer emby-checkbox-label">` directly (`chkPlayDefaultAudioTrack` on *Playback* and `chkHidePlayedFromLatest` on *Libraries & Home*).
-    - **Theme React / MUI Display Settings Page (`#26`)**: Styled Jellyfin's React/MUI *Display* preferences form (`#/mypreferencesdisplay`) — section cards, static uppercase field labels, dark filled/outlined selects & inputs, checkbox rows, menus, and the Save button — to match all other StreamFlix settings subpages.
+    > **Heads-up — StreamFlix 1.0 is coming out in a couple days!** This `v0.9.10.2` maintenance update brings all current bug fixes and UI polish to the stable channel right away ahead of the `1.0` launch.
+
+    - **Household vs. External Profile Isolation (`#38`)**: External Jellyfin accounts now stay hidden from the household *"Who's watching?"* screen and quick-switcher while continuing to sign in independently to their own StreamFlix experience, with admin **Household / External** visibility controls in *Manage Profiles* and the StreamFlix Admin Console.
+    - **Per-Episode & Per-Season Watched Toggles (`#27`)**: Added watched/unwatched toggle buttons and check badges to every episode row in the Series Detail Modal, a **Mark Season Watched / Unwatched** button next to the Season selector with live `Play Sx:Ey` updates, and watched quick-action buttons on *Continue Watching* / *Next Up* cards.
+    - **Native App Back Arrow & Corner Brand Alignment (`#28`)**: Shifted `#bfx-fixed-corner-brand` right (`left: 64px`) and kept the MUI `ArrowBackIcon` clickable above (`z-index: 9991`) in the Jellyfin Android & iOS apps.
+    - **Unified `16.5px` Settings & Modal Checkboxes (`#29`, `#30`, `#34`)**: Styled legacy `.emby-checkbox` and StreamFlix modal checkboxes uniformly (`16.5px`, `2px` corners, `flex: none`, StreamFlix red when checked), allowed wrapped mobile checkbox titles to grow cleanly without overlapping descriptions, and merged the trailing *Always burn in subtitles when transcoding* row into the *Subtitles* card.
+    - **Touch Bottom-Sheet `<select>` Picker (`#31`)**: Replaced native OS dropdown pickers on touch devices (`pointer: coarse`) with a StreamFlix dark bottom sheet supporting field titles, `<optgroup>`, disabled/hidden options, and React/`emby-select` change events.
+    - **Consistent StreamFlix Red Accents, Swatches, Buttons, Top Bar & Admin Controls (`#32`, `#33`, `#35`, `#36`, `#37`)**: Kept `--bfx-accent` bound to StreamFlix red (rather than profile avatar colors), styled `.bfx-cs-head-ico` in red, added a check icon to the active visual preset colour swatch, matched modal `Cancel` / `"Use Server Default"` ghost buttons to `Save` (`6px` corners), aligned top-bar tabs/search/shuffle to Hero rounded-rectangle corners (`12px` / `8px`), and themed primary **Save** buttons and checkboxes on Admin routes.
+    - **Nginx-Safe Native Jellyfin `fail2ban` Logging**: Rejected SSO, password, Guest Pass, and PIN attempts now emit Jellyfin's native `Authentication request for "{Name}" has been denied (IP: "{IP}").` log line using trusted reverse-proxy `X-Forwarded-For` / `X-Real-IP` client IPs while strictly suppressing `127.0.0.1` / `::1` so `fail2ban` never bans localhost.
 
 jobs:
   build-and-publish:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Setup .NET 8.0, 9.0 & 10.0 SDKs
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@v6
         with:
           dotnet-version: |
             8.0.x

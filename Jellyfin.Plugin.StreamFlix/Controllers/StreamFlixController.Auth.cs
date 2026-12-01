@@ -69,65 +69,70 @@ public partial class StreamFlixController
             //    from other Google apps the user has signed into).
             using (var infoResp = await HttpClient.GetAsync("https://oauth2.googleapis.com/tokeninfo?access_token=" + Uri.EscapeDataString(accessToken)).ConfigureAwait(false))
             {
-                if (!infoResp.IsSuccessStatusCode)
-                {
-                    return StatusCode(401, new { verified = false, message = "Google rejected this sign-in. Please try again." });
-                }
-
-                using var infoDoc = JsonDocument.Parse(await infoResp.Content.ReadAsStringAsync().ConfigureAwait(false));
-                var infoRoot = infoDoc.RootElement;
-                var aud = infoRoot.TryGetProperty("aud", out var audProp) ? audProp.GetString() : null;
-                var azp = infoRoot.TryGetProperty("azp", out var azpProp) ? azpProp.GetString() : null;
-                var issuedTo = infoRoot.TryGetProperty("issued_to", out var itProp) ? itProp.GetString() : null;
-                var audience = infoRoot.TryGetProperty("audience", out var auProp) ? auProp.GetString() : null;
-                if (!string.Equals(aud, configuredClientId, StringComparison.Ordinal)
-                    && !string.Equals(azp, configuredClientId, StringComparison.Ordinal)
-                    && !string.Equals(issuedTo, configuredClientId, StringComparison.Ordinal)
-                    && !string.Equals(audience, configuredClientId, StringComparison.Ordinal))
-                {
-                    return StatusCode(401, new { verified = false, message = "This Google token was issued for a different app." });
-                }
+            if (!infoResp.IsSuccessStatusCode)
+            {
+                LogFail2BanAuthDenied("google-oauth-token", config);
+                return StatusCode(401, new { verified = false, message = "Google rejected this sign-in. Please try again." });
             }
 
-            // 2. Fetch the verified identity.
-            using var req = new HttpRequestMessage(HttpMethod.Get, "https://www.googleapis.com/oauth2/v3/userinfo");
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-            using var resp = await HttpClient.SendAsync(req).ConfigureAwait(false);
-
-            if (!resp.IsSuccessStatusCode)
+            using var infoDoc = JsonDocument.Parse(await infoResp.Content.ReadAsStringAsync().ConfigureAwait(false));
+            var infoRoot = infoDoc.RootElement;
+            var aud = infoRoot.TryGetProperty("aud", out var audProp) ? audProp.GetString() : null;
+            var azp = infoRoot.TryGetProperty("azp", out var azpProp) ? azpProp.GetString() : null;
+            var issuedTo = infoRoot.TryGetProperty("issued_to", out var itProp) ? itProp.GetString() : null;
+            var audience = infoRoot.TryGetProperty("audience", out var auProp) ? auProp.GetString() : null;
+            if (!string.Equals(aud, configuredClientId, StringComparison.Ordinal)
+                && !string.Equals(azp, configuredClientId, StringComparison.Ordinal)
+                && !string.Equals(issuedTo, configuredClientId, StringComparison.Ordinal)
+                && !string.Equals(audience, configuredClientId, StringComparison.Ordinal))
             {
-                return StatusCode(401, new { verified = false, message = $"Google UserInfo endpoint returned HTTP {(int)resp.StatusCode}." });
+                LogFail2BanAuthDenied("google-oauth-audience-mismatch", config);
+                return StatusCode(401, new { verified = false, message = "This Google token was issued for a different app." });
             }
+        }
 
-            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync().ConfigureAwait(false));
-            var root = doc.RootElement;
-            var email = root.TryGetProperty("email", out var emailProp) ? (emailProp.GetString() ?? string.Empty).Trim().ToLowerInvariant() : string.Empty;
-            var name = root.TryGetProperty("name", out var nameProp) ? (nameProp.GetString() ?? string.Empty) : email;
-            var picture = root.TryGetProperty("picture", out var picProp) ? (picProp.GetString() ?? string.Empty) : string.Empty;
-            var emailVerified = root.TryGetProperty("email_verified", out var evProp)
-                && (evProp.ValueKind == JsonValueKind.True
-                    || (evProp.ValueKind == JsonValueKind.String && string.Equals(evProp.GetString(), "true", StringComparison.OrdinalIgnoreCase)));
+        // 2. Fetch the verified identity.
+        using var req = new HttpRequestMessage(HttpMethod.Get, "https://www.googleapis.com/oauth2/v3/userinfo");
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+        using var resp = await HttpClient.SendAsync(req).ConfigureAwait(false);
 
-            if (string.IsNullOrEmpty(email) || !emailVerified)
-            {
-                return StatusCode(401, new { verified = false, message = "Your Google account needs a verified email address." });
-            }
+        if (!resp.IsSuccessStatusCode)
+        {
+            LogFail2BanAuthDenied("google-oauth-userinfo", config);
+            return StatusCode(401, new { verified = false, message = $"Google UserInfo endpoint returned HTTP {(int)resp.StatusCode}." });
+        }
 
-            // 3. First-run claim: on a brand-new install (no approved accounts and no Google account ever claimed),
-            //    the first verified Google account becomes approved. Once claimed, an emptied allowlist can't be claimed by a stranger.
-            var nobodyApproved = (config.ApprovedGoogleAccounts == null || config.ApprovedGoogleAccounts.Count == 0)
-                && !(config.Profiles ?? new()).Any(p => !string.IsNullOrWhiteSpace(p.GoogleAccountEmail))
-                && !config.FirstGoogleAccountClaimed;
-            if (nobodyApproved)
-            {
-                config.ApprovedGoogleAccounts = new List<string> { email };
-                config.FirstGoogleAccountClaimed = true;
-                Plugin.Instance?.SaveConfiguration();
-                _logger.LogInformation("StreamFlix: first sign-in claimed by {Email}; added to Approved Google Accounts.", email);
-            }
+        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync().ConfigureAwait(false));
+        var root = doc.RootElement;
+        var email = root.TryGetProperty("email", out var emailProp) ? (emailProp.GetString() ?? string.Empty).Trim().ToLowerInvariant() : string.Empty;
+        var name = root.TryGetProperty("name", out var nameProp) ? (nameProp.GetString() ?? string.Empty) : email;
+        var picture = root.TryGetProperty("picture", out var picProp) ? (picProp.GetString() ?? string.Empty) : string.Empty;
+        var emailVerified = root.TryGetProperty("email_verified", out var evProp)
+            && (evProp.ValueKind == JsonValueKind.True
+                || (evProp.ValueKind == JsonValueKind.String && string.Equals(evProp.GetString(), "true", StringComparison.OrdinalIgnoreCase)));
 
-            if (!StreamFlixSessionService.IsEmailApproved(config, email))
-            {
+        if (string.IsNullOrEmpty(email) || !emailVerified)
+        {
+            LogFail2BanAuthDenied(string.IsNullOrEmpty(email) ? "google-unverified-email" : email, config);
+            return StatusCode(401, new { verified = false, message = "Your Google account needs a verified email address." });
+        }
+
+        // 3. First-run claim: on a brand-new install (no approved accounts and no Google account ever claimed),
+        //    the first verified Google account becomes approved. Once claimed, an emptied allowlist can't be claimed by a stranger.
+        var nobodyApproved = (config.ApprovedGoogleAccounts == null || config.ApprovedGoogleAccounts.Count == 0)
+            && !(config.Profiles ?? new()).Any(p => !string.IsNullOrWhiteSpace(p.GoogleAccountEmail))
+            && !config.FirstGoogleAccountClaimed;
+        if (nobodyApproved)
+        {
+            config.ApprovedGoogleAccounts = new List<string> { email };
+            config.FirstGoogleAccountClaimed = true;
+            Plugin.Instance?.SaveConfiguration();
+            _logger.LogInformation("StreamFlix: first sign-in claimed by {Email}; added to Approved Google Accounts.", email);
+        }
+
+        if (!StreamFlixSessionService.IsEmailApproved(config, email))
+        {
+            LogFail2BanAuthDenied(email, config);
                 var unapprovedMsg = $"{email} isn't approved for this StreamFlix server. Ask the owner to add it in Dashboard → Plugins → StreamFlix.";
                 if (!string.IsNullOrWhiteSpace(request.DesktopRelayStateId))
                 {
@@ -348,7 +353,12 @@ public partial class StreamFlixController
             return BadRequest(new { verified = false, message = "Enter your Jellyfin username." });
         }
 
-        var remoteIp = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
+        var remoteIp = StreamFlixSessionService.GetTrustedClientIp(HttpContext, config.TreatTailscaleAsLocalLan);
+        if (string.Equals(remoteIp, "unknown", StringComparison.OrdinalIgnoreCase))
+        {
+            remoteIp = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
+        }
+
         var lockKey = "std|" + StreamFlixSessionService.GetRateLimitClientKey(HttpContext);
         if (StreamFlixSessionService.IsLoginLockedOut(lockKey, out var retryAfter))
         {
@@ -373,6 +383,7 @@ public partial class StreamFlixController
         if (user == null)
         {
             StreamFlixSessionService.RegisterLoginFailure(lockKey);
+            LogFail2BanAuthDenied(username, config);
             return StatusCode(401, new
             {
                 verified = false,
@@ -387,6 +398,7 @@ public partial class StreamFlixController
         var isLocalLan = StreamFlixSessionService.IsLocalLanRequest(HttpContext, config.TreatTailscaleAsLocalLan);
         if (!isAdmin && !isLocalLan && !StreamFlixStartupTask.HasRemoteAccessCompat(user))
         {
+            LogFail2BanAuthDenied(user.Username, config);
             return StatusCode(403, new
             {
                 verified = false,
@@ -451,6 +463,7 @@ public partial class StreamFlixController
         var isLocalLan = StreamFlixSessionService.IsLocalLanRequest(HttpContext, config.TreatTailscaleAsLocalLan);
         if (config.AdminFallbackLanOnly && !isUnconfiguredGate && !isLocalLan)
         {
+            LogFail2BanAuthDenied(request?.Username ?? "admin-wan-blocked", config);
             return StatusCode(403, new
             {
                 verified = false,
@@ -465,7 +478,12 @@ public partial class StreamFlixController
             return BadRequest(new { verified = false, message = "Enter an Administrator username." });
         }
 
-        var remoteIp = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
+        var remoteIp = StreamFlixSessionService.GetTrustedClientIp(HttpContext, config.TreatTailscaleAsLocalLan);
+        if (string.Equals(remoteIp, "unknown", StringComparison.OrdinalIgnoreCase))
+        {
+            remoteIp = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
+        }
+
         var lockKey = "adm|" + StreamFlixSessionService.GetRateLimitClientKey(HttpContext);
         if (StreamFlixSessionService.IsLoginLockedOut(lockKey, out var retryAfter))
         {
@@ -490,6 +508,7 @@ public partial class StreamFlixController
         if (user == null)
         {
             StreamFlixSessionService.RegisterLoginFailure(lockKey);
+            LogFail2BanAuthDenied(username, config);
             return StatusCode(401, new
             {
                 verified = false,
@@ -502,6 +521,7 @@ public partial class StreamFlixController
         if (!StreamFlixStartupTask.IsUserAdminCompat(user))
         {
             StreamFlixSessionService.RegisterLoginFailure(lockKey);
+            LogFail2BanAuthDenied(user.Username, config);
             _logger.LogWarning("StreamFlix: denied Admin Sign-In attempt for non-administrator Jellyfin user '{Username}'.", user.Username);
             return StatusCode(403, new
             {
@@ -1017,6 +1037,7 @@ public partial class StreamFlixController
                 var who = !string.IsNullOrWhiteSpace(identity.Email)
                     ? identity.Email
                     : (!string.IsNullOrWhiteSpace(identity.Username) ? identity.Username : identity.Subject);
+                LogFail2BanAuthDenied(who, config);
                 var denyMsg = $"{who} isn't on the approved OIDC allowlist for this StreamFlix server. Ask the owner to add it in Dashboard → Plugins → StreamFlix.";
                 StreamFlixOidcService.StoreCompletedFlow(statePayload.StateId, null, denyMsg);
                 if (statePayload.DesktopRelay)

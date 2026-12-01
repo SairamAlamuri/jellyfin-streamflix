@@ -775,6 +775,203 @@ public static class StreamFlixSessionService
     }
 
     /// <summary>
+    /// Exact Serilog message template matching upstream Jellyfin <c>SessionManager</c> authentication-denied logs
+    /// (<c>failregex = ^.*Authentication request for .* has been denied \(IP: "&lt;ADDR&gt;"\)\.</c>).
+    /// Note: Serilog automatically quotes scalar string arguments, producing <c>Authentication request for "..." has been denied (IP: "...").</c>.
+    /// </summary>
+    public const string Fail2BanAuthDeniedLogTemplate = "Authentication request for {Name} has been denied (IP: {IP}).";
+
+    /// <summary>
+    /// Sanitizes an untrusted username, email, or OIDC subject before logging it in a Fail2Ban-compatible message so an attacker
+    /// cannot inject newlines, quotes, or forged <c>(IP: "...")</c> tokens to frame an innocent IP address.
+    /// </summary>
+    public static string SanitizeFail2BanIdentity(string? rawIdentity, string fallback = "unknown")
+    {
+        if (string.IsNullOrWhiteSpace(rawIdentity))
+        {
+            return fallback;
+        }
+
+        var sb = new StringBuilder(Math.Min(rawIdentity.Length, 96));
+        foreach (var ch in rawIdentity.Trim())
+        {
+            if (sb.Length >= 96)
+            {
+                break;
+            }
+
+            if (char.IsControl(ch) || ch == '"' || ch == '\'' || ch == '\\' || ch == '(' || ch == ')' || ch == '[' || ch == ']')
+            {
+                continue;
+            }
+
+            sb.Append(ch);
+        }
+
+        var cleaned = sb.ToString().Trim();
+        return string.IsNullOrEmpty(cleaned) ? fallback : cleaned;
+    }
+
+    public static bool IsTrustedReverseProxyConnection(IPAddress? remoteIp, bool allowTailscaleCgnat = true)
+    {
+        if (remoteIp == null)
+        {
+            return false;
+        }
+
+        var normalized = remoteIp.IsIPv4MappedToIPv6 ? remoteIp.MapToIPv4() : remoteIp;
+        return IsPrivateOrLoopbackIp(normalized, allowTailscaleCgnat);
+    }
+
+    /// <summary>
+    /// Resolves the effective client IP string safely: returns the direct TCP socket IP when connecting from the public internet
+    /// (ignoring any spoofed forwarded headers), and extracts the rightmost untrusted forwarded IP when behind a trusted
+    /// local/Docker/LAN reverse proxy such as Nginx on <c>127.0.0.1</c> (<c>X-Forwarded-For</c>, <c>X-Real-IP</c>,
+    /// <c>CF-Connecting-IP</c>, <c>True-Client-IP</c>, <c>X-Client-IP</c>, or RFC 7239 <c>Forwarded</c>).
+    /// </summary>
+    public static string GetTrustedClientIp(HttpContext? httpContext, bool allowTailscaleCgnat = true)
+    {
+        var remoteIp = httpContext?.Connection?.RemoteIpAddress;
+        if (remoteIp == null)
+        {
+            return "unknown";
+        }
+
+        var normalizedRemote = remoteIp.IsIPv4MappedToIPv6 ? remoteIp.MapToIPv4() : remoteIp;
+        if (!IsTrustedReverseProxyConnection(normalizedRemote, allowTailscaleCgnat))
+        {
+            return normalizedRemote.ToString();
+        }
+
+        var headers = httpContext!.Request.Headers;
+        IPAddress? fallbackForwarded = null;
+
+        // 1. Check X-Forwarded-For first (rightmost non-private hop appended by Nginx $proxy_add_x_forwarded_for)
+        var xff = headers["X-Forwarded-For"].ToString();
+        if (!string.IsNullOrWhiteSpace(xff))
+        {
+            var parts = xff.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            for (var i = parts.Length - 1; i >= 0; i--)
+            {
+                if (!IPAddress.TryParse(StripOptionalPort(parts[i]), out var hopIp))
+                {
+                    continue;
+                }
+
+                var normHop = hopIp.IsIPv4MappedToIPv6 ? hopIp.MapToIPv4() : hopIp;
+                if (!IsPrivateOrLoopbackIp(normHop, allowTailscaleCgnat))
+                {
+                    return normHop.ToString();
+                }
+
+                if (!IPAddress.IsLoopback(normHop))
+                {
+                    fallbackForwarded ??= normHop;
+                }
+            }
+        }
+
+        // 2. Check single-IP proxy headers (Nginx proxy_set_header X-Real-IP $remote_addr, Cloudflare CF-Connecting-IP, etc.)
+        foreach (var singleHeader in new[] { "CF-Connecting-IP", "True-Client-IP", "X-Real-IP", "X-Client-IP" })
+        {
+            var raw = headers[singleHeader].ToString();
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                continue;
+            }
+
+            var parts = raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            for (var i = parts.Length - 1; i >= 0; i--)
+            {
+                if (!IPAddress.TryParse(StripOptionalPort(parts[i]), out var fwdIp))
+                {
+                    continue;
+                }
+
+                var normFwd = fwdIp.IsIPv4MappedToIPv6 ? fwdIp.MapToIPv4() : fwdIp;
+                if (!IsPrivateOrLoopbackIp(normFwd, allowTailscaleCgnat))
+                {
+                    return normFwd.ToString();
+                }
+
+                if (!IPAddress.IsLoopback(normFwd))
+                {
+                    fallbackForwarded ??= normFwd;
+                }
+            }
+        }
+
+        // 3. Check RFC 7239 Forwarded: for=...
+        var rfcForwarded = headers["Forwarded"].ToString();
+        if (!string.IsNullOrWhiteSpace(rfcForwarded))
+        {
+            var entries = rfcForwarded.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            for (var i = entries.Length - 1; i >= 0; i--)
+            {
+                foreach (var param in entries[i].Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    if (!param.StartsWith("for=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    var rawVal = param.Substring(4).Trim().Trim('"');
+                    if (!IPAddress.TryParse(StripOptionalPort(rawVal), out var fwdIp))
+                    {
+                        continue;
+                    }
+
+                    var normFwd = fwdIp.IsIPv4MappedToIPv6 ? fwdIp.MapToIPv4() : fwdIp;
+                    if (!IsPrivateOrLoopbackIp(normFwd, allowTailscaleCgnat))
+                    {
+                        return normFwd.ToString();
+                    }
+
+                    if (!IPAddress.IsLoopback(normFwd))
+                    {
+                        fallbackForwarded ??= normFwd;
+                    }
+                }
+            }
+        }
+
+        if (fallbackForwarded != null)
+        {
+            return fallbackForwarded.ToString();
+        }
+
+        return normalizedRemote.ToString();
+    }
+
+    /// <summary>
+    /// Resolves a client IP that is safe to emit into a Fail2Ban-monitored <c>Authentication request ... has been denied</c> log line.
+    /// Strictly refuses to return loopback (<c>127.0.0.1</c> / <c>::1</c>) or unspecified (<c>0.0.0.0</c> / <c>::</c>) addresses so
+    /// Fail2Ban can NEVER ban localhost / local Nginx and take down all web access if proxy headers were omitted.
+    /// </summary>
+    public static bool TryResolveFail2BanClientIp(HttpContext? httpContext, bool allowTailscaleCgnat, out string clientIp)
+    {
+        clientIp = string.Empty;
+        var candidate = GetTrustedClientIp(httpContext, allowTailscaleCgnat);
+        if (string.IsNullOrWhiteSpace(candidate)
+            || string.Equals(candidate, "unknown", StringComparison.OrdinalIgnoreCase)
+            || !IPAddress.TryParse(candidate, out var parsed))
+        {
+            return false;
+        }
+
+        var norm = parsed.IsIPv4MappedToIPv6 ? parsed.MapToIPv4() : parsed;
+        if (IPAddress.IsLoopback(norm)
+            || norm.Equals(IPAddress.Any)
+            || norm.Equals(IPAddress.IPv6Any))
+        {
+            return false;
+        }
+
+        clientIp = norm.ToString();
+        return true;
+    }
+
+    /// <summary>
     /// Masks an email for display to users who are not signed in as it, e.g. <c>u•••r@example.com</c>.
     /// </summary>
     public static string MaskEmail(string? email)

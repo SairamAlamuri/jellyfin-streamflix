@@ -583,13 +583,21 @@
             });
         }
 
+        var syncSeriesModalEpisodesHook = null;
         var watchedBtn = qModal('#streamflix-modal-watched-btn');
         if (watchedBtn) {
             watchedBtn.addEventListener('click', function () {
                 var nextPlayed = !(item.UserData && item.UserData.Played);
                 watchedBtn.classList.toggle('active', nextPlayed);
                 watchedBtn.setAttribute('data-bfx-tip', nextPlayed ? 'Mark unwatched' : 'Mark watched');
-                togglePlayedItem(item, null);
+                togglePlayedItem(item, null, function (appliedPlayed) {
+                    if (typeof syncSeriesModalEpisodesHook === 'function') {
+                        syncSeriesModalEpisodesHook(appliedPlayed);
+                    }
+                });
+                if (typeof syncSeriesModalEpisodesHook === 'function') {
+                    syncSeriesModalEpisodesHook(nextPlayed);
+                }
             });
         }
 
@@ -1116,26 +1124,89 @@
                                 ? firstPlayableTarget.ParentIndexNumber
                                 : seasonNums[0]);
 
-                        function renderSeasonEpisodes() {
+                        function recomputeModalEpisodePlayTargetAndSeriesState() {
+                            resumableEp = null;
+                            firstUnwatchedEp = null;
+                            var allWatched = eps.length > 0;
+                            eps.forEach(function (ep) {
+                                if (!ep) { return; }
+                                var ud = ep.UserData || {};
+                                if (!resumableEp && ud.PlaybackPositionTicks > 0) {
+                                    resumableEp = ep;
+                                }
+                                if (!ud.Played) {
+                                    allWatched = false;
+                                    if (!firstUnwatchedEp) {
+                                        firstUnwatchedEp = ep;
+                                    }
+                                }
+                            });
+                            if (item.Type === 'Series') {
+                                firstPlayableTarget = resumableEp || firstUnwatchedEp || eps[0];
+                                var modalPlayBtnNow = qModal('#streamflix-modal-play-btn');
+                                if (modalPlayBtnNow && firstPlayableTarget) {
+                                    var sTagNow = 'S' + (firstPlayableTarget.ParentIndexNumber || 1) + ':E' + (firstPlayableTarget.IndexNumber || 1);
+                                    modalPlayBtnNow.innerHTML = iconLabel('play', (resumableEp ? 'Resume ' : 'Play ') + sTagNow);
+                                }
+                                item.UserData = item.UserData || {};
+                                item.UserData.Played = allWatched;
+                                if (watchedBtn) {
+                                    watchedBtn.classList.toggle('active', allWatched);
+                                    watchedBtn.setAttribute('data-bfx-tip', allWatched ? 'Mark unwatched' : 'Mark watched');
+                                }
+                            } else if (item.Type === 'Episode' && epMap[item.Id] && epMap[item.Id].UserData && watchedBtn) {
+                                var selfPlayed = Boolean(epMap[item.Id].UserData.Played);
+                                watchedBtn.classList.toggle('active', selfPlayed);
+                                watchedBtn.setAttribute('data-bfx-tip', selfPlayed ? 'Mark unwatched' : 'Mark watched');
+                            }
+                        }
+
+                        syncSeriesModalEpisodesHook = function (playedFlag) {
+                            if (item.Type === 'Series') {
+                                eps.forEach(function (ep) {
+                                    if (!ep) { return; }
+                                    ep.UserData = ep.UserData || {};
+                                    ep.UserData.Played = Boolean(playedFlag);
+                                    ep.UserData.PlaybackPositionTicks = 0;
+                                    ep.UserData.PlayedPercentage = 0;
+                                });
+                            } else if (item.Type === 'Episode' && epMap[item.Id]) {
+                                epMap[item.Id].UserData = epMap[item.Id].UserData || {};
+                                epMap[item.Id].UserData.Played = Boolean(playedFlag);
+                                epMap[item.Id].UserData.PlaybackPositionTicks = 0;
+                                epMap[item.Id].UserData.PlayedPercentage = 0;
+                            }
+                            recomputeModalEpisodePlayTargetAndSeriesState();
+                            renderSeasonEpisodes();
+                        };
+
+                        function renderSeasonEpisodes(restoreFocusEpId) {
                             if (modalClosed || !modalBackdrop.parentNode) {
                                 return;
                             }
+                            var seasonEps = seasonsMap[selectedSeason] || [];
+                            var allSeasonWatched = seasonEps.length > 0 && seasonEps.every(function (ep) {
+                                return Boolean(ep && ep.UserData && ep.UserData.Played);
+                            });
                             var seasonOpts = seasonNums.map(function (sNum) {
                                 return '<option value="' + sNum + '"' + (sNum === selectedSeason ? ' selected' : '') + '>Season ' + sNum + ' (' + seasonsMap[sNum].length + ' Episodes)</option>';
                             }).join('');
 
-                            var listHtml = (seasonsMap[selectedSeason] || []).map(function (ep, idx) {
+                            var listHtml = seasonEps.map(function (ep, idx) {
                                 var thumbUrl = getItemBackdropUrl(ep, 400);
                                 var epDur = formatRuntimeTicks(ep.RunTimeTicks);
-                                var pct = (ep.UserData && ep.UserData.PlayedPercentage) ? Math.round(ep.UserData.PlayedPercentage) : 0;
+                                var epPlayed = Boolean(ep.UserData && ep.UserData.Played);
+                                var pct = (!epPlayed && ep.UserData && ep.UserData.PlayedPercentage) ? Math.round(ep.UserData.PlayedPercentage) : 0;
                                 var isCurrentEp = (item.Type === 'Episode' && normalizeGuid(ep.Id) === normalizeGuid(item.Id))
                                     || (firstPlayableTarget && normalizeGuid(ep.Id) === normalizeGuid(firstPlayableTarget.Id));
                                 var canDlEp = typeof canUserDownloadItem === 'function' && canUserDownloadItem(ep);
+                                var epWatchedLabel = epPlayed ? 'Mark episode unwatched' : 'Mark episode watched';
                                 return ''
-                                    + '<div class="streamflix-episode-row" tabindex="0" role="button" data-ep-id="' + escapeHtml(ep.Id) + '" style="' + (isCurrentEp ? 'background:rgba(229,9,20,0.12);border-left:3px solid #E50914;' : '') + '">'
+                                    + '<div class="streamflix-episode-row' + (epPlayed ? ' is-watched' : '') + '" tabindex="0" role="button" data-ep-id="' + escapeHtml(ep.Id) + '" style="' + (isCurrentEp ? 'background:rgba(229,9,20,0.12);border-left:3px solid #E50914;' : '') + '">'
                                     + '  <div class="streamflix-ep-index">' + (ep.IndexNumber || (idx + 1)) + '</div>'
                                     + '  <div class="streamflix-ep-thumb">'
                                     + '    <img loading="lazy" src="' + escapeHtml(thumbUrl) + '" alt="' + escapeHtml(ep.Name) + '" data-bfx-img="fade" />'
+                                    + (epPlayed ? '    <span class="streamflix-ep-watched-badge" title="Watched">' + icon('check') + '</span>' : '')
                                     + (pct > 0 ? '<div class="streamflix-progress-track"><div class="streamflix-progress-fill" style="width:' + pct + '%;"></div></div>' : '')
                                     + '  </div>'
                                     + '  <div style="flex:1;min-width:0;">'
@@ -1147,16 +1218,22 @@
                                     + escapeHtml(ep.Overview || '')
                                     + '    </div>'
                                     + '  </div>'
+                                    + '  <div class="streamflix-ep-actions">'
+                                    + '    <button type="button" class="streamflix-ep-watched-btn' + (epPlayed ? ' active' : '') + '" data-ep-watched-id="' + escapeHtml(ep.Id) + '" title="' + epWatchedLabel + '" aria-label="' + epWatchedLabel + '" aria-pressed="' + (epPlayed ? 'true' : 'false') + '">' + icon(epPlayed ? 'check' : 'eye') + '</button>'
                                     + (canDlEp
-                                        ? '  <button type="button" class="streamflix-ep-download-btn" data-ep-download-id="' + escapeHtml(ep.Id) + '" aria-label="Download Episode">' + icon('download') + '</button>'
+                                        ? '    <button type="button" class="streamflix-ep-download-btn" data-ep-download-id="' + escapeHtml(ep.Id) + '" aria-label="Download Episode">' + icon('download') + '</button>'
                                         : '')
+                                    + '  </div>'
                                     + '</div>';
                             }).join('');
 
                             epContainer.innerHTML = ''
-                                + '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin:22px 0 14px 0;border-top:1px solid rgba(255,255,255,0.09);padding-top:18px;">'
+                                + '<div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin:22px 0 14px 0;border-top:1px solid rgba(255,255,255,0.09);padding-top:18px;flex-wrap:wrap;">'
                                 + '  <h3 style="margin:0;font-size:18px;font-weight:800;letter-spacing:-0.01em;">Episodes</h3>'
                                 + '  <div class="bfx-episodes-head-right">'
+                                + (seasonEps.length >= 1
+                                    ? '    <button type="button" class="bfx-ep-shuffle-btn bfx-season-watched-btn' + (allSeasonWatched ? ' active' : '') + '" id="streamflix-modal-season-watched-btn" title="' + (allSeasonWatched ? ('Mark Season ' + selectedSeason + ' unwatched') : ('Mark Season ' + selectedSeason + ' watched')) + '" aria-label="' + (allSeasonWatched ? ('Mark Season ' + selectedSeason + ' unwatched') : ('Mark Season ' + selectedSeason + ' watched')) + '">' + icon(allSeasonWatched ? 'check' : 'eye') + '<span>' + (allSeasonWatched ? 'Season Watched' : 'Mark Season Watched') + '</span></button>'
+                                    : '')
                                 + (eps.length >= 2
                                     ? '    <button type="button" class="bfx-ep-shuffle-btn" id="streamflix-modal-shuffle-ep-btn" data-bfx-tip="Play a random episode" aria-label="Shuffle episodes">' + icon('shuffle') + '<span>Shuffle</span></button>'
                                     : '')
@@ -1166,6 +1243,39 @@
                                 + '<div>' + listHtml + '</div>';
 
                             hydrateCompleteImages(epContainer);
+
+                            var seasonWatchedBtn = epContainer.querySelector('#streamflix-modal-season-watched-btn');
+                            if (seasonWatchedBtn) {
+                                seasonWatchedBtn.addEventListener('click', function (ev) {
+                                    ev.preventDefault();
+                                    ev.stopPropagation();
+                                    var targetPlayed = !allSeasonWatched;
+                                    var seasonId = (seasonEps[0] && seasonEps[0].SeasonId) ? String(seasonEps[0].SeasonId) : '';
+                                    seasonEps.forEach(function (ep) {
+                                        if (!ep) { return; }
+                                        ep.UserData = ep.UserData || {};
+                                        ep.UserData.Played = targetPlayed;
+                                        ep.UserData.PlaybackPositionTicks = 0;
+                                        ep.UserData.PlayedPercentage = 0;
+                                    });
+                                    recomputeModalEpisodePlayTargetAndSeriesState();
+                                    renderSeasonEpisodes();
+                                    if (seasonId) {
+                                        togglePlayedItem({ Id: seasonId, UserData: { Played: !targetPlayed } }, null);
+                                    } else {
+                                        Promise.all(seasonEps.map(function (ep) {
+                                            var uid = encodeURIComponent(auth.userId);
+                                            var iid = encodeURIComponent(ep.Id);
+                                            var m = targetPlayed ? 'POST' : 'DELETE';
+                                            return apiFetch('/UserPlayedItems/' + iid + '?userId=' + uid, { method: m }).catch(function () {
+                                                return apiFetch('/Users/' + uid + '/PlayedItems/' + iid, { method: m });
+                                            });
+                                        })).then(function () {
+                                            loadCinemaHubData(true);
+                                        }).catch(function () {});
+                                    }
+                                });
+                            }
 
                             var shuffleEpBtn = epContainer.querySelector('#streamflix-modal-shuffle-ep-btn');
                             if (shuffleEpBtn) {
@@ -1188,6 +1298,28 @@
                                 });
                             }
 
+                            Array.prototype.forEach.call(epContainer.querySelectorAll('[data-ep-watched-id]'), function (wBtn) {
+                                wBtn.addEventListener('click', function (ev) {
+                                    ev.preventDefault();
+                                    ev.stopPropagation();
+                                    var epId = wBtn.getAttribute('data-ep-watched-id');
+                                    var epObj = epMap[epId];
+                                    if (!epObj) {
+                                        return;
+                                    }
+                                    var wasFocused = document.activeElement === wBtn;
+                                    togglePlayedItem(epObj, null, function () {
+                                        recomputeModalEpisodePlayTargetAndSeriesState();
+                                        renderSeasonEpisodes(wasFocused ? epId : '');
+                                    });
+                                });
+                                wBtn.addEventListener('keydown', function (ev) {
+                                    if (ev.key === 'Enter' || ev.key === ' ') {
+                                        ev.stopPropagation();
+                                    }
+                                });
+                            });
+
                             Array.prototype.forEach.call(epContainer.querySelectorAll('[data-ep-download-id]'), function (dlBtn) {
                                 dlBtn.addEventListener('click', function (ev) {
                                     ev.preventDefault();
@@ -1206,7 +1338,10 @@
                             });
 
                             Array.prototype.forEach.call(epContainer.querySelectorAll('[data-ep-id]'), function (row) {
-                                var triggerEp = function () {
+                                var triggerEp = function (ev) {
+                                    if (ev && ev.target && ev.target.closest && ev.target.closest('button')) {
+                                        return;
+                                    }
                                     var epId = row.getAttribute('data-ep-id');
                                     var epObj = epMap[epId] || epId;
                                     closeModal(true);
@@ -1214,12 +1349,19 @@
                                 };
                                 row.addEventListener('click', triggerEp);
                                 row.addEventListener('keydown', function (ev) {
-                                    if (ev.key === 'Enter' || ev.key === ' ') {
+                                    if ((ev.key === 'Enter' || ev.key === ' ') && ev.target === row) {
                                         ev.preventDefault();
-                                        triggerEp();
+                                        triggerEp(ev);
                                     }
                                 });
                             });
+
+                            if (restoreFocusEpId) {
+                                var focusBtn = epContainer.querySelector('[data-ep-watched-id="' + cssEscape(restoreFocusEpId) + '"]');
+                                if (focusBtn) {
+                                    try { focusBtn.focus({ preventScroll: true }); } catch (eFoc) {}
+                                }
+                            }
                         }
                         renderSeasonEpisodes();
                     })

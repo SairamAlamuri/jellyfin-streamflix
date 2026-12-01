@@ -328,6 +328,7 @@ public partial class StreamFlixController
             || pass == null)
         {
             StreamFlixSessionService.RegisterGuestFailure(lockKey);
+            LogFail2BanAuthDenied("guest-pass", config);
             return Redirect(BuildGuestReturnUrl(safeWebBase, failureReason));
         }
 
@@ -762,6 +763,7 @@ public partial class StreamFlixController
                 || pass == null)
             {
                 StreamFlixSessionService.RegisterGuestFailure(lockKey);
+                LogFail2BanAuthDenied("guest-pass", config);
                 return StatusCode(403, new
                 {
                     verified = false,

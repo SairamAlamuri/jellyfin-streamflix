@@ -1188,5 +1188,15 @@ public class StreamFlixCoreTests
         bareLoopbackCtx.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback; // 127.0.0.1 with NO forwarded headers
         Assert.False(StreamFlixSessionService.TryResolveFail2BanClientIp(bareLoopbackCtx, allowTailscaleCgnat: true, out var blockedLoopbackIp));
         Assert.Equal(string.Empty, blockedLoopbackIp);
+
+        // 8. Issue #38: External Jellyfin user profiles default to hidden from Household "Who's watching?" picker while Owner/Household stay visible
+        var extTestCfg = new PluginConfiguration();
+        extTestCfg.Profiles.Add(new StreamFlixProfileConfig { Id = "streamflix_owner", Name = "Owner", HideFromHouseholdPicker = true, AutoProvisionedFromJellyfinLogin = true });
+        var (extProf, extCreated) = StreamFlixController.EnsureProfileForJellyfinUserNoLock(extTestCfg, Guid.NewGuid(), "family_friend", isAdminUser: false);
+        Assert.True(extCreated);
+        Assert.True(extProf.AutoProvisionedFromJellyfinLogin);
+        Assert.True(extProf.HideFromHouseholdPicker);
+        Assert.True(StreamFlixController.IsExternalUserProfile(extProf));
+        Assert.False(StreamFlixController.IsExternalUserProfile(extTestCfg.Profiles[0])); // Owner profile can never be hidden
     }
 }

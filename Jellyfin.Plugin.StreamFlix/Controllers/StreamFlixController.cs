@@ -530,6 +530,16 @@ public partial class StreamFlixController : ControllerBase
         return isLocalLan || StreamFlixStartupTask.HasRemoteAccessCompat(user);
     }
 
+    internal static bool IsExternalUserProfile(StreamFlixProfileConfig? profile)
+    {
+        if (profile == null || StreamFlixStartupTask.IsOwnerProfile(profile))
+        {
+            return false;
+        }
+
+        return profile.HideFromHouseholdPicker || profile.AutoProvisionedFromJellyfinLogin;
+    }
+
     private static bool IsJellyfinUserHouseholdMember(PluginConfiguration config, JUser? user)
     {
         if (user == null || StreamFlixStartupTask.IsUserDisabledCompat(user))
@@ -777,7 +787,9 @@ public partial class StreamFlixController : ControllerBase
             else
             {
                 profilesSnapshot = profilesSnapshot
-                    .Where(p => !p.AutoProvisionedFromJellyfinLogin)
+                    .Where(p => !IsExternalUserProfile(p)
+                        || (!string.IsNullOrWhiteSpace(p.GoogleAccountEmail)
+                            && DoesCallerOwnExplicitLock(config, p.GoogleAccountEmail, p.AccountLockKind, caller)))
                     .ToList();
             }
         }

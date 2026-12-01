@@ -2237,9 +2237,11 @@
                     }
                     var canDelete = profiles.length > 1;
                     grid.innerHTML = profiles.map(function (p, idx) {
+                        var isExt = Boolean(p.isExternalUser);
                         var badges = ''
                             + (p.isOwner ? '<span class="bfx-badge red">OWNER</span>' : '')
                             + (p.isAdmin ? '<span class="bfx-badge amber">ADMIN</span>' : '')
+                            + (isExt ? '<span class="bfx-badge muted" title="Hidden from the household Who\'s watching? screen; signs in independently">EXTERNAL USER</span>' : '')
                             + (p.isKids ? ('<span class="bfx-badge green">' + (p.kidsExitPinRequired !== false ? 'KIDS · EXIT LOCK' : 'KIDS') + '</span>') : '')
                             + (p.hasPin ? '<span class="bfx-badge">🔒 PIN</span>' : '')
                             + resolveProfileLockBadge(p)
@@ -2253,6 +2255,9 @@
                             + (badges ? '<div class="bfx-badges">' + badges + '</div>' : '')
                             + '  </div>'
                             + '  <div class="bfx-prof-actions">'
+                            + (!p.isOwner
+                                ? ('    <button type="button" class="bfx-btn bfx-btn-sm" data-act="toggle-household" data-show-household="' + (isExt ? '1' : '0') + '" title="' + (isExt ? 'Add to Household Who\'s watching? picker' : 'Mark as External User (hide from Household Who\'s watching? picker)') + '">' + (isExt ? '+ Household' : 'External') + '</button>')
+                                : '')
                             + '    <button type="button" class="bfx-btn bfx-btn-sm" data-act="up" title="Move earlier"' + (idx === 0 ? ' disabled' : '') + '>◀</button>'
                             + '    <button type="button" class="bfx-btn bfx-btn-sm" data-act="down" title="Move later"' + (idx === profiles.length - 1 ? ' disabled' : '') + '>▶</button>'
                             + '    <button type="button" class="bfx-btn bfx-btn-sm bfx-btn-red" data-act="switch" title="Switch to this profile">Open</button>'
@@ -2515,6 +2520,18 @@
                         switchTo(id);
                     } else if (act === 'delete') {
                         removeProfile(id);
+                    } else if (act === 'toggle-household') {
+                        var wantHousehold = btn.getAttribute('data-show-household') === '1';
+                        card.classList.add('busy');
+                        streamflixApi('POST', 'Profiles/Visibility', { profileId: id, showInHouseholdPicker: wantHousehold })
+                            .then(function (pub) {
+                                applyPublic(pub);
+                                toast(wantHousehold ? 'Added to Household picker' : 'Marked as External User (hidden from Household picker)');
+                            })
+                            .catch(function (err) {
+                                card.classList.remove('busy');
+                                toast(err.message);
+                            });
                     }
                 });
 

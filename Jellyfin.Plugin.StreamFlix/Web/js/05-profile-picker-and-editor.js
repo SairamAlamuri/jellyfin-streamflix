@@ -201,8 +201,10 @@
             state.manageMode = false;
         }
         var manage = Boolean(state.manageMode) && !isGuest;
+        var householdProfiles = profiles.filter(function (p) { return !p.isExternalUser; });
+        var visibleProfiles = (!manage && householdProfiles.length > 0) ? householdProfiles : profiles;
 
-        var cardsHtml = profiles.map(function (p, idx) {
+        var cardsHtml = visibleProfiles.map(function (p, idx) {
             var accountBlocked = p.canActivate === false;
             var lockedOut = (p.googleLocked && !p.googleLockSatisfied) || accountBlocked;
             var lockLabel = p.googleAccountEmail || p.googleAccountHint || '';
@@ -215,20 +217,21 @@
             var badges = ''
                 + ((p.hasPin || (accountBlocked && !lockMeta)) ? '<span class="streamflix-tile-badge" title="' + escapeHtml(accountBlocked && !p.hasPin ? lockBadgeTitle : 'PIN protected') + '">' + icon('lock') + '</span>' : '')
                 + (lockMeta ? '<span class="streamflix-tile-badge streamflix-tile-badge-lock ' + lockMeta.badgeClass + '" title="' + escapeHtml(lockBadgeTitle) + '">' + lockMeta.badgeSvg + '</span>' : '');
-            var roleBadge = p.isAdmin ? 'Admin' : (p.isKids ? 'Kids' : 'Profile');
+            var roleBadge = p.isAdmin ? 'Admin' : (p.isKids ? 'Kids' : (p.isExternalUser ? 'External' : 'Profile'));
             var linkedUserLabel = p.jellyfinUsername || p.name;
             var canEditTile = isAdmin || (!p.isAdmin && !p.isOwner && !p.isKids && !lockedOut && (!state.activeProfile || state.activeProfile.id === p.id));
             var canDelete = isAdmin && profiles.length > 1 && !p.isOwner;
             var title = lockedOut ? (lockBadgeTitle || ('Locked to ' + lockLabel)) : (manage ? (canEditTile ? 'Edit ' + p.name : p.name) : 'Open ' + p.name);
 
             return ''
-                + '<div class="streamflix-profile-tile' + (lockedOut ? ' streamflix-tile-locked' : '') + '" tabindex="0" role="button" style="--i:' + idx + ';--pc:' + escapeHtml(p.color || '#E50914') + ';"'
+                + '<div class="streamflix-profile-tile' + (lockedOut ? ' streamflix-tile-locked' : '') + (p.isExternalUser ? ' streamflix-tile-external' : '') + '" tabindex="0" role="button" style="--i:' + idx + ';--pc:' + escapeHtml(p.color || '#E50914') + ';"'
                 + (manage && isAdmin ? ' draggable="true"' : '')
                 + ' data-profile-id="' + escapeHtml(p.id) + '" data-profile-idx="' + idx + '" title="' + escapeHtml(title) + '">'
                 + '  <div class="streamflix-profile-avatar" style="background:' + escapeHtml(p.color || '#E50914') + ';">'
                 + (manage ? '<span class="streamflix-profile-order-badge">#' + (idx + 1) + '</span>' : '')
                 + '    <span class="streamflix-profile-emoji">' + escapeHtml(p.icon || '🎬') + '</span>'
                 + (p.isKids ? '<span class="streamflix-profile-kids-ribbon">KIDS</span>' : '')
+                + (manage && p.isExternalUser ? '<span class="streamflix-profile-kids-ribbon" style="background:rgba(17,24,39,0.88);border:1px solid rgba(255,255,255,0.22);color:#e5e7eb;">EXTERNAL</span>' : '')
                 + (badges ? '<span class="streamflix-tile-badges">' + badges + '</span>' : '')
                 + (manage && canEditTile ? '<div class="streamflix-profile-edit-scrim">' + icon('edit') + '</div>' : '')
                 + '    <span class="streamflix-tile-spinner" aria-hidden="true"></span>'
@@ -245,7 +248,7 @@
                             + (canDelete
                                 ? '<button type="button" class="streamflix-reorder-btn streamflix-reorder-btn-danger" data-delete-profile-id="' + escapeHtml(p.id) + '" title="Delete profile" aria-label="Delete profile">' + icon('trash') + '</button>'
                                 : '')
-                            + (isAdmin ? '  <button type="button" class="streamflix-reorder-btn" data-move-right="' + escapeHtml(p.id) + '" title="Move right" aria-label="Move right"' + (idx === profiles.length - 1 ? ' disabled' : '') + '>' + icon('chevronRight') + '</button>' : '')
+                            + (isAdmin ? '  <button type="button" class="streamflix-reorder-btn" data-move-right="' + escapeHtml(p.id) + '" title="Move right" aria-label="Move right"' + (idx === visibleProfiles.length - 1 ? ' disabled' : '') + '>' + icon('chevronRight') + '</button>' : '')
                             + '</div>'
                           : '')
                     : '')
@@ -253,7 +256,7 @@
         }).join('');
 
         var addTileHtml = (!isGuest && isAdmin) ? (''
-            + '<div class="streamflix-profile-tile streamflix-add-tile" id="streamflix-add-profile-tile" tabindex="0" role="button" style="--i:' + profiles.length + ';">'
+            + '<div class="streamflix-profile-tile streamflix-add-tile" id="streamflix-add-profile-tile" tabindex="0" role="button" style="--i:' + visibleProfiles.length + ';">'
             + '  <div class="streamflix-profile-avatar streamflix-add-avatar">' + icon('plus') + '</div>'
             + '  <div class="streamflix-profile-name">' + escapeHtml(sfT('add_profile')) + '</div>'
             + '</div>') : '';
@@ -1094,6 +1097,8 @@
             hasPin: false,
             googleLocked: false,
             accountLockKind: '',
+            isExternalUser: false,
+            showInHouseholdPicker: true,
             jellyfinUserId: defaultNewJfUserId
         };
 
@@ -1383,6 +1388,15 @@
             + '</div>'
             + '<div class="streamflix-editor-section">Jellyfin Account</div>'
             + linkedAccountSectionHtml
+            + ((isAdmin && !draft.isOwner)
+                ? ('<div class="streamflix-field">'
+                    + '  <label class="streamflix-check">'
+                    + '    <input type="checkbox" id="streamflix-prof-household"' + (!draft.isExternalUser ? ' checked' : '') + ' />'
+                    + '    <span>Household Profile (show on &ldquo;Who&rsquo;s watching?&rdquo; screen)</span>'
+                    + '  </label>'
+                    + '  <div class="streamflix-field-hint" style="margin-top:4px;">Uncheck for external Jellyfin users (friends or family outside your household) so they sign in independently without appearing on your household profile picker.</div>'
+                    + '</div>')
+                : '')
             + '<div id="streamflix-prof-err" class="streamflix-form-error" aria-live="assertive"></div>'
             + '<div class="streamflix-modal-actions">'
             + '  <div>' + (canDelete ? '<button type="button" class="streamflix-btn-danger" id="streamflix-prof-delete">Delete Profile</button>' : '') + '</div>'
@@ -1610,6 +1624,7 @@
                 });
             }
             var quotaSelectEl = modal.querySelector('#streamflix-prof-seerr-quota');
+            var householdCheck = modal.querySelector('#streamflix-prof-household');
             var resolvedJfUserId = jfUserSelect
                 ? jfUserSelect.value
                 : (isNew ? '__CREATE__' : (draft.jellyfinUserId || ''));
@@ -1630,6 +1645,7 @@
                 pin: clearPinRequested ? '__CLEAR__' : (rawPin || null),
                 jellyfinUserId: resolvedJfUserId,
                 jellyfinUsername: isNew ? nameVal : (draft.jellyfinUsername || nameVal),
+                showInHouseholdPicker: householdCheck ? Boolean(householdCheck.checked) : null,
                 currentPin: verifiedPin || null,
                 googleAccountEmail: parsedLockEmail,
                 accountLockKind: parsedLockKind

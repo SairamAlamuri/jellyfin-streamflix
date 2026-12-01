@@ -92,9 +92,15 @@ public class StreamFlixProfileConfig
 
     /// <summary>
     /// Gets or sets a value indicating whether this profile was automatically provisioned on demand when an existing Jellyfin user signed in,
-    /// keeping remote/personal Jellyfin accounts scoped to their own owner (and Administrators) without cluttering shared LAN-bypass household pickers.
+    /// keeping remote/personal Jellyfin accounts scoped to their own owner (and Administrators) without cluttering shared household pickers.
     /// </summary>
     public bool AutoProvisionedFromJellyfinLogin { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether an administrator marked this profile as an external/standalone user
+    /// so it does not appear on the household "Who's watching?" profile picker while still allowing independent sign-in.
+    /// </summary>
+    public bool HideFromHouseholdPicker { get; set; }
 
     public bool UiPrefsCustomized { get; set; }
 

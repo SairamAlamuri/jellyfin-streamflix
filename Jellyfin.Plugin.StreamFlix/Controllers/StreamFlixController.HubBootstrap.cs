@@ -119,6 +119,7 @@ public partial class StreamFlixController
             bedtimeEnd = p.BedtimeEnd ?? string.Empty,
             jellyfinUsername = p.JellyfinUsername,
             autoProvisionedFromJellyfinLogin = p.AutoProvisionedFromJellyfinLogin,
+            hideFromHouseholdPicker = p.HideFromHouseholdPicker,
             uiPrefsCustomized = p.UiPrefsCustomized,
             visualPresetOverride = p.VisualPresetOverride ?? string.Empty,
             cardDensityOverride = p.CardDensityOverride ?? string.Empty,
@@ -602,6 +603,7 @@ public partial class StreamFlixController
                         PermissionsInitialized = prevProf?.PermissionsInitialized ?? false,
                         LiveTvPermissionInitialized = prevProf?.LiveTvPermissionInitialized ?? false,
                         AutoProvisionedFromJellyfinLogin = src.AutoProvisionedFromJellyfinLogin || (prevProf?.AutoProvisionedFromJellyfinLogin ?? false),
+                        HideFromHouseholdPicker = src.HideFromHouseholdPicker || (prevProf?.HideFromHouseholdPicker ?? false),
                         UiPrefsCustomized = src.UiPrefsCustomized || ((request.BackupSchema ?? 1) < 2 && prevProf is { UiPrefsCustomized: true }),
                         VisualPresetOverride = !string.IsNullOrWhiteSpace(src.VisualPresetOverride)
                             ? NormalizeVisualPreset(src.VisualPresetOverride)

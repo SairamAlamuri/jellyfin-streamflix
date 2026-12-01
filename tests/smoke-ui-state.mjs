@@ -1781,8 +1781,12 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
         // #37: Admin pages Save button & centered 16.5px legacy checkboxes
         assert.match(css08, /body\.bfx-admin-route\s+\.MuiButton-containedPrimary:not\(\.Mui-disabled\)/, 'Admin routes must style primary MUI and .button-submit buttons in StreamFlix red (#37)');
         assert.match(css08, /body\.bfx-admin-route\s+\.emby-checkbox-label:not\(\.hide\)\s*>\s*\.checkboxOutline/, 'Admin routes must style legacy .emby-checkbox controls as centered 16.5px StreamFlix checkboxes (#37)');
+        // #38: Restrict "Who's watching?" picker & quick-switcher to Household Profiles while allowing admin Household/External control
+        assert.match(combinedJs, /var householdProfiles = profiles\.filter\(function \(p\) \{ return !p\.isExternalUser; \}\);/, 'Profile Picker must filter out external user profiles when not in Manage mode (#38)');
+        assert.match(combinedJs, /id="streamflix-prof-household"/, 'Profile Editor must expose admin Household Profile visibility toggle (#38)');
+        assert.match(configHtmlV1, /data-act="toggle-household"/, 'Admin console profile cards must expose 1-click Household / External toggle (#38)');
 
-        console.log('[PASS] v1.0.6-rc.3 Fail2Ban + Nginx IP Safety & All 11 GitHub Issues (#27 through #37) verified');
+        console.log('[PASS] v1.0.6-rc.4 Fail2Ban + Nginx IP Safety & All 12 GitHub Issues (#27 through #38) verified');
     }
 }
 

@@ -202,6 +202,19 @@ public class SaveProfileRequest
     public string? JellyfinUserId { get; set; }
 
     public string? JellyfinUsername { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether this profile belongs to the household "Who's watching?" picker
+    /// (<c>true</c>) or is an external/standalone user hidden from the household picker (<c>false</c>). Admin-only.
+    /// </summary>
+    public bool? ShowInHouseholdPicker { get; set; }
+}
+
+public class SetProfileHouseholdVisibilityRequest
+{
+    public string? ProfileId { get; set; }
+
+    public bool ShowInHouseholdPicker { get; set; }
 }
 
 public class ReorderProfilesRequest

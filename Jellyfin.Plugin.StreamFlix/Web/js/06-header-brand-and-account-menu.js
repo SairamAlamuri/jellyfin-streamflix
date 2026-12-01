@@ -1000,7 +1000,7 @@
                         || (state.config && state.config.bypassLoginGateOnLan && state.config.isLocalLan ? ('Local Network · ' + (active.jellyfinUsername || active.name)) : '')
                         || ('Jellyfin user: ' + (active.jellyfinUsername || active.name)))));
 
-        var otherProfiles = isGuest ? [] : profiles.filter(function (p) { return p.id !== active.id; });
+        var otherProfiles = isGuest ? [] : profiles.filter(function (p) { return p.id !== active.id && !p.isExternalUser; });
         var quickProfilesHtml = otherProfiles.map(function (p) {
             var accountBlocked = p.canActivate === false;
             var lockedOut = (p.googleLocked && !p.googleLockSatisfied) || accountBlocked;

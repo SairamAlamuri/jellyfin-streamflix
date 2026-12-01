@@ -208,6 +208,9 @@ The plugin repository manifest includes builds for all supported Jellyfin releas
 | **10.11.x** | `10.11.0.0` | .NET 9.0 | `Jellyfin.Plugin.StreamFlix_10.11.0.zip` |
 | **10.9.x – 10.10.x** | `10.9.0.0` / `10.10.0.0` | .NET 8.0 | `Jellyfin.Plugin.StreamFlix_10.9.0.zip` |
 
+> [!IMPORTANT]
+> **Windows Desktop Client Requirement (`Jellyfin Media Player 2.0+`):** If you use Jellyfin's desktop media player on Windows, you **must use Jellyfin Media Player 2.0 (`v2.0+` / Jellyfin Desktop)**. Legacy `1.x` releases (`1.12.0` and earlier) bundle a static local copy of `jellyfin-web` on disk instead of loading your server's web UI by default and ship an outdated Qt 5 WebEngine (`Chromium 83/87`) — `2.0+` upgrades to Qt 6 WebEngine and loads the server's StreamFlix interface natively.
+
 ---
 
 ## Installation

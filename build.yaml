@@ -1,7 +1,7 @@
 ---
 name: "StreamFlix"
 guid: "7cc1a505-91f6-4661-b4f9-7eee8be33b19"
-version: "1.0.0.2"
+version: "1.0.0.7"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
 owner: "StreamFlix"
@@ -20,4 +20,4 @@ imageUrl: "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/
 artifacts:
   - "Jellyfin.Plugin.StreamFlix.dll"
 changelog: >
-  - v1.0.5-rc.2 (1.0.0.2 — 1.0-dev RC): Harden authentication (same-origin CSRF guard SF-AUTH-112, session length & key entropy bounds, VerifyGoogle rate/timeout/first-claim lock, password length DoS bounds, self-destructing relay/QR poll counters, strict auth HTML CSP headers, and dual-token sign-out revocation), fix direct Google Cast launch across actionSheet[data-id="Google Cast"] & keepMounted #app-remote-play-menu, add 2 whole-UI sizes (Standard & Large), and add 14 UI languages + Auto detection.
+  - v1.0.6-rc.5 (1.0.0.7 — 1.0-dev Pre-Release): Redesign the Profile Configurator into a clean 3-tab modal (Profile & Avatar, Access & Parental, Account & Playback) with live avatar/role preview and sticky header/footer, add direct + Add Profile & Edit actions + spacious 2-row profile cards in the StreamFlix Admin Console, fix .streamflix-field label CSS specificity collisions on checkboxes and library chips, and polish Manage Profiles, Appearance/Navigation customizer, and modal layouts across desktop, mobile, and TV.

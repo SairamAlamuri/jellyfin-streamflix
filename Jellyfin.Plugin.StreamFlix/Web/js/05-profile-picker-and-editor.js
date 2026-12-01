@@ -231,7 +231,7 @@
                 + (manage ? '<span class="streamflix-profile-order-badge">#' + (idx + 1) + '</span>' : '')
                 + '    <span class="streamflix-profile-emoji">' + escapeHtml(p.icon || '🎬') + '</span>'
                 + (p.isKids ? '<span class="streamflix-profile-kids-ribbon">KIDS</span>' : '')
-                + (manage && p.isExternalUser ? '<span class="streamflix-profile-kids-ribbon" style="background:rgba(17,24,39,0.88);border:1px solid rgba(255,255,255,0.22);color:#e5e7eb;">EXTERNAL</span>' : '')
+                + (manage && p.isExternalUser ? '<span class="streamflix-profile-ext-ribbon">EXTERNAL</span>' : '')
                 + (badges ? '<span class="streamflix-tile-badges">' + badges + '</span>' : '')
                 + (manage && canEditTile ? '<div class="streamflix-profile-edit-scrim">' + icon('edit') + '</div>' : '')
                 + '    <span class="streamflix-tile-spinner" aria-hidden="true"></span>'
@@ -676,7 +676,7 @@
         }
     }
 
-    function confirmAndDeleteProfile(profile, verifiedPin) {
+    function confirmAndDeleteProfile(profile, verifiedPin, onDone) {
         if (!profile || !profile.id) {
             return;
         }
@@ -705,13 +705,19 @@
                 })
             }).then(function (updatedState) {
                 applyConfigFromServerResponse(updatedState);
+                if (typeof broadcastAuthBusMessage === 'function') {
+                    broadcastAuthBusMessage('config_updated');
+                }
                 if (state.activeProfile && state.activeProfile.id === profile.id) {
                     clearActiveProfileState(true);
                 }
                 showToast('Deleted "' + profile.name + '".', 'success');
                 rerenderPickerIfOpen();
-                if (!isGateOpen() && !state.activeProfile) {
+                if (!isGateOpen() && !state.activeProfile && !(typeof isAdminConfigRoute === 'function' && isAdminConfigRoute()) && !state.embeddedAdminModalOpen) {
                     renderProfilePickerGate();
+                }
+                if (typeof onDone === 'function') {
+                    try { onDone(true); } catch (eDelDone) {}
                 }
             });
         };
@@ -988,7 +994,7 @@
         return AVATAR_ICON_GROUPS[0].id;
     }
 
-    function openProfileEditorModal(existingProfile, verifiedPin) {
+    function openProfileEditorModal(existingProfile, verifiedPin, onDone) {
         if (isGuestPassSession()) {
             showToast('Guest Passes cannot create or edit household profiles.', 'error');
             return;
@@ -1051,7 +1057,7 @@
                         });
                     },
                     onSuccess: function (pin) {
-                        openProfileEditorModal(existingProfile, pin);
+                        openProfileEditorModal(existingProfile, pin, onDone);
                     }
                 });
                 return;
@@ -1306,103 +1312,141 @@
                 + '</div>')
             : '';
 
+        var initialDisplayName = (draft.name || '').trim() || (isNew ? 'New Profile' : 'Edit Profile');
+        var initialLinkedLabel = isNew
+            ? (defaultNewJfUserId === '__CREATE__' ? 'Creates a dedicated Jellyfin user' : 'Links to selected Jellyfin user')
+            : ('Jellyfin user: ' + (draft.jellyfinUsername || draft.name || 'Dedicated user'));
+        var householdVisibilityCardHtml = (isAdmin && !draft.isOwner)
+            ? ('<div class="bfx-prof-ed-card">'
+                + '  <div class="bfx-prof-ed-card-kicker">Household Picker Visibility</div>'
+                + '  <label class="streamflix-check">'
+                + '    <input type="checkbox" id="streamflix-prof-household"' + (!draft.isExternalUser ? ' checked' : '') + ' />'
+                + '    <span>Household Profile (show on &ldquo;Who&rsquo;s watching?&rdquo; screen)</span>'
+                + '  </label>'
+                + '  <div class="streamflix-field-hint">Uncheck for external Jellyfin users (friends or family outside your household) so they sign in independently without appearing on your household profile picker.</div>'
+                + '</div>')
+            : '';
+
         var m = openModal(''
-            + '<div class="streamflix-editor-head">'
-            + '  <div class="streamflix-editor-preview" id="streamflix-prof-preview" style="background:' + escapeHtml(sanitizeHexColor(draft.color, '#E50914')) + ';">' + escapeHtml(draft.icon) + '</div>'
-            + '  <div class="streamflix-editor-head-copy">'
-            + '    <div class="streamflix-editor-title-row">'
-            + '      <h2>' + (isNew ? 'Add Profile' : 'Edit Profile') + '</h2>'
-            + (draft.isAdmin ? '<span class="streamflix-editor-role-pill">' + icon('shield') + '<span>Admin</span></span>' : '')
+            + '<div class="bfx-prof-ed-top">'
+            + '  <div class="streamflix-editor-head">'
+            + '    <div class="streamflix-editor-preview" id="streamflix-prof-preview" style="background:' + escapeHtml(sanitizeHexColor(draft.color, '#E50914')) + ';">' + escapeHtml(draft.icon) + '</div>'
+            + '    <div class="streamflix-editor-head-copy">'
+            + '      <div class="bfx-prof-ed-kicker">' + (isNew ? 'Create Household Profile' : 'Profile Configurator') + '</div>'
+            + '      <div class="streamflix-editor-title-row">'
+            + '        <h2 id="streamflix-prof-live-title">' + escapeHtml(initialDisplayName) + '</h2>'
+            + '        <div class="bfx-prof-ed-pills" id="streamflix-prof-live-pills"></div>'
+            + '      </div>'
+            + '      <p class="streamflix-modal-text" id="streamflix-prof-live-sub">' + escapeHtml(initialLinkedLabel) + '</p>'
             + '    </div>'
-            + '    <p class="streamflix-modal-text">Each profile keeps its own watch history, Continue Watching and My List.</p>'
+            + '    <div class="bfx-prof-ed-head-btns">'
+            + '      <button type="button" class="streamflix-ghost-btn streamflix-shuffle-btn" id="streamflix-prof-shuffle" title="Randomize colour and icon">' + icon('shuffle') + '<span>Shuffle</span></button>'
+            + '      <button type="button" class="bfx-prof-ed-close" id="streamflix-prof-top-close" title="Close" aria-label="Close">' + icon('close') + '</button>'
+            + '    </div>'
             + '  </div>'
-            + '  <button type="button" class="streamflix-ghost-btn streamflix-shuffle-btn" id="streamflix-prof-shuffle" title="Randomize colour and icon">' + icon('shuffle') + '<span>Shuffle</span></button>'
-            + '</div>'
-            + '<div class="streamflix-field">'
-            + '  <label for="streamflix-prof-name">Name</label>'
-            + '  <input type="text" id="streamflix-prof-name" class="streamflix-input" maxlength="40" value="' + escapeHtml(draft.name) + '" placeholder="e.g. Living Room, Movies, Kids" />'
-            + '</div>'
-            + '<div class="streamflix-field">'
-            + '  <label>Avatar Colour</label>'
-            + '  <div class="streamflix-picker-row" id="streamflix-color-picker">' + colorSwatchesHtml + '</div>'
-            + '</div>'
-            + '<div class="streamflix-field">'
-            + '  <div class="streamflix-field-label-row">'
-            + '    <label>Avatar Icon</label>'
-            + '    <div class="streamflix-icon-tabs" id="streamflix-icon-tabs" role="tablist">' + groupTabsHtml + '</div>'
-            + '  </div>'
-            + '  <div class="streamflix-picker-row" id="streamflix-icon-picker"></div>'
-            + '</div>'
-            + '<div class="streamflix-field-row">'
-            + '  <div class="streamflix-field">'
-            + '    <label for="streamflix-prof-maturity">Maturity Rating</label>'
-            + '    <select id="streamflix-prof-maturity" class="streamflix-select"' + (isAdmin ? '' : ' disabled title="Only an administrator can change maturity limits"') + '>' + maturityOptionsHtml + '</select>'
-            + '  </div>'
-            + '  <label class="streamflix-check">'
-            + '    <input type="checkbox" id="streamflix-prof-kids" ' + (draft.isKids ? 'checked' : '') + (isAdmin ? '' : ' disabled') + ' />'
-            + '    <span>Kids profile</span>'
-            + '  </label>'
-            + '</div>'
-            + '<div class="streamflix-kids-lock-opt' + (draft.isKids ? '' : ' is-hidden') + '" id="streamflix-prof-kids-exit-wrap">'
-            + '  <label class="streamflix-check">'
-            + '    <input type="checkbox" id="streamflix-prof-kids-exit-pin" ' + (draft.kidsExitPinRequired !== false ? 'checked' : '') + ' />'
-            + '    <span>Require parental check to exit Kids mode</span>'
-            + '  </label>'
-            + '  <div class="streamflix-field-hint" style="margin-top:3px;">Prompts for any adult profile PIN (or a 4-word grown-up check if no adult PINs exist) when leaving Kids mode.</div>'
-            + '</div>'
-            + '<div class="streamflix-editor-section" id="streamflix-prof-playback-sec-label">' + (draft.isKids ? 'Playback &amp; Bedtime' : 'Playback') + '</div>'
-            + '<div class="streamflix-field-row">'
-            + '  <label class="streamflix-check">'
-            + '    <input type="checkbox" id="streamflix-prof-autoplay-next" ' + (draft.autoplayNextEpisode !== false ? 'checked' : '') + ' />'
-            + '    <span>Autoplay next episode</span>'
-            + '  </label>'
-            + '  <label class="streamflix-check">'
-            + '    <input type="checkbox" id="streamflix-prof-autoplay-previews" ' + (draft.autoplayPreviews !== false ? 'checked' : '') + ' />'
-            + '    <span>Muted hero video previews</span>'
-            + '  </label>'
-            + '</div>'
-            + '<div class="streamflix-field streamflix-kids-bedtime-opt' + (draft.isKids ? '' : ' is-hidden') + '" id="streamflix-prof-bed-wrap">'
-            + '  <label for="streamflix-prof-bed-start">Bedtime Window (Optional)</label>'
-            + '  <div class="streamflix-inline-row">'
-            + '    <input type="time" id="streamflix-prof-bed-start" class="streamflix-input" value="' + escapeHtml(draft.isKids ? (draft.bedtimeStart || '') : '') + '" aria-label="Bedtime start" />'
-            + '    <span style="opacity:.65;font-size:13px;">to</span>'
-            + '    <input type="time" id="streamflix-prof-bed-end" class="streamflix-input" value="' + escapeHtml(draft.isKids ? (draft.bedtimeEnd || '') : '') + '" aria-label="Bedtime end" />'
-            + '    <button type="button" class="streamflix-ghost-btn" id="streamflix-prof-bed-clear">Clear</button>'
-            + '  </div>'
-            + '  <div class="streamflix-field-hint">Shows a friendly “Time for Bed 🌙” screen during these hours (can be unlocked tonight with an Adult PIN).</div>'
-            + '</div>'
-            + allowedLibsSectionHtml
-            + seerrQuotaSectionHtml
-            + '<div class="streamflix-editor-section">Security</div>'
-            + '<div class="streamflix-field">'
-            + '  <label for="streamflix-prof-google">' + escapeHtml(lockFieldLabel) + '</label>'
-            + '  <select id="streamflix-prof-google" class="streamflix-select"' + (lockSelectable ? '' : ' disabled') + '>' + lockOptionsHtml + '</select>'
-            + '  <div class="streamflix-field-hint">' + escapeHtml(lockFieldHint) + '</div>'
-            + '</div>'
-            + '<div class="streamflix-field">'
-            + '  <label for="streamflix-prof-pin">Profile PIN</label>'
-            + '  <div class="streamflix-inline-row">'
-            + '    <input type="password" id="streamflix-prof-pin" class="streamflix-input" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="new-password" placeholder="' + (draft.hasPin ? 'PIN is set — leave blank to keep' : '4–8 digits, or leave blank') + '" />'
-            + (draft.hasPin ? '<button type="button" class="streamflix-ghost-btn" id="streamflix-prof-clear-pin">Remove PIN</button>' : '')
+            + '  <div class="bfx-prof-ed-tabs" id="streamflix-prof-ed-tabs" role="tablist" aria-label="Profile configuration sections">'
+            + '    <button type="button" class="bfx-prof-ed-tab is-active" role="tab" aria-selected="true" data-prof-tab="identity">' + icon('edit') + '<span>Profile &amp; Avatar</span></button>'
+            + '    <button type="button" class="bfx-prof-ed-tab" role="tab" aria-selected="false" data-prof-tab="access">' + icon('shield') + '<span>Access &amp; Parental</span></button>'
+            + '    <button type="button" class="bfx-prof-ed-tab" role="tab" aria-selected="false" data-prof-tab="account">' + icon('lock') + '<span>Account &amp; Playback</span></button>'
             + '  </div>'
             + '</div>'
-            + '<div class="streamflix-editor-section">Jellyfin Account</div>'
-            + linkedAccountSectionHtml
-            + ((isAdmin && !draft.isOwner)
-                ? ('<div class="streamflix-field">'
-                    + '  <label class="streamflix-check">'
-                    + '    <input type="checkbox" id="streamflix-prof-household"' + (!draft.isExternalUser ? ' checked' : '') + ' />'
-                    + '    <span>Household Profile (show on &ldquo;Who&rsquo;s watching?&rdquo; screen)</span>'
-                    + '  </label>'
-                    + '  <div class="streamflix-field-hint" style="margin-top:4px;">Uncheck for external Jellyfin users (friends or family outside your household) so they sign in independently without appearing on your household profile picker.</div>'
-                    + '</div>')
-                : '')
-            + '<div id="streamflix-prof-err" class="streamflix-form-error" aria-live="assertive"></div>'
-            + '<div class="streamflix-modal-actions">'
-            + '  <div>' + (canDelete ? '<button type="button" class="streamflix-btn-danger" id="streamflix-prof-delete">Delete Profile</button>' : '') + '</div>'
-            + '  <div class="streamflix-inline-row">'
-            + '    <button type="button" class="streamflix-ghost-btn" id="streamflix-prof-cancel">Cancel</button>'
-            + '    <button type="button" class="streamflix-btn-primary" id="streamflix-prof-save">' + (isNew ? 'Create Profile' : 'Save') + '</button>'
+            + '<div class="bfx-prof-ed-scroll">'
+            + '  <div class="bfx-prof-ed-pane is-active" data-prof-pane="identity" role="tabpanel">'
+            + '    <div class="streamflix-field">'
+            + '      <label for="streamflix-prof-name">Profile Name</label>'
+            + '      <input type="text" id="streamflix-prof-name" class="streamflix-input" maxlength="40" value="' + escapeHtml(draft.name) + '" placeholder="e.g. Living Room, Movies, Kids" />'
+            + '    </div>'
+            + '    <div class="streamflix-field">'
+            + '      <label>Avatar Colour</label>'
+            + '      <div class="streamflix-picker-row" id="streamflix-color-picker">' + colorSwatchesHtml + '</div>'
+            + '    </div>'
+            + '    <div class="streamflix-field">'
+            + '      <div class="streamflix-field-label-row">'
+            + '        <label>Avatar Icon</label>'
+            + '        <div class="streamflix-icon-tabs" id="streamflix-icon-tabs" role="tablist">' + groupTabsHtml + '</div>'
+            + '      </div>'
+            + '      <div class="streamflix-picker-row" id="streamflix-icon-picker"></div>'
+            + '    </div>'
+            +      householdVisibilityCardHtml
+            + '  </div>'
+            + '  <div class="bfx-prof-ed-pane" data-prof-pane="access" role="tabpanel">'
+            + '    <div class="bfx-prof-ed-card' + (draft.isKids ? ' is-kids-on' : '') + '" id="streamflix-prof-kids-card">'
+            + '      <div class="bfx-prof-ed-card-kicker">Kids Experience &amp; Parental Safeguards</div>'
+            + '      <label class="streamflix-check">'
+            + '        <input type="checkbox" id="streamflix-prof-kids" ' + (draft.isKids ? 'checked' : '') + (isAdmin ? '' : ' disabled') + ' />'
+            + '        <span>Kids Profile (dedicated kid-safe hub, worlds bar &amp; simplified navigation)</span>'
+            + '      </label>'
+            + '      <div class="bfx-prof-kids-subpanel' + (draft.isKids ? '' : ' is-hidden') + '" id="streamflix-prof-kids-subpanel">'
+            + '        <div class="streamflix-kids-lock-opt' + (draft.isKids ? '' : ' is-hidden') + '" id="streamflix-prof-kids-exit-wrap">'
+            + '          <label class="streamflix-check">'
+            + '            <input type="checkbox" id="streamflix-prof-kids-exit-pin" ' + (draft.kidsExitPinRequired !== false ? 'checked' : '') + ' />'
+            + '            <span>Require parental check to exit Kids mode</span>'
+            + '          </label>'
+            + '          <div class="streamflix-field-hint">Prompts for any adult profile PIN (or a 4-word grown-up check if no adult PINs exist) when leaving Kids mode.</div>'
+            + '        </div>'
+            + '        <div class="streamflix-field streamflix-kids-bedtime-opt' + (draft.isKids ? '' : ' is-hidden') + '" id="streamflix-prof-bed-wrap" style="margin-bottom:0;">'
+            + '          <label for="streamflix-prof-bed-start">Bedtime Window (Optional)</label>'
+            + '          <div class="streamflix-inline-row bfx-bedtime-row">'
+            + '            <input type="time" id="streamflix-prof-bed-start" class="streamflix-input" value="' + escapeHtml(draft.isKids ? (draft.bedtimeStart || '') : '') + '" aria-label="Bedtime start" />'
+            + '            <span class="bfx-bedtime-sep">to</span>'
+            + '            <input type="time" id="streamflix-prof-bed-end" class="streamflix-input" value="' + escapeHtml(draft.isKids ? (draft.bedtimeEnd || '') : '') + '" aria-label="Bedtime end" />'
+            + '            <button type="button" class="streamflix-ghost-btn" id="streamflix-prof-bed-clear">Clear</button>'
+            + '          </div>'
+            + '          <div class="streamflix-field-hint">Shows a friendly &ldquo;Time for Bed 🌙&rdquo; screen during these hours (unlockable tonight with an Adult PIN).</div>'
+            + '        </div>'
+            + '      </div>'
+            + '    </div>'
+            + '    <div class="streamflix-field">'
+            + '      <label for="streamflix-prof-maturity">Maximum Maturity Rating</label>'
+            + '      <select id="streamflix-prof-maturity" class="streamflix-select"' + (isAdmin ? '' : ' disabled title="Only an administrator can change maturity limits"') + '>' + maturityOptionsHtml + '</select>'
+            + '      <div class="streamflix-field-hint">Restricts titles above this parental rating on the linked Jellyfin account.</div>'
+            + '    </div>'
+            +      allowedLibsSectionHtml
+            +      seerrQuotaSectionHtml
+            + '  </div>'
+            + '  <div class="bfx-prof-ed-pane" data-prof-pane="account" role="tabpanel">'
+            + '    <div class="bfx-prof-ed-card">'
+            + '      <div class="bfx-prof-ed-card-kicker">Profile Security &amp; Lock</div>'
+            + '      <div class="streamflix-field">'
+            + '        <label for="streamflix-prof-pin">Profile PIN' + (draft.hasPin ? ' <span class="bfx-prof-pin-active-tag">Active</span>' : '') + '</label>'
+            + '        <div class="streamflix-inline-row">'
+            + '          <input type="password" id="streamflix-prof-pin" class="streamflix-input" inputmode="numeric" pattern="[0-9]*" maxlength="8" autocomplete="new-password" placeholder="' + (draft.hasPin ? 'PIN is set — leave blank to keep' : '4–8 digits, or leave blank for none') + '" />'
+            +            (draft.hasPin ? '<button type="button" class="streamflix-ghost-btn" id="streamflix-prof-clear-pin">Remove PIN</button>' : '')
+            + '        </div>'
+            + '      </div>'
+            + '      <div class="streamflix-field" style="margin-bottom:0;">'
+            + '        <label for="streamflix-prof-google">' + escapeHtml(lockFieldLabel) + '</label>'
+            + '        <select id="streamflix-prof-google" class="streamflix-select"' + (lockSelectable ? '' : ' disabled') + '>' + lockOptionsHtml + '</select>'
+            + '        <div class="streamflix-field-hint">' + escapeHtml(lockFieldHint) + '</div>'
+            + '      </div>'
+            + '    </div>'
+            + '    <div class="bfx-prof-ed-card">'
+            + '      <div class="bfx-prof-ed-card-kicker">Jellyfin Server Account</div>'
+            +        linkedAccountSectionHtml
+            + '    </div>'
+            + '    <div class="bfx-prof-ed-card">'
+            + '      <div class="bfx-prof-ed-card-kicker" id="streamflix-prof-playback-sec-label">Playback Preferences</div>'
+            + '      <div class="bfx-prof-check-grid">'
+            + '        <label class="streamflix-check">'
+            + '          <input type="checkbox" id="streamflix-prof-autoplay-next" ' + (draft.autoplayNextEpisode !== false ? 'checked' : '') + ' />'
+            + '          <span>Autoplay next episode</span>'
+            + '        </label>'
+            + '        <label class="streamflix-check">'
+            + '          <input type="checkbox" id="streamflix-prof-autoplay-previews" ' + (draft.autoplayPreviews !== false ? 'checked' : '') + ' />'
+            + '          <span>Muted hero video previews</span>'
+            + '        </label>'
+            + '      </div>'
+            + '    </div>'
+            + '  </div>'
+            + '</div>'
+            + '<div class="bfx-prof-ed-foot">'
+            + '  <div id="streamflix-prof-err" class="streamflix-form-error" aria-live="assertive"></div>'
+            + '  <div class="streamflix-modal-actions">'
+            + '    <div class="bfx-prof-ed-foot-left">' + (canDelete ? '<button type="button" class="streamflix-btn-danger" id="streamflix-prof-delete">' + icon('trash') + '<span>Delete</span></button>' : '') + '</div>'
+            + '    <div class="streamflix-inline-row bfx-prof-ed-foot-right">'
+            + '      <button type="button" class="streamflix-ghost-btn" id="streamflix-prof-cancel">Cancel</button>'
+            + '      <button type="button" class="streamflix-btn-primary" id="streamflix-prof-save">' + (isNew ? 'Create Profile' : 'Save Changes') + '</button>'
+            + '    </div>'
             + '  </div>'
             + '</div>', { className: 'streamflix-modal-editor' });
 
@@ -1411,12 +1455,98 @@
         var selectedIcon = draft.icon;
         var clearPinRequested = false;
         var preview = modal.querySelector('#streamflix-prof-preview');
+        var liveTitleEl = modal.querySelector('#streamflix-prof-live-title');
+        var livePillsEl = modal.querySelector('#streamflix-prof-live-pills');
+        var liveSubEl = modal.querySelector('#streamflix-prof-live-sub');
         var iconPickerEl = modal.querySelector('#streamflix-icon-picker');
+        var nameInput = modal.querySelector('#streamflix-prof-name');
+        var kidsCheck = modal.querySelector('#streamflix-prof-kids');
+        var kidsCardEl = modal.querySelector('#streamflix-prof-kids-card');
+        var kidsSubpanelEl = modal.querySelector('#streamflix-prof-kids-subpanel');
+        var kidsExitWrap = modal.querySelector('#streamflix-prof-kids-exit-wrap');
+        var kidsExitCheck = modal.querySelector('#streamflix-prof-kids-exit-pin');
+        var bedWrap = modal.querySelector('#streamflix-prof-bed-wrap');
+        var maturitySelect = modal.querySelector('#streamflix-prof-maturity');
+        var jfUserSelect = modal.querySelector('#streamflix-prof-jfuser');
+        var jfUserNote = modal.querySelector('#streamflix-prof-jfuser-note');
+        var pinInput = modal.querySelector('#streamflix-prof-pin');
+        var householdInputEl = modal.querySelector('#streamflix-prof-household');
 
-        var updatePreview = function () {
+        var switchEditorTab = function (tabId) {
+            Array.prototype.forEach.call(modal.querySelectorAll('#streamflix-prof-ed-tabs .bfx-prof-ed-tab'), function (tBtn) {
+                var active = tBtn.getAttribute('data-prof-tab') === tabId;
+                tBtn.classList.toggle('is-active', active);
+                tBtn.setAttribute('aria-selected', active ? 'true' : 'false');
+            });
+            Array.prototype.forEach.call(modal.querySelectorAll('.bfx-prof-ed-pane'), function (pane) {
+                pane.classList.toggle('is-active', pane.getAttribute('data-prof-pane') === tabId);
+            });
+            var scroller = modal.querySelector('.bfx-prof-ed-scroll');
+            if (scroller) {
+                scroller.scrollTop = 0;
+            }
+        };
+
+        var edTabs = modal.querySelectorAll('#streamflix-prof-ed-tabs .bfx-prof-ed-tab');
+        Array.prototype.forEach.call(edTabs, function (tabBtn, tIdx) {
+            tabBtn.addEventListener('click', function () {
+                switchEditorTab(tabBtn.getAttribute('data-prof-tab'));
+            });
+            tabBtn.addEventListener('keydown', function (ev) {
+                if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
+                    ev.preventDefault();
+                    var dir = ev.key === 'ArrowRight' ? 1 : -1;
+                    var nextIdx = (tIdx + dir + edTabs.length) % edTabs.length;
+                    var nextTab = edTabs[nextIdx];
+                    if (nextTab) {
+                        switchEditorTab(nextTab.getAttribute('data-prof-tab'));
+                        nextTab.focus();
+                    }
+                }
+            });
+        });
+
+        var updateLiveHeader = function () {
             if (preview) {
                 preview.style.background = selectedColor;
                 preview.textContent = selectedIcon;
+            }
+            if (liveTitleEl && nameInput) {
+                var typed = (nameInput.value || '').trim();
+                liveTitleEl.textContent = typed || (isNew ? 'New Profile' : (draft.name || 'Profile'));
+            }
+            if (livePillsEl) {
+                var pills = [];
+                if (draft.isOwner) {
+                    pills.push('<span class="streamflix-editor-role-pill">' + icon('shield') + '<span>Owner</span></span>');
+                }
+                var isAdmSelected = Boolean(draft.isAdmin);
+                if (jfUserSelect && jfUserSelect.options[jfUserSelect.selectedIndex]) {
+                    isAdmSelected = jfUserSelect.options[jfUserSelect.selectedIndex].getAttribute('data-is-admin') === '1';
+                }
+                if (isAdmSelected) {
+                    pills.push('<span class="streamflix-editor-role-pill">' + icon('shield') + '<span>Admin</span></span>');
+                }
+                if (kidsCheck && kidsCheck.checked) {
+                    pills.push('<span class="streamflix-editor-role-pill is-kids"><span>Kids</span></span>');
+                }
+                if (householdInputEl && !householdInputEl.checked) {
+                    pills.push('<span class="streamflix-editor-role-pill is-muted"><span>External</span></span>');
+                }
+                var hasPinNow = (pinInput && (pinInput.value || '').trim().length >= 4) || (draft.hasPin && !clearPinRequested);
+                if (hasPinNow) {
+                    pills.push('<span class="streamflix-editor-role-pill is-muted">' + icon('lock') + '<span>PIN</span></span>');
+                }
+                livePillsEl.innerHTML = pills.join('');
+            }
+            if (liveSubEl && jfUserSelect && jfUserSelect.options[jfUserSelect.selectedIndex]) {
+                var selVal = jfUserSelect.value;
+                if (selVal === '__CREATE__') {
+                    liveSubEl.textContent = 'Creates a dedicated Jellyfin user automatically';
+                } else {
+                    var cleanOptTxt = String(jfUserSelect.options[jfUserSelect.selectedIndex].textContent || '').replace(/^🔗\s*/, '').trim();
+                    liveSubEl.textContent = 'Linked Jellyfin user: ' + (cleanOptTxt || 'Selected user');
+                }
             }
         };
 
@@ -1447,7 +1577,7 @@
                         b.classList.remove('selected');
                     });
                     btn.classList.add('selected');
-                    updatePreview();
+                    updateLiveHeader();
                 });
             });
         };
@@ -1466,7 +1596,7 @@
                     b.classList.remove('selected');
                 });
                 btn.classList.add('selected');
-                updatePreview();
+                updateLiveHeader();
             });
         });
 
@@ -1486,37 +1616,37 @@
                     b.classList.toggle('selected', (b.getAttribute('data-color') || '').toLowerCase() === selectedColor.toLowerCase());
                 });
                 renderIconGroup(findIconGroupId(selectedIcon));
-                updatePreview();
+                updateLiveHeader();
             });
         }
 
-        var kidsCheck = modal.querySelector('#streamflix-prof-kids');
-        var kidsExitWrap = modal.querySelector('#streamflix-prof-kids-exit-wrap');
-        var kidsExitCheck = modal.querySelector('#streamflix-prof-kids-exit-pin');
-        var bedWrap = modal.querySelector('#streamflix-prof-bed-wrap');
-        var playbackSecLabel = modal.querySelector('#streamflix-prof-playback-sec-label');
-        var maturitySelect = modal.querySelector('#streamflix-prof-maturity');
         if (kidsCheck && maturitySelect) {
             kidsCheck.addEventListener('change', function () {
+                if (kidsCardEl) {
+                    kidsCardEl.classList.toggle('is-kids-on', kidsCheck.checked);
+                }
+                if (kidsSubpanelEl) {
+                    kidsSubpanelEl.classList.toggle('is-hidden', !kidsCheck.checked);
+                }
                 if (kidsExitWrap) {
                     kidsExitWrap.classList.toggle('is-hidden', !kidsCheck.checked);
                 }
                 if (bedWrap) {
                     bedWrap.classList.toggle('is-hidden', !kidsCheck.checked);
                 }
-                if (playbackSecLabel) {
-                    playbackSecLabel.textContent = kidsCheck.checked ? 'Playback & Bedtime' : 'Playback';
-                }
                 if (kidsCheck.checked && maturitySelect.value === MATURITY_LEVELS[0].value) {
                     maturitySelect.value = MATURITY_LEVELS[2].value;
                 } else if (!kidsCheck.checked && (maturitySelect.value === MATURITY_LEVELS[2].value || maturitySelect.value === MATURITY_LEVELS[3].value)) {
                     maturitySelect.value = MATURITY_LEVELS[0].value;
                 }
+                updateLiveHeader();
             });
         }
 
-        var jfUserSelect = modal.querySelector('#streamflix-prof-jfuser');
-        var jfUserNote = modal.querySelector('#streamflix-prof-jfuser-note');
+        if (householdInputEl) {
+            householdInputEl.addEventListener('change', updateLiveHeader);
+        }
+
         var syncJfUserNote = function () {
             if (!jfUserSelect || !jfUserNote) {
                 return;
@@ -1527,15 +1657,18 @@
             jfUserNote.textContent = optIsAdmin
                 ? 'Administrator account — grants full server & Dashboard access. Protect this profile with a PIN or account lock.'
                 : 'Stores watch history, Continue Watching & library access. Only administrators can change this.';
+            updateLiveHeader();
         };
         if (jfUserSelect) {
             jfUserSelect.addEventListener('change', syncJfUserNote);
             syncJfUserNote();
         }
 
-        var pinInput = modal.querySelector('#streamflix-prof-pin');
+        nameInput.addEventListener('input', updateLiveHeader);
+
         pinInput.addEventListener('input', function () {
             pinInput.value = pinInput.value.replace(/\D/g, '').slice(0, 8);
+            updateLiveHeader();
         });
 
         var clearPinBtn = modal.querySelector('#streamflix-prof-clear-pin');
@@ -1546,8 +1679,11 @@
                 pinInput.disabled = clearPinRequested;
                 pinInput.placeholder = clearPinRequested ? 'PIN will be removed when you save' : 'PIN is set — leave blank to keep';
                 clearPinBtn.textContent = clearPinRequested ? 'Keep PIN' : 'Remove PIN';
+                updateLiveHeader();
             });
         }
+
+        updateLiveHeader();
 
         var bedStartInput = modal.querySelector('#streamflix-prof-bed-start');
         var bedEndInput = modal.querySelector('#streamflix-prof-bed-end');
@@ -1559,17 +1695,20 @@
             });
         }
 
+        var topCloseBtn = modal.querySelector('#streamflix-prof-top-close');
+        if (topCloseBtn) {
+            topCloseBtn.addEventListener('click', function () { m.close(); });
+        }
         modal.querySelector('#streamflix-prof-cancel').addEventListener('click', function () { m.close(); });
 
         var delBtn = modal.querySelector('#streamflix-prof-delete');
         if (delBtn) {
             delBtn.addEventListener('click', function () {
                 m.close();
-                confirmAndDeleteProfile(existingProfile, verifiedPin);
+                confirmAndDeleteProfile(existingProfile, verifiedPin, onDone);
             });
         }
 
-        var nameInput = modal.querySelector('#streamflix-prof-name');
         setTimeout(function () {
             try { nameInput.focus(); } catch (e) {}
         }, 60);
@@ -1579,12 +1718,14 @@
             var nameVal = (nameInput.value || '').trim();
             var errEl = modal.querySelector('#streamflix-prof-err');
             if (!nameVal) {
+                switchEditorTab('identity');
                 errEl.textContent = 'Please enter a profile name.';
                 nameInput.focus();
                 return;
             }
             var rawPin = (pinInput.value || '').trim();
             if (rawPin && !/^\d{4,8}$/.test(rawPin)) {
+                switchEditorTab('account');
                 errEl.textContent = 'PINs must be 4 to 8 digits.';
                 pinInput.focus();
                 return;
@@ -1611,7 +1752,13 @@
             var bStartVal = (kidsCheck && kidsCheck.checked && bedStartInput) ? (bedStartInput.value || '').trim() : '';
             var bEndVal = (kidsCheck && kidsCheck.checked && bedEndInput) ? (bedEndInput.value || '').trim() : '';
             if (kidsCheck && kidsCheck.checked && ((bStartVal && !bEndVal) || (!bStartVal && bEndVal))) {
+                switchEditorTab('access');
                 errEl.textContent = 'Please set both a start and end time for the Bedtime Window, or click Clear.';
+                if (!bStartVal && bedStartInput) {
+                    bedStartInput.focus();
+                } else if (bedEndInput) {
+                    bedEndInput.focus();
+                }
                 return;
             }
             var selectedAllowedLibs = null;
@@ -1687,6 +1834,9 @@
                 m.close();
                 showToast(isNew ? ('Created "' + nameVal + '".') : 'Profile saved.', 'success');
                 rerenderPickerIfOpen();
+                if (typeof onDone === 'function') {
+                    try { onDone(true); } catch (eSaveDone) {}
+                }
             }).catch(function (err) {
                 saveBtn.disabled = false;
                 saveBtn.classList.remove('streamflix-btn-loading');

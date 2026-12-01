@@ -1209,7 +1209,7 @@
         if (!el) {
             return;
         }
-        var modalScroll = el.closest ? el.closest('.streamflix-detail-scroll, .streamflix-modal-editor, .bfx-gp-modal, .bfx-mn-modal, .bfx-seerr-modal, .bfx-wp-modal, .bfx-kids-exit-modal, #streamflix-account-dropdown') : null;
+        var modalScroll = el.closest ? el.closest('.streamflix-detail-scroll, .bfx-prof-ed-scroll, .bfx-nav-cust-scroll, .streamflix-modal-editor, .bfx-gp-modal, .bfx-mn-modal, .bfx-seerr-modal, .bfx-wp-modal, .bfx-kids-exit-modal, #streamflix-account-dropdown') : null;
         if (modalScroll && modalScroll.scrollHeight > modalScroll.clientHeight + 8) {
             var mr = modalScroll.getBoundingClientRect();
             var er = el.getBoundingClientRect();
@@ -1687,6 +1687,23 @@
         });
     };
     window.__STREAMFLIX_OPEN_GUEST_PASSES__ = openGuestPassesModal;
+    window.__STREAMFLIX_OPEN_PROFILE_EDITOR__ = function (profileId, onDone) {
+        fetchPublicConfig().then(function () {
+            if (!profileId) {
+                openProfileEditorModal(null, '', onDone);
+                return;
+            }
+            var target = findProfileById(profileId);
+            if (!target) {
+                showToast('That profile no longer exists.', 'error');
+                return;
+            }
+            openProfileEditorModal(target, '', onDone);
+        }).catch(function () {
+            var fallback = profileId ? findProfileById(profileId) : null;
+            openProfileEditorModal(fallback, '', onDone);
+        });
+    };
     window.__STREAMFLIX_GET_APP_PHASE__ = function () {
         return state.appPhase;
     };

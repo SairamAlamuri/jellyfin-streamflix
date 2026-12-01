@@ -1786,7 +1786,14 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
         assert.match(combinedJs, /id="streamflix-prof-household"/, 'Profile Editor must expose admin Household Profile visibility toggle (#38)');
         assert.match(configHtmlV1, /data-act="toggle-household"/, 'Admin console profile cards must expose 1-click Household / External toggle (#38)');
 
-        console.log('[PASS] v1.0.6-rc.4 Fail2Ban + Nginx IP Safety & All 12 GitHub Issues (#27 through #38) verified');
+        // UI & 3-Tab Profile Configurator Repolish
+        assert.match(combinedJs, /data-prof-tab="identity"[\s\S]*?data-prof-tab="access"[\s\S]*?data-prof-tab="account"/, 'Profile Configurator must organize settings into 3 clean tabs (Profile & Avatar, Access & Parental, Account & Playback)');
+        assert.match(combinedJs, /window\.__STREAMFLIX_OPEN_PROFILE_EDITOR__\s*=/, 'Client must expose __STREAMFLIX_OPEN_PROFILE_EDITOR__ for direct Admin Console profile editing');
+        assert.match(css02, /\.streamflix-field\s*>\s*label:not\(\.streamflix-check\):not\(\.bfx-nav-cust-chip\)/, 'Field label uppercase rule must not override .streamflix-check or .bfx-nav-cust-chip labels');
+        assert.match(configHtmlV1, /id="StreamFlixAddProfileAdminBtn"/, 'Admin Console Household Profiles section must provide a direct + Add Profile button');
+        assert.match(configHtmlV1, /data-act="edit"/, 'Admin Console profile cards must provide a direct Edit action button');
+
+        console.log('[PASS] v1.0.6-rc.5 UI & 3-Tab Profile Configurator Repolish + All 12 GitHub Issues (#27 through #38) verified');
     }
 }
 

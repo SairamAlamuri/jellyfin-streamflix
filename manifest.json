@@ -9,6 +9,30 @@
     "imageUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/main/Jellyfin.Plugin.StreamFlix/thumb.png",
     "versions": [
       {
+        "version": "1.0.0.7",
+        "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- v1.0.6-rc.5 (1.0.0.7 — StreamFlix 1.0-dev Pre-Release): Redesign the Profile Configurator into a clean 3-tab modal (Profile & Avatar, Access & Parental, Account & Playback) with live avatar/role preview and sticky header/footer, add direct + Add Profile & Edit actions and 2-row profile cards in the StreamFlix Admin Console, fix .streamflix-field label CSS specificity collisions on checkboxes and library chips, and polish Manage Profiles, Appearance/Navigation customizer, and modal layouts across desktop, mobile, and TV.",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/dev/dist/Jellyfin.Plugin.StreamFlix_1.0.0.7_12.0.0.zip",
+        "checksum": "306091042a1cfc7bebcc7a6e0fbb3c8f",
+        "timestamp": "2026-12-01T06:00:33Z"
+      },
+      {
+        "version": "1.0.0.7",
+        "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- v1.0.6-rc.5 (1.0.0.7 — StreamFlix 1.0-dev Pre-Release): Redesign the Profile Configurator into a clean 3-tab modal (Profile & Avatar, Access & Parental, Account & Playback) with live avatar/role preview and sticky header/footer, add direct + Add Profile & Edit actions and 2-row profile cards in the StreamFlix Admin Console, fix .streamflix-field label CSS specificity collisions on checkboxes and library chips, and polish Manage Profiles, Appearance/Navigation customizer, and modal layouts across desktop, mobile, and TV.",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/dev/dist/Jellyfin.Plugin.StreamFlix_1.0.0.7_10.11.0.zip",
+        "checksum": "025c372e504234a5efd5d7abd26895a2",
+        "timestamp": "2026-12-01T06:00:33Z"
+      },
+      {
+        "version": "1.0.0.7",
+        "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- v1.0.6-rc.5 (1.0.0.7 — StreamFlix 1.0-dev Pre-Release): Redesign the Profile Configurator into a clean 3-tab modal (Profile & Avatar, Access & Parental, Account & Playback) with live avatar/role preview and sticky header/footer, add direct + Add Profile & Edit actions and 2-row profile cards in the StreamFlix Admin Console, fix .streamflix-field label CSS specificity collisions on checkboxes and library chips, and polish Manage Profiles, Appearance/Navigation customizer, and modal layouts across desktop, mobile, and TV.",
+        "targetAbi": "10.9.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/dev/dist/Jellyfin.Plugin.StreamFlix_1.0.0.7_10.9.0.zip",
+        "checksum": "72fc81dadc3ec55b3b74dd079c4aba0b",
+        "timestamp": "2026-12-01T06:00:33Z"
+      },
+      {
         "version": "1.0.0.6",
         "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- v1.0.6-rc.4 (1.0.0.6 — StreamFlix 1.0-dev Pre-Release): Restrict the household 'Who's watching?' profile picker and account quick-switcher strictly to Household Profiles (#38) so external Jellyfin users sign in independently without appearing on the household picker, while giving administrators 1-click Household vs External User visibility controls in Manage Profiles and the StreamFlix Admin Console.",
         "targetAbi": "12.0.0.0",

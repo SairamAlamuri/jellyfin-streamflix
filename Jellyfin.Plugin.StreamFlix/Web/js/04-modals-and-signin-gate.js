@@ -397,7 +397,8 @@
     function openModal(innerHtml, options) {
         options = options || {};
         var backdrop = document.createElement('div');
-        backdrop.className = 'streamflix-modal-backdrop streamflix-modal-animated';
+        var overAdmin = Boolean(options.overAdmin || state.embeddedAdminModalOpen || document.getElementById('bfx-embedded-admin-modal'));
+        backdrop.className = 'streamflix-modal-backdrop streamflix-modal-animated' + (overAdmin ? ' is-over-admin' : '');
         var safeModalCls = sanitizeClassNames(options.className);
         backdrop.innerHTML = '<div class="streamflix-modal' + (safeModalCls ? ' ' + safeModalCls : '') + '" role="dialog" aria-modal="true">' + innerHtml + '</div>';
         document.body.appendChild(backdrop);

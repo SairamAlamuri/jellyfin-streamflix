@@ -778,7 +778,8 @@ public static class StreamFlixSessionService
 
     /// <summary>
     /// Resolves the effective client IP string safely: returns the direct TCP socket IP when connecting from the public internet
-    /// (ignoring any spoofed forwarded headers), and extracts the rightmost untrusted forwarded IP when behind a local/Docker/LAN reverse proxy.
+    /// (ignoring any spoofed forwarded headers), and extracts the rightmost untrusted forwarded IP when behind a local/Docker/LAN reverse proxy
+    /// (such as Nginx on <c>127.0.0.1</c> passing <c>X-Forwarded-For</c> or <c>X-Real-IP</c>).
     /// </summary>
     public static string GetTrustedClientIp(HttpContext? httpContext, bool allowTailscaleCgnat = true)
     {
@@ -795,6 +796,8 @@ public static class StreamFlixSessionService
         }
 
         var headers = httpContext!.Request.Headers;
+        IPAddress? fallbackNonLoopbackForwarded = null;
+
         var xff = headers["X-Forwarded-For"].ToString();
         if (!string.IsNullOrWhiteSpace(xff))
         {
@@ -811,10 +814,15 @@ public static class StreamFlixSessionService
                 {
                     return normHop.ToString();
                 }
+
+                if (!IPAddress.IsLoopback(normHop))
+                {
+                    fallbackNonLoopbackForwarded ??= normHop;
+                }
             }
         }
 
-        foreach (var singleHeader in new[] { "X-Real-IP", "CF-Connecting-IP", "True-Client-IP" })
+        foreach (var singleHeader in new[] { "X-Real-IP", "CF-Connecting-IP", "True-Client-IP", "X-Client-IP" })
         {
             var raw = headers[singleHeader].ToString();
             if (string.IsNullOrWhiteSpace(raw))
@@ -826,11 +834,84 @@ public static class StreamFlixSessionService
             if (parts.Length > 0 && IPAddress.TryParse(StripOptionalPort(parts[^1]), out var fwdIp))
             {
                 var normFwd = fwdIp.IsIPv4MappedToIPv6 ? fwdIp.MapToIPv4() : fwdIp;
-                return normFwd.ToString();
+                if (!IsPrivateOrLoopbackIp(normFwd, allowTailscaleCgnat))
+                {
+                    return normFwd.ToString();
+                }
+
+                if (!IPAddress.IsLoopback(normFwd))
+                {
+                    fallbackNonLoopbackForwarded ??= normFwd;
+                }
             }
         }
 
+        var rfcForwarded = headers["Forwarded"].ToString();
+        if (!string.IsNullOrWhiteSpace(rfcForwarded))
+        {
+            var entries = rfcForwarded.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            for (var i = entries.Length - 1; i >= 0; i--)
+            {
+                foreach (var param in entries[i].Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    if (!param.StartsWith("for=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    var candidate = StripOptionalPort(param.Substring(4).Trim().Trim('"'));
+                    if (IPAddress.TryParse(candidate, out var rfcIp))
+                    {
+                        var normRfc = rfcIp.IsIPv4MappedToIPv6 ? rfcIp.MapToIPv4() : rfcIp;
+                        if (!IsPrivateOrLoopbackIp(normRfc, allowTailscaleCgnat))
+                        {
+                            return normRfc.ToString();
+                        }
+
+                        if (!IPAddress.IsLoopback(normRfc))
+                        {
+                            fallbackNonLoopbackForwarded ??= normRfc;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (fallbackNonLoopbackForwarded != null)
+        {
+            return fallbackNonLoopbackForwarded.ToString();
+        }
+
         return normalizedRemote.ToString();
+    }
+
+    /// <summary>
+    /// Resolves a client IP that is safe to emit into Jellyfin's <c>fail2ban</c> log line:
+    /// honors <c>X-Forwarded-For</c> / <c>X-Real-IP</c> ONLY when the direct TCP socket comes from a trusted local/Docker/LAN proxy
+    /// (such as Nginx on <c>127.0.0.1</c>), ignores spoofed headers on direct public WAN connections, and strictly refuses to emit
+    /// loopback (<c>127.0.0.1</c> / <c>::1</c>) so <c>fail2ban</c> can never ban localhost/Nginx and take down web access.
+    /// </summary>
+    public static bool TryResolveFail2BanClientIp(HttpContext? httpContext, bool allowTailscaleCgnat, out string clientIp)
+    {
+        clientIp = string.Empty;
+        var resolved = GetTrustedClientIp(httpContext, allowTailscaleCgnat);
+        if (string.IsNullOrWhiteSpace(resolved)
+            || string.Equals(resolved, "unknown", StringComparison.OrdinalIgnoreCase)
+            || !IPAddress.TryParse(resolved, out var parsed))
+        {
+            return false;
+        }
+
+        var normalized = parsed.IsIPv4MappedToIPv6 ? parsed.MapToIPv4() : parsed;
+        if (IPAddress.IsLoopback(normalized)
+            || normalized.Equals(IPAddress.Any)
+            || normalized.Equals(IPAddress.IPv6Any))
+        {
+            return false;
+        }
+
+        clientIp = normalized.ToString();
+        return true;
     }
 
     /// <summary>
@@ -932,6 +1013,41 @@ public static class StreamFlixSessionService
         }
 
         throw lastEx ?? new SocketException((int)SocketError.HostUnreachable);
+    }
+
+    /// <summary>
+    /// Exact structured log template emitted by Jellyfin's <c>SessionManager</c> on failed authentication
+    /// so standard Jellyfin <c>fail2ban</c> filters (<c>^.*Authentication request for .* has been denied \(IP: "&lt;ADDR&gt;"\)\.</c>)
+    /// match unapproved Google/OIDC accounts, failed logins, invalid Guest Passes, and failed PINs out of the box.
+    /// </summary>
+    public const string Fail2BanAuthDeniedLogTemplate = "Authentication request for {Name} has been denied (IP: {IP}).";
+
+    /// <summary>
+    /// Sanitizes an untrusted username/email before logging to prevent log-forging or <c>fail2ban</c> victim-IP framing attacks.
+    /// </summary>
+    public static string SanitizeFail2BanIdentity(string? rawIdentity, string fallback = "unknown")
+    {
+        if (string.IsNullOrWhiteSpace(rawIdentity))
+        {
+            return fallback;
+        }
+
+        var sb = new StringBuilder(Math.Min(96, rawIdentity.Length));
+        foreach (var ch in rawIdentity.Trim())
+        {
+            if (char.IsControl(ch) || ch is '"' or '\'' or '(' or ')' or '[' or ']' or '\\')
+            {
+                continue;
+            }
+
+            sb.Append(ch);
+            if (sb.Length >= 96)
+            {
+                break;
+            }
+        }
+
+        return sb.Length > 0 ? sb.ToString() : fallback;
     }
 
     public static bool IsPrivateOrLoopbackIp(IPAddress ip, bool allowTailscaleCgnat = true)

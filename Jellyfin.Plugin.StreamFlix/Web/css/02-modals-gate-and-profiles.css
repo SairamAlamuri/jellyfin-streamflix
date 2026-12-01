@@ -800,6 +800,30 @@
     flex-shrink: 0;
 }
 .streamflix-ep-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.streamflix-ep-watched-badge {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background: rgba(20, 20, 24, 0.86);
+    border: 1px solid rgba(70, 211, 105, 0.72);
+    color: #46d369;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+}
+.streamflix-ep-watched-badge .bfx-icon { width: 13px; height: 13px; }
+.streamflix-ep-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    flex-shrink: 0;
+}
+.streamflix-ep-watched-btn,
 .streamflix-ep-download-btn {
     width: 36px;
     height: 36px;
@@ -815,12 +839,29 @@
     padding: 0;
     transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease, transform 0.16s ease;
 }
+.streamflix-ep-watched-btn .bfx-icon,
 .streamflix-ep-download-btn .bfx-icon { width: 17px; height: 17px; }
+.streamflix-ep-watched-btn:hover,
 .streamflix-ep-download-btn:hover {
     background: rgba(229, 9, 20, 0.22);
     border-color: var(--streamflix-red);
     color: #ffffff;
     transform: scale(1.08);
+}
+.streamflix-ep-watched-btn.active {
+    background: rgba(70, 211, 105, 0.18);
+    border-color: rgba(70, 211, 105, 0.65);
+    color: #46d369;
+}
+.streamflix-ep-watched-btn.active:hover {
+    background: rgba(70, 211, 105, 0.28);
+    border-color: #46d369;
+    color: #ffffff;
+}
+.bfx-season-watched-btn.active {
+    background: rgba(70, 211, 105, 0.16) !important;
+    border-color: rgba(70, 211, 105, 0.55) !important;
+    color: #7ef09d !important;
 }
 body.bfx-active:not(.bfx-native-phone-download) #streamflix-modal-download-btn,
 body.bfx-active:not(.bfx-native-phone-download) .streamflix-ep-download-btn,

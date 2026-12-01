@@ -1506,3 +1506,22 @@ body.bfx-admin-route #bfx-fixed-corner-brand {
         letter-spacing: 2.8px;
     }
 }
+body.bfx-active.bfx-has-mui-back-btn #bfx-fixed-corner-brand {
+    left: 64px !important;
+}
+body.bfx-active .MuiToolbar-root .MuiIconButton-root.bfx-mui-back-btn,
+body.bfx-active .MuiToolbar-root .bfx-mui-back-btn {
+    position: relative !important;
+    z-index: 9991 !important;
+    color: #ffffff !important;
+}
+@supports selector(:has(*)) {
+    body.bfx-active:has(.MuiToolbar-root svg[data-testid="ArrowBackIcon"]) #bfx-fixed-corner-brand {
+        left: 64px !important;
+    }
+    body.bfx-active .MuiToolbar-root .MuiIconButton-root:has(> svg[data-testid="ArrowBackIcon"]) {
+        position: relative !important;
+        z-index: 9991 !important;
+        color: #ffffff !important;
+    }
+}

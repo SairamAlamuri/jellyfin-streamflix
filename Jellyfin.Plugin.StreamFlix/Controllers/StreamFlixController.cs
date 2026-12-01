@@ -152,6 +152,24 @@ public partial class StreamFlixController : ControllerBase
         return Redirect(StreamFlixErrorCodes.GetDocsUrl(code));
     }
 
+    private void LogFail2BanAuthDenied(string? attemptedIdentity, PluginConfiguration? configOverride = null)
+    {
+        var cfg = configOverride ?? Config;
+        var safeIdentity = StreamFlixSessionService.SanitizeFail2BanIdentity(attemptedIdentity);
+        if (StreamFlixSessionService.TryResolveFail2BanClientIp(HttpContext, cfg.TreatTailscaleAsLocalLan, out var clientIp))
+        {
+            _logger.LogInformation(StreamFlixSessionService.Fail2BanAuthDeniedLogTemplate, safeIdentity, clientIp);
+            return;
+        }
+
+        // Never emit 127.0.0.1 / ::1 into Fail2Ban's failregex pattern (which would ban a local Nginx reverse proxy if X-Forwarded-For / X-Real-IP is missing)
+        var rawSocketIp = HttpContext?.Connection?.RemoteIpAddress?.ToString() ?? "loopback";
+        _logger.LogWarning(
+            "StreamFlix: denied authentication for '{Identity}' from loopback socket ({SocketIp}) without X-Forwarded-For / X-Real-IP; skipped Fail2Ban IP emission so localhost proxy is never banned.",
+            safeIdentity,
+            rawSocketIp);
+    }
+
     [HttpGet("ErrorCatalog")]
     [AllowAnonymous]
     [Produces(MediaTypeNames.Application.Json)]

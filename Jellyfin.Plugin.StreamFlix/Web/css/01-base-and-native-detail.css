@@ -1230,14 +1230,14 @@ body.bfx-active .navMenuOption-selected {
 
 .streamflix-pill {
     padding: 7px 16px;
-    border-radius: 999px;
+    border-radius: 8px;
     border: 1px solid rgba(255, 255, 255, 0.2);
     background: rgba(255, 255, 255, 0.05);
     color: #e5e5e5;
     font-size: 13px;
     font-weight: 700;
     cursor: pointer;
-    transition: all 0.16s ease;
+    transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease, box-shadow 0.16s ease;
 }
 .streamflix-pill:hover {
     background: rgba(255, 255, 255, 0.14);
@@ -1260,7 +1260,7 @@ body.bfx-active .navMenuOption-selected {
 .streamflix-search-input {
     width: 100%;
     padding: 8px 34px 8px 34px;
-    border-radius: 999px;
+    border-radius: 12px;
     border: 1px solid rgba(255, 255, 255, 0.2);
     background: rgba(0, 0, 0, 0.65);
     color: #fff;

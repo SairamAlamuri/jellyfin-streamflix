@@ -92,7 +92,7 @@
         padding: 0 !important;
         order: 0 !important;
         justify-content: center;
-        border-radius: 50%;
+        border-radius: 12px;
         cursor: pointer;
     }
     .streamflix-subnav:not(.bfx-sp-subnav):not(.is-search-open) .streamflix-search-box:not(:focus-within):not(.has-value) .streamflix-search-input {

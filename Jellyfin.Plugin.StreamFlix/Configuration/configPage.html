@@ -117,7 +117,17 @@
             #StreamFlixConfigPage .bfx-libs-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(210px, 1fr)); gap:8px; margin-top:8px; }
             #StreamFlixConfigPage .bfx-lib-chip { display:flex; align-items:center; gap:8px; background:rgba(255,255,255,.04); border:1px solid rgba(255,255,255,.12); border-radius:7px; padding:8px 11px; cursor:pointer; user-select:none; font-size:.9em; }
             #StreamFlixConfigPage .bfx-lib-chip:hover { border-color:rgba(255,255,255,.28); background:rgba(255,255,255,.07); }
-            #StreamFlixConfigPage .bfx-lib-chip input { accent-color:#E50914; width:16px; height:16px; margin:0; cursor:pointer; }
+            #StreamFlixConfigPage .bfx-lib-chip input[type="checkbox"],
+            .bfx-portal-backdrop input[type="checkbox"] { -webkit-appearance:none !important; appearance:none !important; flex:none !important; width:16.5px !important; height:16.5px !important; min-width:16.5px !important; margin:0 !important; border:2px solid rgba(255,255,255,.5) !important; border-radius:2px !important; background:transparent !important; box-sizing:border-box !important; cursor:pointer; }
+            #StreamFlixConfigPage .bfx-lib-chip input[type="checkbox"]:checked,
+            .bfx-portal-backdrop input[type="checkbox"]:checked { background:#E50914 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath fill='%231c1c1f' d='M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z'/%3E%3C/svg%3E") center / 14px 14px no-repeat !important; border-color:#E50914 !important; }
+            #StreamFlixConfigPage .button-submit:not(.hide),
+            #StreamFlixConfigPage button.raised.button-submit:not(.hide) { background:linear-gradient(135deg, #e50914 0%, #b80710 100%) !important; border:1px solid rgba(255,255,255,.14) !important; border-radius:11px !important; color:#fff !important; min-height:46px !important; font-size:15px !important; font-weight:800 !important; letter-spacing:.2px !important; box-shadow:0 10px 26px rgba(229,9,20,.34) !important; transition:transform .16s, filter .16s !important; }
+            #StreamFlixConfigPage .button-submit:not(.hide):hover { filter:brightness(1.08) !important; transform:translateY(-1px) !important; }
+            #StreamFlixConfigPage .emby-checkbox-label:not(.hide) > .checkboxOutline { width:16.5px !important; height:16.5px !important; border:2px solid rgba(255,255,255,.5) !important; border-radius:2px !important; background:transparent !important; box-sizing:border-box !important; display:flex !important; align-items:center !important; justify-content:center !important; top:50% !important; transform:translateY(-50%) !important; }
+            #StreamFlixConfigPage .emby-checkbox-label:not(.hide) > .checkboxOutline > .checkboxIcon { font-size:14px !important; font-weight:700 !important; width:auto !important; height:auto !important; background:transparent !important; line-height:1 !important; }
+            #StreamFlixConfigPage .emby-checkbox-label:not(.hide) > .emby-checkbox:checked + span + .checkboxOutline { background:#e50914 !important; border-color:#e50914 !important; }
+            #StreamFlixConfigPage .emby-checkbox-label:not(.hide) > .emby-checkbox:checked + span + .checkboxOutline > .checkboxIcon-checked { color:#1c1c1f !important; }
             #StreamFlixConfigPage .bfx-lib-type { font-size:.72em; opacity:.6; margin-left:auto; text-transform:uppercase; }
             #StreamFlixConfigPage .bfx-oauth-results { margin-top:10px; background:rgba(0,0,0,.34); border:1px solid rgba(255,255,255,.12); border-radius:8px; padding:12px 14px; }
             #StreamFlixConfigPage .bfx-oauth-summary { font-weight:700; margin-bottom:8px; display:flex; align-items:center; gap:8px; }

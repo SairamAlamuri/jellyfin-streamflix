@@ -475,7 +475,7 @@ video.bfx-modal-trailer-video {
     flex-wrap: nowrap;
     gap: 2px;
     padding: 4px;
-    border-radius: 999px;
+    border-radius: 12px;
     background: var(--bfx-glass);
     backdrop-filter: blur(18px) saturate(160%);
     -webkit-backdrop-filter: blur(18px) saturate(160%);
@@ -489,7 +489,7 @@ video.bfx-modal-trailer-video {
 .streamflix-pill {
     flex: none;
     padding: 7px 16px;
-    border-radius: 999px;
+    border-radius: 8px;
     border: none;
     background: transparent;
     color: var(--bfx-text-2);
@@ -497,7 +497,7 @@ video.bfx-modal-trailer-video {
     font-weight: 600;
     letter-spacing: 0.005em;
     box-shadow: none;
-    transition: background 0.2s ease, color 0.2s ease;
+    transition: background-color 0.2s ease, color 0.2s ease, box-shadow 0.2s ease;
 }
 .streamflix-pill:hover { background: rgba(255, 255, 255, 0.1); color: #fff; border-color: transparent; }
 .streamflix-pill.active {
@@ -512,7 +512,7 @@ video.bfx-modal-trailer-video {
     min-width: 0;
     width: 260px;
     height: 40px;
-    border-radius: 999px;
+    border-radius: 12px;
     background: var(--bfx-glass);
     backdrop-filter: blur(18px) saturate(160%);
     -webkit-backdrop-filter: blur(18px) saturate(160%);

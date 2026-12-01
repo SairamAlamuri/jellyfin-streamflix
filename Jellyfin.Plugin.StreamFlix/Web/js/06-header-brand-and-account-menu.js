@@ -1367,7 +1367,26 @@
         }
     }
 
+    function syncNativeAppMuiBackButtonState() {
+        if (!document.body) {
+            return;
+        }
+        var hasVisibleBackBtn = false;
+        var backIcons = document.querySelectorAll('.MuiToolbar-root svg[data-testid="ArrowBackIcon"]');
+        for (var i = 0; i < backIcons.length; i++) {
+            var btn = backIcons[i].closest ? backIcons[i].closest('.MuiIconButton-root, button, a') : backIcons[i].parentNode;
+            if (btn && btn.classList) {
+                btn.classList.add('bfx-mui-back-btn');
+                if (btn.offsetParent !== null) {
+                    hasVisibleBackBtn = true;
+                }
+            }
+        }
+        document.body.classList.toggle('bfx-has-mui-back-btn', hasVisibleBackBtn);
+    }
+
     function syncFallbackCornerBrand(hasVisibleNativeBrand) {
+        syncNativeAppMuiBackButtonState();
         var fb = document.getElementById('bfx-fixed-corner-brand');
         var suppressFallback = Boolean(hasVisibleNativeBrand)
             || isVideoPlayerActive()

@@ -901,7 +901,355 @@
                 }
                 bindCinemaHubToggleCards(existingSub);
             }
+
+            syncSubpageTrailingSectionCheckboxes(subPage);
         } catch (e) {}
+    }
+
+    function syncSubpageTrailingSectionCheckboxes(subPage) {
+        if (!subPage || !subPage.querySelectorAll) {
+            return;
+        }
+        var sections = subPage.querySelectorAll('form > .verticalSection');
+        for (var i = 0; i < sections.length; i++) {
+            var sec = sections[i];
+            var nextEl = sec.nextElementSibling;
+            var hasTrailingCb = Boolean(
+                !sec.classList.contains('hide')
+                && nextEl
+                && nextEl.classList
+                && nextEl.classList.contains('checkboxContainer')
+                && !nextEl.classList.contains('hide')
+            );
+            sec.classList.toggle('bfx-has-trailing-checkbox', hasTrailingCb);
+            if (nextEl && nextEl.classList && nextEl.classList.contains('checkboxContainer')) {
+                nextEl.classList.toggle('bfx-trailing-section-checkbox', hasTrailingCb);
+            }
+        }
+    }
+
+    var activeTouchSelectSheetCleanup = null;
+
+    function closeStreamFlixSelectBottomSheet() {
+        if (typeof activeTouchSelectSheetCleanup === 'function') {
+            var fn = activeTouchSelectSheetCleanup;
+            activeTouchSelectSheetCleanup = null;
+            try { fn(); } catch (e) {}
+        }
+        var existing = document.getElementById('bfx-touch-select-backdrop');
+        if (existing && existing.parentNode) {
+            existing.parentNode.removeChild(existing);
+        }
+    }
+
+    function isCoarsePointerDeviceForSelectSheet() {
+        try {
+            if (window.matchMedia && window.matchMedia('(pointer: coarse)').matches) {
+                return true;
+            }
+        } catch (e) {}
+        return false;
+    }
+
+    function shouldInterceptTouchSelect(selectEl) {
+        if (!selectEl || selectEl.tagName !== 'SELECT' || selectEl.disabled) {
+            return false;
+        }
+        if (selectEl.multiple || Number(selectEl.size) > 1) {
+            return false;
+        }
+        if (!isStreamFlixRuntimeEnabled() || !document.body || !document.body.classList.contains('bfx-active')) {
+            return false;
+        }
+        if (document.body.classList.contains('bfx-admin-route')
+            || document.body.classList.contains('dashboardDocument')
+            || isVideoPlayerActive()) {
+            return false;
+        }
+        if (!isCoarsePointerDeviceForSelectSheet()) {
+            return false;
+        }
+        if (selectEl.classList && selectEl.classList.contains('MuiSelect-nativeInput')) {
+            return false;
+        }
+        if (selectEl.offsetParent === null) {
+            return false;
+        }
+        try {
+            var cs = window.getComputedStyle(selectEl);
+            if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || Number(cs.opacity) === 0)) {
+                return false;
+            }
+        } catch (e) {}
+        return true;
+    }
+
+    function resolveSelectSheetTitle(selectEl) {
+        if (!selectEl) {
+            return 'Select Option';
+        }
+        var attrLabel = (selectEl.getAttribute('label') || '').trim();
+        if (attrLabel) {
+            return attrLabel;
+        }
+        if (selectEl.id && document.querySelectorAll) {
+            var labels = document.querySelectorAll('label[for]');
+            for (var i = 0; i < labels.length; i++) {
+                if (labels[i].getAttribute('for') === selectEl.id) {
+                    var lt = (labels[i].textContent || '').trim();
+                    if (lt) {
+                        return lt;
+                    }
+                }
+            }
+        }
+        var container = selectEl.closest
+            ? selectEl.closest('.selectContainer, .MuiFormControl-root, .inputContainer, .bfx-lb-control, .bfx-density-row')
+            : null;
+        if (container) {
+            var lblEl = container.querySelector('.selectLabel, .MuiInputLabel-root, .inputLabel, label, span');
+            if (lblEl && lblEl !== selectEl && !lblEl.contains(selectEl)) {
+                var ct = (lblEl.textContent || '').trim();
+                if (ct) {
+                    return ct;
+                }
+            }
+        }
+        var ariaLabel = (selectEl.getAttribute('aria-label') || selectEl.getAttribute('title') || '').trim();
+        return ariaLabel || 'Select Option';
+    }
+
+    function applyNativeSelectOptionChoice(selectEl, optionEl, optionIndex) {
+        if (!selectEl || !optionEl) {
+            return;
+        }
+        var nextValue = optionEl.value;
+        try {
+            var proto = window.HTMLSelectElement && window.HTMLSelectElement.prototype;
+            var desc = proto ? Object.getOwnPropertyDescriptor(proto, 'value') : null;
+            if (desc && typeof desc.set === 'function') {
+                desc.set.call(selectEl, nextValue);
+            } else {
+                selectEl.value = nextValue;
+            }
+        } catch (e) {
+            selectEl.value = nextValue;
+        }
+        if (typeof optionIndex === 'number' && optionIndex >= 0 && selectEl.selectedIndex !== optionIndex) {
+            selectEl.selectedIndex = optionIndex;
+        }
+        try {
+            selectEl.dispatchEvent(new Event('input', { bubbles: true }));
+        } catch (e1) {}
+        try {
+            selectEl.dispatchEvent(new Event('change', { bubbles: true }));
+        } catch (e2) {}
+    }
+
+    function isSelectElementNodeHidden(node) {
+        if (!node) {
+            return true;
+        }
+        if (node.hidden || (node.hasAttribute && node.hasAttribute('hidden'))) {
+            return true;
+        }
+        if (node.classList && node.classList.contains('hide')) {
+            return true;
+        }
+        if (node.style && node.style.display === 'none') {
+            return true;
+        }
+        return false;
+    }
+
+    function openStreamFlixSelectBottomSheet(selectEl) {
+        if (!selectEl || !document.body) {
+            return;
+        }
+        closeStreamFlixSelectBottomSheet();
+
+        var backdrop = document.createElement('div');
+        backdrop.id = 'bfx-touch-select-backdrop';
+        backdrop.className = 'bfx-touch-select-backdrop';
+        backdrop.setAttribute('role', 'presentation');
+
+        var sheet = document.createElement('div');
+        sheet.className = 'bfx-touch-select-sheet';
+        sheet.setAttribute('role', 'dialog');
+        sheet.setAttribute('aria-modal', 'true');
+        var titleText = resolveSelectSheetTitle(selectEl);
+        sheet.setAttribute('aria-label', titleText);
+
+        var grabber = document.createElement('div');
+        grabber.className = 'bfx-touch-select-grabber';
+        grabber.setAttribute('aria-hidden', 'true');
+        sheet.appendChild(grabber);
+
+        var head = document.createElement('div');
+        head.className = 'bfx-touch-select-head';
+
+        var titleEl = document.createElement('div');
+        titleEl.className = 'bfx-touch-select-title';
+        titleEl.textContent = titleText;
+        head.appendChild(titleEl);
+
+        var closeBtn = document.createElement('button');
+        closeBtn.type = 'button';
+        closeBtn.className = 'bfx-touch-select-close';
+        closeBtn.setAttribute('aria-label', 'Close');
+        closeBtn.innerHTML = icon('close');
+        closeBtn.addEventListener('click', function () {
+            closeStreamFlixSelectBottomSheet();
+        });
+        head.appendChild(closeBtn);
+        sheet.appendChild(head);
+
+        var list = document.createElement('div');
+        list.className = 'bfx-touch-select-list';
+        list.setAttribute('role', 'listbox');
+        list.setAttribute('aria-label', titleText);
+
+        var allOptions = Array.prototype.slice.call(selectEl.options || []);
+        var selectedBtn = null;
+
+        function appendOptionButton(opt, groupDisabled) {
+            if (!opt || isSelectElementNodeHidden(opt)) {
+                return null;
+            }
+            var optIndex = allOptions.indexOf(opt);
+            var isSelected = optIndex >= 0 ? (optIndex === selectEl.selectedIndex) : Boolean(opt.selected);
+            var isDisabled = Boolean(opt.disabled || groupDisabled);
+
+            var btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'bfx-touch-select-option'
+                + (isSelected ? ' is-selected' : '')
+                + (isDisabled ? ' is-disabled' : '');
+            btn.setAttribute('role', 'option');
+            btn.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+            btn.disabled = isDisabled;
+
+            var radio = document.createElement('span');
+            radio.className = 'bfx-touch-select-radio';
+            radio.setAttribute('aria-hidden', 'true');
+            btn.appendChild(radio);
+
+            var labelSpan = document.createElement('span');
+            labelSpan.className = 'bfx-touch-select-option-label';
+            labelSpan.textContent = (opt.textContent || opt.label || opt.value || '').trim() || opt.value || '';
+            btn.appendChild(labelSpan);
+
+            btn.addEventListener('click', function () {
+                if (isDisabled) {
+                    return;
+                }
+                applyNativeSelectOptionChoice(selectEl, opt, optIndex);
+                closeStreamFlixSelectBottomSheet();
+            });
+
+            if (isSelected && !selectedBtn) {
+                selectedBtn = btn;
+            }
+            list.appendChild(btn);
+            return btn;
+        }
+
+        var children = selectEl.children || [];
+        for (var c = 0; c < children.length; c++) {
+            var child = children[c];
+            if (!child || isSelectElementNodeHidden(child)) {
+                continue;
+            }
+            var tag = (child.tagName || '').toUpperCase();
+            if (tag === 'OPTGROUP') {
+                var grpOpts = child.children || [];
+                var visibleInGroup = [];
+                for (var g = 0; g < grpOpts.length; g++) {
+                    if (grpOpts[g] && (grpOpts[g].tagName || '').toUpperCase() === 'OPTION' && !isSelectElementNodeHidden(grpOpts[g])) {
+                        visibleInGroup.push(grpOpts[g]);
+                    }
+                }
+                if (visibleInGroup.length > 0) {
+                    var grpLabel = (child.getAttribute('label') || '').trim();
+                    if (grpLabel) {
+                        var grpHead = document.createElement('div');
+                        grpHead.className = 'bfx-touch-select-group-label';
+                        grpHead.textContent = grpLabel;
+                        list.appendChild(grpHead);
+                    }
+                    var grpDisabled = Boolean(child.disabled);
+                    for (var v = 0; v < visibleInGroup.length; v++) {
+                        appendOptionButton(visibleInGroup[v], grpDisabled);
+                    }
+                }
+            } else if (tag === 'OPTION') {
+                appendOptionButton(child, false);
+            }
+        }
+
+        sheet.appendChild(list);
+        backdrop.appendChild(sheet);
+        backdrop.addEventListener('click', function (ev) {
+            if (ev.target === backdrop) {
+                closeStreamFlixSelectBottomSheet();
+            }
+        });
+
+        var onKeyDown = function (ev) {
+            if (ev.key === 'Escape') {
+                ev.preventDefault();
+                ev.stopPropagation();
+                closeStreamFlixSelectBottomSheet();
+            }
+        };
+        var onHashChange = function () {
+            closeStreamFlixSelectBottomSheet();
+        };
+        document.addEventListener('keydown', onKeyDown, true);
+        window.addEventListener('hashchange', onHashChange);
+        activeTouchSelectSheetCleanup = function () {
+            document.removeEventListener('keydown', onKeyDown, true);
+            window.removeEventListener('hashchange', onHashChange);
+        };
+
+        document.body.appendChild(backdrop);
+
+        if (selectedBtn && typeof selectedBtn.scrollIntoView === 'function') {
+            try {
+                selectedBtn.scrollIntoView({ block: 'nearest' });
+            } catch (e) {}
+        }
+    }
+
+    function installTouchSelectBottomSheetInterceptor() {
+        if (window.__STREAMFLIX_TOUCH_SELECT_INTERCEPTOR__) {
+            return;
+        }
+        window.__STREAMFLIX_TOUCH_SELECT_INTERCEPTOR__ = true;
+
+        document.addEventListener('mousedown', function (ev) {
+            try {
+                var target = ev.target;
+                var selectEl = target && target.closest ? target.closest('select') : null;
+                if (!shouldInterceptTouchSelect(selectEl)) {
+                    return;
+                }
+                ev.preventDefault();
+            } catch (e) {}
+        }, true);
+
+        document.addEventListener('click', function (ev) {
+            try {
+                var target = ev.target;
+                var selectEl = target && target.closest ? target.closest('select') : null;
+                if (!shouldInterceptTouchSelect(selectEl)) {
+                    return;
+                }
+                ev.preventDefault();
+                ev.stopPropagation();
+                openStreamFlixSelectBottomSheet(selectEl);
+            } catch (e) {}
+        }, true);
     }
 
     function installGlobalCardClickInterceptor() {

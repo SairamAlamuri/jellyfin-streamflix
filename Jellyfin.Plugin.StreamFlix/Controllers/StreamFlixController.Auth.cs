@@ -108,7 +108,7 @@ public partial class StreamFlixController
             });
         }
 
-        var remoteIp = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
+        var remoteIp = StreamFlixSessionService.GetTrustedClientIp(HttpContext, config.TreatTailscaleAsLocalLan);
         var user = await StreamFlixStartupTask.AuthenticateUserCompatAsync(
             _userManager,
             username,
@@ -120,6 +120,7 @@ public partial class StreamFlixController
         {
             StreamFlixSessionService.RegisterLoginFailure(lockKey);
             StreamFlixSessionService.RegisterLoginFailure(targetLockKey);
+            LogFail2BanAuthDenied(username, config);
             return StatusCode(401, new
             {
                 verified = false,
@@ -134,6 +135,7 @@ public partial class StreamFlixController
         {
             StreamFlixSessionService.RegisterLoginFailure(lockKey);
             StreamFlixSessionService.RegisterLoginFailure(targetLockKey);
+            LogFail2BanAuthDenied(user.Username ?? username, config);
             _logger.LogWarning("StreamFlix: denied Emergency Admin Recovery sign-in for non-administrator user '{Username}'.", user.Username);
             return StatusCode(403, new
             {
@@ -420,6 +422,7 @@ public partial class StreamFlixController
             {
                 if (!infoResp.IsSuccessStatusCode)
                 {
+                    LogFail2BanAuthDenied("google-oauth", config);
                     return StatusCode(401, new { verified = false, errorCode = StreamFlixErrorCodes.GoogleTokenUnverified, message = "Google rejected this sign-in. Please try again." });
                 }
 
@@ -434,6 +437,7 @@ public partial class StreamFlixController
                     && !string.Equals(issuedTo, configuredClientId, StringComparison.Ordinal)
                     && !string.Equals(audience, configuredClientId, StringComparison.Ordinal))
                 {
+                    LogFail2BanAuthDenied("google-oauth-audience", config);
                     return StatusCode(401, new { verified = false, errorCode = StreamFlixErrorCodes.GoogleTokenUnverified, message = "This Google token was issued for a different app." });
                 }
             }
@@ -445,6 +449,7 @@ public partial class StreamFlixController
 
             if (!resp.IsSuccessStatusCode)
             {
+                LogFail2BanAuthDenied("google-oauth", config);
                 return StatusCode(401, new { verified = false, errorCode = StreamFlixErrorCodes.GoogleTokenUnverified, message = $"Google UserInfo endpoint returned HTTP {(int)resp.StatusCode}." });
             }
 
@@ -459,6 +464,7 @@ public partial class StreamFlixController
 
             if (string.IsNullOrEmpty(email) || !emailVerified)
             {
+                LogFail2BanAuthDenied(string.IsNullOrEmpty(email) ? "google-unverified" : email, config);
                 return StatusCode(401, new { verified = false, errorCode = StreamFlixErrorCodes.GoogleTokenUnverified, message = "Your Google account needs a verified email address." });
             }
 
@@ -492,6 +498,7 @@ public partial class StreamFlixController
 
             if (!StreamFlixSessionService.IsEmailApproved(config, email))
             {
+                LogFail2BanAuthDenied(email, config);
                 var unapprovedMsg = $"{email} isn't approved for this StreamFlix server. Ask the owner to add it in Dashboard → Plugins → StreamFlix.";
                 if (!string.IsNullOrWhiteSpace(request.DesktopRelayStateId))
                 {
@@ -950,7 +957,7 @@ public partial class StreamFlixController
             return BadRequest(new { verified = false, errorCode = StreamFlixErrorCodes.InvalidCredentials, message = "Username or password exceeds maximum allowed length." });
         }
 
-        var remoteIp = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
+        var remoteIp = StreamFlixSessionService.GetTrustedClientIp(HttpContext, config.TreatTailscaleAsLocalLan);
         var lockKey = "std|" + StreamFlixSessionService.GetRateLimitClientKey(HttpContext);
         var targetLockKey = "std_target|" + username.ToLowerInvariant();
         if (StreamFlixSessionService.IsLoginLockedOut(lockKey, out var retryAfter)
@@ -978,6 +985,7 @@ public partial class StreamFlixController
         {
             StreamFlixSessionService.RegisterLoginFailure(lockKey);
             StreamFlixSessionService.RegisterLoginFailure(targetLockKey);
+            LogFail2BanAuthDenied(username, config);
             return StatusCode(401, new
             {
                 verified = false,
@@ -993,6 +1001,7 @@ public partial class StreamFlixController
         var isLocalLan = StreamFlixSessionService.IsLocalLanRequest(HttpContext, config.TreatTailscaleAsLocalLan);
         if (!isAdmin && !isLocalLan && !StreamFlixStartupTask.HasRemoteAccessCompat(user))
         {
+            LogFail2BanAuthDenied(user.Username ?? username, config);
             return StatusCode(403, new
             {
                 verified = false,
@@ -1076,7 +1085,7 @@ public partial class StreamFlixController
             return BadRequest(new { verified = false, errorCode = StreamFlixErrorCodes.InvalidCredentials, message = "Username or password exceeds maximum allowed length." });
         }
 
-        var remoteIp = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
+        var remoteIp = StreamFlixSessionService.GetTrustedClientIp(HttpContext, config.TreatTailscaleAsLocalLan);
         var lockKey = "adm|" + StreamFlixSessionService.GetRateLimitClientKey(HttpContext);
         var targetLockKey = "adm_target|" + username.ToLowerInvariant();
         if (StreamFlixSessionService.IsLoginLockedOut(lockKey, out var retryAfter)
@@ -1104,6 +1113,7 @@ public partial class StreamFlixController
         {
             StreamFlixSessionService.RegisterLoginFailure(lockKey);
             StreamFlixSessionService.RegisterLoginFailure(targetLockKey);
+            LogFail2BanAuthDenied(username, config);
             return StatusCode(401, new
             {
                 verified = false,
@@ -1117,6 +1127,7 @@ public partial class StreamFlixController
         {
             StreamFlixSessionService.RegisterLoginFailure(lockKey);
             StreamFlixSessionService.RegisterLoginFailure(targetLockKey);
+            LogFail2BanAuthDenied(user.Username ?? username, config);
             _logger.LogWarning("StreamFlix: denied Admin Sign-In attempt for non-administrator Jellyfin user '{Username}'.", user.Username);
             return StatusCode(403, new
             {
@@ -1670,6 +1681,7 @@ public partial class StreamFlixController
                 var who = !string.IsNullOrWhiteSpace(identity.Email)
                     ? identity.Email
                     : (!string.IsNullOrWhiteSpace(identity.Username) ? identity.Username : identity.Subject);
+                LogFail2BanAuthDenied(who, config);
                 var denyMsg = $"{who} isn't on the approved OIDC allowlist for this StreamFlix server. Ask the owner to add it in Dashboard → Plugins → StreamFlix.";
                 StreamFlixOidcService.StoreCompletedFlow(statePayload.StateId, null, denyMsg);
                 if (statePayload.DesktopRelay)

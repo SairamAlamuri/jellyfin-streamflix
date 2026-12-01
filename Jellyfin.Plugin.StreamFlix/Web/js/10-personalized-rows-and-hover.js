@@ -724,18 +724,22 @@
 
     function applyBrandAccentTheme() {
         var accentHex = sanitizeHexColor((state.config && state.config.customAccentColor) || '#E50914', '#E50914');
-        if (state.brandAccentSig === accentHex) {
+        var root = document.documentElement;
+        var rgb = hexToRgb(accentHex) || [229, 9, 20];
+        var accentInk = relativeLuminance(rgb) > 0.45 ? '#0a0a0a' : '#ffffff';
+        if (state.brandAccentSig === accentHex && (!root.style || typeof root.style.getPropertyValue !== 'function' || root.style.getPropertyValue('--bfx-accent') === accentHex)) {
             return;
         }
         state.brandAccentSig = accentHex;
-        var root = document.documentElement;
-        var rgb = hexToRgb(accentHex) || [229, 9, 20];
         var brighten = rgb.map(function (v) { return Math.min(255, Math.round(v + (255 - v) * 0.12)); });
         var hoverHex = '#' + brighten.map(function (v) { return ('0' + v.toString(16)).slice(-2); }).join('');
         var softRgba = 'rgba(' + rgb.join(', ') + ', 0.22)';
         root.style.setProperty('--streamflix-red', accentHex);
         root.style.setProperty('--streamflix-red-hover', hoverHex);
         root.style.setProperty('--streamflix-red-soft', softRgba);
+        root.style.setProperty('--bfx-accent', accentHex);
+        root.style.setProperty('--bfx-accent-rgb', rgb.join(', '));
+        root.style.setProperty('--bfx-accent-ink', accentInk);
         root.style.setProperty('--accent', accentHex);
         root.style.setProperty('--deftraback', softRgba);
         root.style.setProperty('--theme-primary-color', accentHex);
@@ -752,17 +756,15 @@
         var root = document.documentElement;
         var rgb = hexToRgb(color);
         if (!rgb) {
-            root.style.removeProperty('--bfx-accent');
-            root.style.removeProperty('--bfx-accent-rgb');
-            root.style.removeProperty('--bfx-accent-ink');
+            root.style.removeProperty('--bfx-profile-avatar-color');
+            root.style.removeProperty('--bfx-profile-avatar-rgb');
             return;
         }
         var lum = relativeLuminance(rgb);
         var lift = lum < 0.06 ? 0.45 : (lum < 0.12 ? 0.25 : 0);
         rgb = rgb.map(function (v) { return Math.round(v + (255 - v) * lift); });
-        root.style.setProperty('--bfx-accent', 'rgb(' + rgb.join(', ') + ')');
-        root.style.setProperty('--bfx-accent-rgb', rgb.join(', '));
-        root.style.setProperty('--bfx-accent-ink', relativeLuminance(rgb) > 0.45 ? '#0a0a0a' : '#ffffff');
+        root.style.setProperty('--bfx-profile-avatar-color', 'rgb(' + rgb.join(', ') + ')');
+        root.style.setProperty('--bfx-profile-avatar-rgb', rgb.join(', '));
     }
 
     function buildHubSkeletonHtml() {

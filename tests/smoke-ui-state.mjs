@@ -1743,7 +1743,46 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
         for (const requiredCode of ['SF-BOOT-001', 'SF-AUTH-101', 'SF-OIDC-208', 'SF-PIN-312', 'SF-SEERR-402', 'SF-UI-801']) {
             assert.match(errorDocsMd, new RegExp('^##\\s+' + requiredCode + '\\b', 'm'), 'docs/ERROR_CODES.md must include heading anchor for ' + requiredCode);
         }
-        console.log('[PASS] v1.0.6-rc.2 Hero Unpaused Autoplay, OIDC GA, GitHub Error Docs, Quota Eviction, AbortController Epochs & UI Fault Boundaries verified');
+        assert.match(combinedJs, /data-ep-watched-id="/, 'Series Detail Modal episode rows must expose per-episode watched/unwatched toggle buttons (#27)');
+        assert.match(combinedJs, /id="streamflix-modal-season-watched-btn"/, 'Series Detail Modal must expose per-season watched/unwatched toggle button (#27)');
+        assert.match(combinedJs, /class="streamflix-ep-watched-badge"/, 'Watched episode rows must display a watched checkmark badge on episode thumbnails (#27)');
+
+        // 10. v1.0.6-rc.3 checks: GitHub Issues #28 through #37
+        const css06 = fs.readFileSync(path.join(cssDir, '06-login-top10-and-detail-modal.css'), 'utf8');
+        const css07 = fs.readFileSync(path.join(cssDir, '07-guest-passes-seerr-and-devices.css'), 'utf8');
+        // #28: Native app MUI back arrow + corner brand shift
+        assert.match(css07, /ArrowBackIcon[\s\S]*?#bfx-fixed-corner-brand[\s\S]*?left:\s*64px\s*!important/, 'Native app MUI ArrowBackIcon must shift #bfx-fixed-corner-brand to left: 64px (#28)');
+        assert.match(css07, /z-index:\s*9991\s*!important/, 'Native app MUI ArrowBackIcon button must sit above corner brand at z-index 9991 (#28)');
+        assert.match(combinedJs, /function syncNativeAppMuiBackButtonState\b/, 'JS fallback class sync for MUI ArrowBackIcon must be defined (#28)');
+        // #29: Unified 16.5px legacy checkboxes & wrapped mobile labels
+        assert.match(css08, /\.emby-checkbox-label:not\(\.hide\)\s*>\s*\.checkboxOutline\s*\{[\s\S]*?width:\s*16\.5px\s*!important/, 'Legacy .emby-checkbox must use 16.5px box (#29)');
+        assert.match(css08, /height:\s*auto\s*!important;\s*min-height:\s*38px\s*!important;\s*padding:\s*8px\s+12px\s+8px\s+46px\s*!important/, 'Settings checkbox labels must grow with wrapped text instead of overlapping descriptions (#29)');
+        // #30: Subtitles trailing checkbox card merge
+        assert.match(css08, /form\s*>\s*\.verticalSection:not\(\.hide\)\s*\+\s*\.checkboxContainer:not\(\.hide\)::before/, 'Trailing sibling .checkboxContainer on Subtitles settings must visually merge into .verticalSection card (#30)');
+        assert.match(combinedJs, /function syncSubpageTrailingSectionCheckboxes\b/, 'JS fallback class sync for trailing section checkboxes must be defined (#30)');
+        // #31: Touch bottom-sheet <select> picker
+        assert.match(combinedJs, /function installTouchSelectBottomSheetInterceptor\b/, 'Coarse-pointer <select> bottom-sheet interceptor must be installed (#31)');
+        assert.match(combinedJs, /function openStreamFlixSelectBottomSheet\b/, 'StreamFlix dark bottom-sheet <select> dialog builder must be defined (#31)');
+        assert.match(css08, /\.bfx-touch-select-sheet\s*\{/, 'Bottom-sheet <select> picker styles must be present (#31)');
+        // #32: Brand accent isolation (profile avatar color must NEVER hijack --bfx-accent) + red window header icon
+        assert.doesNotMatch(combinedJs, /function applyProfileAccent[\s\S]{0,650}setProperty\('--bfx-accent'/, 'applyProfileAccent must NEVER overwrite --bfx-accent with the profile avatar color (#32)');
+        assert.match(combinedJs, /root\.style\.setProperty\('--bfx-accent',\s*accentHex\)/, 'applyBrandAccentTheme must bind --bfx-accent to StreamFlix red / custom brand accent (#32)');
+        assert.match(css08, /\.bfx-cs-head-ico\s*\{[\s\S]*?rgba\(229,\s*9,\s*20,\s*0\.16\)/, 'Modal header icon tile (.bfx-cs-head-ico) must use StreamFlix red instead of sky/indigo (#32)');
+        // #33: Selected visual preset checkbox swatch
+        assert.match(css06, /\.bfx-preset-tile\.is-active\s+\.bfx-preset-swatch\s*\{[\s\S]*?viewBox='0 0 24 24'/, 'Selected visual preset swatch must render as a StreamFlix-red checked square (#33)');
+        // #34: StreamFlix modal 16.5px flex:none checkboxes
+        assert.match(css08, /body\.bfx-active\s+\.streamflix-modal\s+input\[type="checkbox"\][\s\S]*?flex:\s*none\s*!important;[\s\S]*?width:\s*16\.5px\s*!important/, 'StreamFlix modal checkboxes must be fixed 16.5px flex:none boxes (#34)');
+        // #35: Modal action ghost buttons match Save button (6px radius, 11px 24px, 14px)
+        assert.match(css08, /body\.bfx-active\s+\.streamflix-modal-actions\s+\.streamflix-ghost-btn:not\(\.hide\)\s*\{[\s\S]*?border-radius:\s*6px\s*!important;[\s\S]*?padding:\s*11px\s+24px\s*!important/, 'Modal action ghost buttons must match Save button 6px corners and 11px 24px padding (#35)');
+        // #36: Rounded-rectangle top bar matching Hero buttons (12px / 8px)
+        assert.match(css03, /\.streamflix-FilterPills\s*\{[\s\S]*?border-radius:\s*12px;/, 'Top-bar .streamflix-FilterPills must use 12px rounded-rectangle corners (#36)');
+        assert.match(css03, /\.streamflix-pill\s*\{[\s\S]*?border-radius:\s*8px;/, 'Top-bar .streamflix-pill tabs must use nested 8px corners (#36)');
+        assert.match(css06, /body:not\(\.bfx-tv-mode\)\s+#streamflix-surprise-btn\s*\{[\s\S]*?border-radius:\s*12px;/, 'Top-bar #streamflix-surprise-btn must use 12px corners (#36)');
+        // #37: Admin pages Save button & centered 16.5px legacy checkboxes
+        assert.match(css08, /body\.bfx-admin-route\s+\.MuiButton-containedPrimary:not\(\.Mui-disabled\)/, 'Admin routes must style primary MUI and .button-submit buttons in StreamFlix red (#37)');
+        assert.match(css08, /body\.bfx-admin-route\s+\.emby-checkbox-label:not\(\.hide\)\s*>\s*\.checkboxOutline/, 'Admin routes must style legacy .emby-checkbox controls as centered 16.5px StreamFlix checkboxes (#37)');
+
+        console.log('[PASS] v1.0.6-rc.3 Fail2Ban + Nginx IP Safety & All 11 GitHub Issues (#27 through #37) verified');
     }
 }
 

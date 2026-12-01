@@ -1240,6 +1240,7 @@ public partial class StreamFlixController
         {
             StreamFlixSessionService.RegisterPinFailure(lockKey);
             StreamFlixSessionService.RegisterPinTargetFailure(profile.Id);
+            LogFail2BanAuthDenied("pin:" + profile.Name);
             return StatusCode(403, new { code = "pin_invalid", message = "Incorrect PIN. Please try again." });
         }
 
@@ -1287,6 +1288,7 @@ public partial class StreamFlixController
         {
             StreamFlixSessionService.RegisterPinFailure(lockKey);
             StreamFlixSessionService.RegisterPinTargetFailure(targetKey);
+            LogFail2BanAuthDenied("adult-pin", config);
             return StatusCode(403, new { code = "pin_invalid", message = "Incorrect adult PIN. Please try again." });
         }
 

@@ -9,6 +9,30 @@
     "imageUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/main/Jellyfin.Plugin.StreamFlix/thumb.png",
     "versions": [
       {
+        "version": "1.0.0.5",
+        "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- v1.0.6-rc.3 (1.0.0.5 — StreamFlix 1.0-dev Pre-Release): Add native Jellyfin fail2ban log compatibility ('Authentication request for {Name} has been denied (IP: {IP}).') with Nginx/reverse-proxy trusted X-Forwarded-For / X-Real-IP / Forwarded extraction, spoofed WAN header rejection, log-injection sanitization, and strict loopback (127.0.0.1 / ::1) lockout suppression; and resolve all 11 open GitHub issues (#27–#37): per-episode & per-season watched/unwatched toggles (#27), native Android/iOS MUI ArrowBackIcon + corner brand alignment (#28), unified 16.5px settings checkboxes & non-overlapping wrapped mobile labels (#29), Subtitles trailing burn-in checkbox card merge (#30), touch bottom-sheet <select> picker (#31), StreamFlix red accent isolation from profile avatar colors & red modal header icon (#32), checked visual preset colour swatch (#33), fixed 16.5px StreamFlix modal checkboxes (#34), matched 6px modal action ghost buttons (#35), rounded-rectangle 12px/8px top bar matching Hero buttons (#36), and StreamFlix-red Save buttons & centered 16.5px checkboxes on admin routes (#37).",
+        "targetAbi": "12.0.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/dev/dist/Jellyfin.Plugin.StreamFlix_1.0.0.5_12.0.0.zip",
+        "checksum": "806a6a5be34528d88d82d4860c6631aa",
+        "timestamp": "2026-12-01T03:28:11Z"
+      },
+      {
+        "version": "1.0.0.5",
+        "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- v1.0.6-rc.3 (1.0.0.5 — StreamFlix 1.0-dev Pre-Release): Add native Jellyfin fail2ban log compatibility ('Authentication request for {Name} has been denied (IP: {IP}).') with Nginx/reverse-proxy trusted X-Forwarded-For / X-Real-IP / Forwarded extraction, spoofed WAN header rejection, log-injection sanitization, and strict loopback (127.0.0.1 / ::1) lockout suppression; and resolve all 11 open GitHub issues (#27–#37): per-episode & per-season watched/unwatched toggles (#27), native Android/iOS MUI ArrowBackIcon + corner brand alignment (#28), unified 16.5px settings checkboxes & non-overlapping wrapped mobile labels (#29), Subtitles trailing burn-in checkbox card merge (#30), touch bottom-sheet <select> picker (#31), StreamFlix red accent isolation from profile avatar colors & red modal header icon (#32), checked visual preset colour swatch (#33), fixed 16.5px StreamFlix modal checkboxes (#34), matched 6px modal action ghost buttons (#35), rounded-rectangle 12px/8px top bar matching Hero buttons (#36), and StreamFlix-red Save buttons & centered 16.5px checkboxes on admin routes (#37).",
+        "targetAbi": "10.11.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/dev/dist/Jellyfin.Plugin.StreamFlix_1.0.0.5_10.11.0.zip",
+        "checksum": "a6349761524c27c363fea3ba9f10599b",
+        "timestamp": "2026-12-01T03:28:11Z"
+      },
+      {
+        "version": "1.0.0.5",
+        "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- v1.0.6-rc.3 (1.0.0.5 — StreamFlix 1.0-dev Pre-Release): Add native Jellyfin fail2ban log compatibility ('Authentication request for {Name} has been denied (IP: {IP}).') with Nginx/reverse-proxy trusted X-Forwarded-For / X-Real-IP / Forwarded extraction, spoofed WAN header rejection, log-injection sanitization, and strict loopback (127.0.0.1 / ::1) lockout suppression; and resolve all 11 open GitHub issues (#27–#37): per-episode & per-season watched/unwatched toggles (#27), native Android/iOS MUI ArrowBackIcon + corner brand alignment (#28), unified 16.5px settings checkboxes & non-overlapping wrapped mobile labels (#29), Subtitles trailing burn-in checkbox card merge (#30), touch bottom-sheet <select> picker (#31), StreamFlix red accent isolation from profile avatar colors & red modal header icon (#32), checked visual preset colour swatch (#33), fixed 16.5px StreamFlix modal checkboxes (#34), matched 6px modal action ghost buttons (#35), rounded-rectangle 12px/8px top bar matching Hero buttons (#36), and StreamFlix-red Save buttons & centered 16.5px checkboxes on admin routes (#37).",
+        "targetAbi": "10.9.0.0",
+        "sourceUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/dev/dist/Jellyfin.Plugin.StreamFlix_1.0.0.5_10.9.0.zip",
+        "checksum": "ed37f98cfb714368370f1c6b30042701",
+        "timestamp": "2026-12-01T03:28:11Z"
+      },
+      {
         "version": "1.0.0.4",
         "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- v1.0.6-rc.2 (1.0.0.4 — StreamFlix 1.0-dev Pre-Release): Fix Slide 1 Hero Billboard trailer starting paused and remove all Hero pause/unpause UI, graduate Custom OpenID Connect (OIDC) out of Beta, externalize all SF-* error code guides to docs/ERROR_CODES.md on GitHub with direct redirects, and ship 13 stability & security upgrades: durable atomic .tmp + Flush(true) + File.Move writes with 0600 backup permissions, salted PBKDF2-SHA256 profile PIN hashing with transparent migration, instant Jellyfin session revocation on profile policy changes, trusted-proxy header gating against WAN spoofing, socket-level SSRF/metadata IP blocking & 2 MB response caps, bounded server caches, explicit AllowSelfSignedSeerrCerts TLS opt-in, 250ms regex timeouts, 3-tier QuotaExceededError storage eviction with in-memory auth fallback, 12s AbortController timeouts & navigation-epoch cancellation, granular safeRenderBoundary UI fault isolation (SF-UI-801), strict URL/CSS scheme sanitization, 3.5s self-healing BootGuard recovery banner, and Node 24 GitHub Actions workflows.",
         "targetAbi": "12.0.0.0",

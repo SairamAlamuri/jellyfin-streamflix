@@ -134,6 +134,82 @@
         } catch (e) {}
     }
 
+    var tvPairConfirmModalOpen = false;
+
+    function openTvPairConfirmModal(code) {
+        if (tvPairConfirmModalOpen || typeof openModal !== 'function') {
+            return Promise.resolve(null);
+        }
+        tvPairConfirmModalOpen = true;
+        return new Promise(function (resolve) {
+            var settled = false;
+            var finish = function (val) {
+                if (settled) {
+                    return;
+                }
+                settled = true;
+                tvPairConfirmModalOpen = false;
+                resolve(val);
+            };
+            var safeCode = escapeHtml(code);
+            var m = openModal(''
+                + '<div style="text-align:center;padding:4px 0 8px;">'
+                + '  <h2 class="streamflix-modal-title" style="margin:0 0 8px;">Approve TV / Device Sign-In?</h2>'
+                + '  <p class="streamflix-modal-sub" style="margin:0 0 14px;">Only approve if you are looking at this exact pairing code on your TV or device right now:</p>'
+                + '  <div style="display:inline-block;padding:10px 20px;border-radius:10px;background:rgba(229,9,20,0.14);border:1px solid rgba(229,9,20,0.45);font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:24px;font-weight:800;letter-spacing:0.14em;color:#fff;margin-bottom:14px;">' + safeCode + '</div>'
+                + '  <div id="bfx-tvpair-confirm-err" class="streamflix-pin-error" aria-live="assertive"></div>'
+                + '</div>'
+                + '<div class="streamflix-modal-actions" style="justify-content:space-between;margin-top:12px;">'
+                + '  <button type="button" class="streamflix-ghost-btn" id="bfx-tvpair-confirm-cancel">Cancel</button>'
+                + '  <button type="button" class="streamflix-btn-primary" id="bfx-tvpair-confirm-approve">Unlock Device (' + safeCode + ')</button>'
+                + '</div>', {
+                className: 'streamflix-modal-pin',
+                onClose: function () {
+                    finish(null);
+                }
+            });
+            var modal = m.modal;
+            var cancelBtn = modal.querySelector('#bfx-tvpair-confirm-cancel');
+            var approveBtn = modal.querySelector('#bfx-tvpair-confirm-approve');
+            var errEl = modal.querySelector('#bfx-tvpair-confirm-err');
+            var busy = false;
+            cancelBtn.addEventListener('click', function () {
+                m.close();
+            });
+            approveBtn.addEventListener('click', function () {
+                if (busy) {
+                    return;
+                }
+                busy = true;
+                approveBtn.disabled = true;
+                apiFetch('/StreamFlix/Auth/TvPair/Approve', {
+                    method: 'POST',
+                    keepalive: true,
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ code: code })
+                }).then(function (res) {
+                    if (res && res.ok) {
+                        showToast('Device (' + (res.code || code) + ') unlocked! Pick who\'s watching on your screen.', 'success', 4500);
+                        m.close();
+                        finish(res);
+                        return;
+                    }
+                    busy = false;
+                    approveBtn.disabled = false;
+                    if (errEl) {
+                        errEl.textContent = (res && res.message) || 'Pairing code expired or invalid.';
+                    }
+                }).catch(function (err) {
+                    busy = false;
+                    approveBtn.disabled = false;
+                    if (errEl) {
+                        errEl.textContent = (err && err.message) || 'Pairing code expired or could not be approved.';
+                    }
+                });
+            });
+        });
+    }
+
     function completePendingTvPairApprovalIfAny() {
         var code = '';
         try {
@@ -162,19 +238,8 @@
             return Promise.resolve(null);
         }
         clearStoredTvPairPending();
-        return apiFetch('/StreamFlix/Auth/TvPair/Approve', {
-            method: 'POST',
-            keepalive: true,
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ code: code })
-        }).then(function (res) {
-            if (res && res.ok) {
-                showToast('TV (' + (res.code || code) + ') unlocked! Pick who\'s watching on your TV.', 'success', 4500);
-            }
-            return res;
-        }).catch(function () {
-            return null;
-        });
+        // SEC-01: Never auto-approve a ?tvpair= URL parameter silently — require explicit user confirmation!
+        return openTvPairConfirmModal(code);
     }
 
     var tvPairPollTimer = null;

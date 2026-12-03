@@ -70,14 +70,15 @@
         }
     }
 
-    function saveKidsExitSession(adultPin) {
+    function saveKidsExitSession(exitToken) {
         if (!state.activeProfile || !state.activeProfile.id) {
             return;
         }
         try {
+            // SEC-05: Never persist plaintext adult PIN digits in Web Storage; store only an opaque server-signed exit token
             sessionStorage.setItem(KIDS_UNLOCK_SESSION_KEY, JSON.stringify({
                 profileId: state.activeProfile.id,
-                adultPin: String(adultPin || ''),
+                exitToken: String(exitToken || ''),
                 ts: Date.now()
             }));
         } catch (e) {}
@@ -431,12 +432,13 @@
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ pin: pinVal })
-                }).then(function () {
-                    saveKidsExitSession(pinVal);
+                }).then(function (res) {
+                    var exitTok = (res && res.kidsExitToken) ? String(res.kidsExitToken) : '';
+                    saveKidsExitSession(exitTok);
                     settled = true;
                     m.close();
                     syncKidsModeChrome();
-                    resolve({ verified: true, adultPin: pinVal });
+                    resolve({ verified: true, adultPin: exitTok || pinVal });
                 }).catch(function (err) {
                     busy = false;
                     submitBtn.disabled = false;
@@ -574,7 +576,7 @@
         if (!initialError) {
             var cached = getValidKidsExitSession();
             if (cached) {
-                return Promise.resolve({ verified: true, adultPin: cached.adultPin || '' });
+                return Promise.resolve({ verified: true, adultPin: cached.exitToken || '' });
             }
         }
         var hasAdultPin = Boolean(state.config && state.config.hasAnyAdultPin);

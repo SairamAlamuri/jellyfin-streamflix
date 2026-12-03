@@ -1313,4 +1313,49 @@ public class StreamFlixCoreTests
         Assert.InRange(retryAfterChurn, 1, 61);
         StreamFlixController.ResetClientApiRateLimiterForTests();
     }
+
+    [Fact]
+    public void UrlOriginGuard_HasSameUrlOrigin_EnforcesExactSchemeHostAndPort()
+    {
+        Assert.True(StreamFlixController.HasSameUrlOrigin("http://192.168.1.50:5055", "http://192.168.1.50:5055/"));
+        Assert.True(StreamFlixController.HasSameUrlOrigin("https://SEERR.EXAMPLE.COM/api", "https://seerr.example.com:443/other"));
+
+        // Different host, scheme, or port must NEVER match (prevents forwarding __KEEP__ secrets cross-host)
+        Assert.False(StreamFlixController.HasSameUrlOrigin("https://seerr.example.com", "https://attacker.example.com"));
+        Assert.False(StreamFlixController.HasSameUrlOrigin("https://seerr.example.com", "http://seerr.example.com"));
+        Assert.False(StreamFlixController.HasSameUrlOrigin("http://192.168.1.50:5055", "http://192.168.1.50:5056"));
+        Assert.False(StreamFlixController.HasSameUrlOrigin(string.Empty, "https://seerr.example.com"));
+    }
+
+    [Fact]
+    public void RateLimitIp_NormalizeIpForRateLimitKey_AggregatesGlobalIpv6ToSlash64()
+    {
+        var ipv6A = System.Net.IPAddress.Parse("2001:db8:abcd:1234:1111:2222:3333:4444");
+        var ipv6B = System.Net.IPAddress.Parse("2001:db8:abcd:1234:ffff:eeee:dddd:cccc");
+        var keyA = StreamFlixSessionService.NormalizeIpForRateLimitKey(ipv6A);
+        var keyB = StreamFlixSessionService.NormalizeIpForRateLimitKey(ipv6B);
+        Assert.Equal("2001:db8:abcd:1234::/64", keyA);
+        Assert.Equal(keyA, keyB);
+
+        var ipv4 = System.Net.IPAddress.Parse("203.0.113.42");
+        Assert.Equal("203.0.113.42", StreamFlixSessionService.NormalizeIpForRateLimitKey(ipv4));
+    }
+
+    [Fact]
+    public void ProfileIdValidator_AndEmbeddedConfigPageAssembler_AreValid()
+    {
+        Assert.True(Plugin.IsSafeProfileId("streamflix_0123456789abcdef"));
+        Assert.True(Plugin.IsSafeProfileId("owner-1"));
+        Assert.False(Plugin.IsSafeProfileId("../etc/passwd"));
+        Assert.False(Plugin.IsSafeProfileId("bad/id"));
+        Assert.False(Plugin.IsSafeProfileId("bad id"));
+        Assert.False(Plugin.IsSafeProfileId(string.Empty));
+
+        var assembledCfg = Plugin.GetEmbeddedConfigPageBundle().Text;
+        Assert.False(string.IsNullOrWhiteSpace(assembledCfg));
+        Assert.DoesNotContain("/*__STREAMFLIX_CONFIG_CSS__*/", assembledCfg, StringComparison.Ordinal);
+        Assert.DoesNotContain("/*__STREAMFLIX_CONFIG_JS__*/", assembledCfg, StringComparison.Ordinal);
+        Assert.Contains("id=\"StreamFlixConfigPage\"", assembledCfg, StringComparison.Ordinal);
+        Assert.Contains("buildAdminPayloadFromForm", assembledCfg, StringComparison.Ordinal);
+    }
 }

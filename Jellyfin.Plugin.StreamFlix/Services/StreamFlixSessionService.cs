@@ -700,7 +700,37 @@ public static class StreamFlixSessionService
     /// for public/external connections (preventing header spoofing), and sub-keys on the rightmost external forwarded IP
     /// when Jellyfin sits behind a localhost, Docker bridge, or LAN reverse proxy.
     /// </summary>
+    /// <summary>
+    /// Normalizes a rate-limit IP key: maps IPv4-mapped IPv6 to IPv4, and aggregates global IPv6 addresses to their /64 prefix
+    /// so residential /64 address rotation cannot bypass brute-force or API rate limits.
+    /// </summary>
+    public static string NormalizeIpForRateLimitKey(IPAddress rawIp)
+    {
+        var ip = rawIp.IsIPv4MappedToIPv6 ? rawIp.MapToIPv4() : rawIp;
+        if (ip.AddressFamily == AddressFamily.InterNetworkV6 && !IPAddress.IsLoopback(ip))
+        {
+            var b = ip.GetAddressBytes();
+            if (b.Length == 16 && (b[0] & 0xe0) == 0x20) // Global unicast 2000::/3 -> mask to /64
+            {
+                for (var i = 8; i < 16; i++)
+                {
+                    b[i] = 0;
+                }
+
+                return new IPAddress(b) + "/64";
+            }
+        }
+
+        return ip.ToString();
+    }
+
     public static string GetRateLimitClientKey(HttpContext? httpContext)
+    {
+        var allowTailscale = Plugin.Instance?.Configuration?.TreatTailscaleAsLocalLan ?? true;
+        return GetRateLimitClientKey(httpContext, allowTailscale);
+    }
+
+    public static string GetRateLimitClientKey(HttpContext? httpContext, bool allowTailscaleCgnat)
     {
         var remoteIp = httpContext?.Connection?.RemoteIpAddress;
         if (remoteIp == null)
@@ -709,9 +739,9 @@ public static class StreamFlixSessionService
         }
 
         var normalizedRemote = remoteIp.IsIPv4MappedToIPv6 ? remoteIp.MapToIPv4() : remoteIp;
-        if (!IsPrivateOrLoopbackIp(normalizedRemote))
+        if (!IsPrivateOrLoopbackIp(normalizedRemote, allowTailscaleCgnat))
         {
-            return normalizedRemote.ToString();
+            return NormalizeIpForRateLimitKey(normalizedRemote);
         }
 
         var headers = httpContext!.Request.Headers;
@@ -728,9 +758,9 @@ public static class StreamFlixSessionService
                 }
 
                 var normHop = hopIp.IsIPv4MappedToIPv6 ? hopIp.MapToIPv4() : hopIp;
-                if (!IsPrivateOrLoopbackIp(normHop))
+                if (!IsPrivateOrLoopbackIp(normHop, allowTailscaleCgnat))
                 {
-                    return normalizedRemote + "|" + normHop;
+                    return normalizedRemote + "|" + NormalizeIpForRateLimitKey(normHop);
                 }
 
                 fallbackPrivate ??= normHop;
@@ -749,16 +779,16 @@ public static class StreamFlixSessionService
             if (parts.Length > 0 && IPAddress.TryParse(StripOptionalPort(parts[^1]), out var fwdIp))
             {
                 var normFwd = fwdIp.IsIPv4MappedToIPv6 ? fwdIp.MapToIPv4() : fwdIp;
-                return normalizedRemote + "|" + normFwd;
+                return normalizedRemote + "|" + NormalizeIpForRateLimitKey(normFwd);
             }
         }
 
         if (fallbackPrivate != null)
         {
-            return normalizedRemote + "|" + fallbackPrivate;
+            return normalizedRemote + "|" + NormalizeIpForRateLimitKey(fallbackPrivate);
         }
 
-        return normalizedRemote.ToString();
+        return NormalizeIpForRateLimitKey(normalizedRemote);
     }
 
     /// <summary>

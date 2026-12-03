@@ -6,7 +6,7 @@ StreamFlix publishes security updates on the latest stable release (`main` branc
 
 | Version | Channel | Supported |
 | :--- | :--- | :--- |
-| **`1.0.x` (`>= v1.0.6-rc.8`)** | `1.0-dev` Pre-Release (`dev`) | ✅ Supported |
+| **`1.0.x` (`>= v1.0.6-rc.9`)** | `1.0-dev` Pre-Release (`dev`) | ✅ Supported |
 | **`>= 0.9.10.4`** | Stable (`main`) | ✅ Supported |
 | **`< 0.9.10.0`** | Legacy | ❌ Upgrade to latest release |
 

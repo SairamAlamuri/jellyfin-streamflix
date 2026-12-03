@@ -61,6 +61,8 @@ public partial class StreamFlixController
         {
             AutomaticDecompression = DecompressionMethods.All,
             AllowAutoRedirect = true,
+            MaxAutomaticRedirections = 2,
+            UseCookies = false,
             PooledConnectionLifetime = TimeSpan.FromMinutes(10),
             ConnectCallback = StreamFlixSessionService.ConnectSafeExternalSocketAsync,
         };

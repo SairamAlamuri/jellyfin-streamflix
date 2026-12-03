@@ -33,12 +33,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
       - name: Setup .NET 8.0, 9.0 & 10.0 SDKs
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           dotnet-version: |
             8.0.x
@@ -115,15 +115,20 @@ jobs:
               ("10.9.0.0",  "10.9.0",  "Build for Jellyfin 10.9 - 10.10 (.NET 8)."),
           ]
 
+          parts = version.split(".")
+          custom_tag = os.environ.get("RELEASE_TAG", "").strip()
+          tag = custom_tag if custom_tag else ("v" + ".".join(parts[:3] if len(parts) == 4 and parts[3] == "0" else parts))
+
           new_entries = []
           for abi, suffix, label in targets:
-              zip_rel = f"dist/Jellyfin.Plugin.StreamFlix_{version}_{suffix}.zip"
+              zip_name = f"Jellyfin.Plugin.StreamFlix_{version}_{suffix}.zip"
+              zip_rel = f"dist/{zip_name}"
               md5 = hashlib.md5(pathlib.Path(zip_rel).read_bytes()).hexdigest()
               new_entries.append({
                   "version": version,
                   "changelog": f"{label}\n\n{changelog}",
                   "targetAbi": abi,
-                  "sourceUrl": f"https://raw.githubusercontent.com/{repo}/main/{zip_rel}",
+                  "sourceUrl": f"https://github.com/{repo}/releases/download/{tag}/{zip_name}",
                   "checksum": md5,
                   "timestamp": timestamp,
               })
@@ -150,13 +155,13 @@ jobs:
           print(f"Updated manifest.json with {len(merged)} entries (latest: {version}).")
           PY
 
-      - name: Commit Packaged Plugin Zips & Updated manifest.json
+      - name: Commit Updated manifest.json
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A dist/ manifest.json
+          git add manifest.json
           if ! git diff --cached --quiet; then
-            git commit -m "chore(release): build v${PLUGIN_VERSION} plugin packages and update manifest.json [skip ci]"
+            git commit -m "chore(release): update manifest.json for v${PLUGIN_VERSION} [skip ci]"
             git push origin HEAD:main
           fi
 

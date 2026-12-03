@@ -62,6 +62,8 @@ public partial class StreamFlixController : ControllerBase
 
     private static readonly HttpClient HttpClient = new(new SocketsHttpHandler
     {
+        AllowAutoRedirect = false,
+        UseCookies = false,
         PooledConnectionLifetime = TimeSpan.FromMinutes(10),
         ConnectTimeout = TimeSpan.FromSeconds(5),
         ConnectCallback = StreamFlixSessionService.ConnectSafeExternalSocketAsync,
@@ -511,6 +513,7 @@ public partial class StreamFlixController : ControllerBase
                 config.HomeHiddenRows = NormalizeHomeRowIds(request.HomeHiddenRows);
             }
 
+            var prevOidcIssuer = config.OidcIssuerUrl ?? string.Empty;
             config.EnableCustomOidc = request.EnableCustomOidc;
             var oidcName = (request.OidcProviderName ?? string.Empty).Trim();
             config.OidcProviderName = oidcName.Length > 32 ? oidcName.Substring(0, 32).Trim() : oidcName;
@@ -525,6 +528,13 @@ public partial class StreamFlixController : ControllerBase
             {
                 config.OidcClientSecret = request.OidcClientSecret.Trim();
             }
+            else if (!string.IsNullOrWhiteSpace(prevOidcIssuer)
+                && !string.IsNullOrWhiteSpace(config.OidcIssuerUrl)
+                && !HasSameUrlOrigin(prevOidcIssuer, config.OidcIssuerUrl))
+            {
+                // SEC-04: Never retain a stored client secret across an OIDC issuer origin change unless re-supplied
+                config.OidcClientSecret = string.Empty;
+            }
 
             config.OidcRequireAllowlist = request.OidcRequireAllowlist;
             if (request.ApprovedOidcUsers != null)
@@ -536,6 +546,7 @@ public partial class StreamFlixController : ControllerBase
                     .ToList();
             }
 
+            var prevSeerrUrl = config.SeerrUrl ?? string.Empty;
             config.EnableSeerr = request.EnableSeerr;
             config.SeerrUrl = StreamFlixSeerrService.NormalizeBaseUrl(request.SeerrUrl);
             if (request.ClearSeerrApiKey)
@@ -546,6 +557,13 @@ public partial class StreamFlixController : ControllerBase
                 && !string.Equals(request.SeerrApiKey.Trim(), "__KEEP__", StringComparison.Ordinal))
             {
                 config.SeerrApiKey = request.SeerrApiKey.Trim();
+            }
+            else if (!string.IsNullOrWhiteSpace(prevSeerrUrl)
+                && !string.IsNullOrWhiteSpace(config.SeerrUrl)
+                && !HasSameUrlOrigin(prevSeerrUrl, config.SeerrUrl))
+            {
+                // SEC-04: Never retain a stored Seerr API key across a target server origin change unless re-supplied
+                config.SeerrApiKey = string.Empty;
             }
 
             config.SeerrAllowKids = request.SeerrAllowKids;
@@ -1212,6 +1230,19 @@ public partial class StreamFlixController : ControllerBase
             .Select(id => id!.Trim().ToLowerInvariant())
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .ToList();
+    }
+
+    internal static bool HasSameUrlOrigin(string? urlA, string? urlB)
+    {
+        if (!Uri.TryCreate((urlA ?? string.Empty).Trim(), UriKind.Absolute, out var a)
+            || !Uri.TryCreate((urlB ?? string.Empty).Trim(), UriKind.Absolute, out var b))
+        {
+            return false;
+        }
+
+        return string.Equals(a.Scheme, b.Scheme, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(a.DnsSafeHost, b.DnsSafeHost, StringComparison.OrdinalIgnoreCase)
+            && a.Port == b.Port;
     }
 
     private void SetNoStoreSecurityHeaders()

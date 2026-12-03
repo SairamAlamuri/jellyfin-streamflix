@@ -32,6 +32,7 @@ public static class StreamFlixSeerrService
     private static readonly HttpClient SeerrHttp = new(new SocketsHttpHandler
     {
         AllowAutoRedirect = false,
+        UseCookies = false,
         AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
         PooledConnectionLifetime = TimeSpan.FromMinutes(2),
         PooledConnectionIdleTimeout = TimeSpan.FromSeconds(4), // Safely under Node.js 5s keepAliveTimeout
@@ -2045,7 +2046,7 @@ public static class StreamFlixSeerrService
                 req.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
             }
 
-            var resp = await SeerrHttp.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+            var resp = await SeerrHttp.SendAsync(req, HttpCompletionOption.ResponseContentRead, cancellationToken).ConfigureAwait(false);
             var code = (int)resp.StatusCode;
             if (code is not (301 or 302 or 303 or 307 or 308) || resp.Headers.Location == null || hop == 3)
             {

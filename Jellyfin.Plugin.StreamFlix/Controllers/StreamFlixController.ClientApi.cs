@@ -1213,12 +1213,7 @@ public partial class StreamFlixController
 
     private string ResolveClientRateKey(PluginConfiguration config)
     {
-        if (StreamFlixSessionService.TryResolveFail2BanClientIp(HttpContext, config.TreatTailscaleAsLocalLan, out var resolvedIp))
-        {
-            return resolvedIp;
-        }
-
-        return HttpContext?.Connection?.RemoteIpAddress?.ToString() ?? "local";
+        return StreamFlixSessionService.GetRateLimitClientKey(HttpContext, config.TreatTailscaleAsLocalLan);
     }
 
     internal static void ResetClientApiRateLimiterForTests()

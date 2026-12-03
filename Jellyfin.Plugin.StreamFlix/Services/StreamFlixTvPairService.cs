@@ -15,6 +15,8 @@ public static class StreamFlixTvPairService
     private static readonly ConcurrentDictionary<string, PendingTvPair> PairsById = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, string> PairIdByCode = new(StringComparer.OrdinalIgnoreCase);
     private static readonly object SyncLock = new();
+    private static int _globalFailedApproveCount;
+    private static DateTimeOffset _globalFailedWindowReset = DateTimeOffset.MinValue;
 
     public sealed record TvPairBeginResult(
         string PairId,
@@ -183,8 +185,21 @@ public static class StreamFlixTvPairService
         PruneExpired();
         lock (SyncLock)
         {
+            var now = DateTimeOffset.UtcNow;
+            if (_globalFailedWindowReset <= now)
+            {
+                _globalFailedApproveCount = 0;
+                _globalFailedWindowReset = now.AddMinutes(1);
+            }
+
+            if (_globalFailedApproveCount >= 30)
+            {
+                return false;
+            }
+
             if (!PairIdByCode.TryGetValue(norm, out var pid) || !PairsById.TryGetValue(pid, out var entry))
             {
+                _globalFailedApproveCount++;
                 return false;
             }
 

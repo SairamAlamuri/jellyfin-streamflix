@@ -32,6 +32,7 @@ public static class StreamFlixOidcService
     private static readonly HttpClient NoRedirectHttp = new(new SocketsHttpHandler
     {
         AllowAutoRedirect = false,
+        UseCookies = false,
         PooledConnectionLifetime = TimeSpan.FromMinutes(5),
         ConnectTimeout = TimeSpan.FromSeconds(6),
         ConnectCallback = StreamFlixSessionService.ConnectSafeExternalSocketAsync,

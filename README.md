@@ -20,7 +20,7 @@ Runs entirely inside your existing Jellyfin server (root `/` or any `/jellyfin` 
 </div>
 
 > [!NOTE]
-> **`1.0` Feature Freeze (`v1.0.6-rc.8`):** StreamFlix `1.0` is in **Feature Freeze**. All pre-`1.0` updates on `dev` focus strictly on **stability, compatibility (`10.9`–`12.x`), and security hardening** ahead of `1.0.0` General Availability.
+> **`1.0` Feature Freeze (`v1.0.6-rc.9`):** StreamFlix `1.0` is in **Feature Freeze**. All pre-`1.0` updates on `dev` focus strictly on **stability, compatibility (`10.9`–`12.x`), and security hardening** ahead of `1.0.0` General Availability.
 
 ---
 
@@ -250,10 +250,13 @@ node tests/smoke-ui-state.mjs
 Jellyfin.Plugin.StreamFlix/
 ├── Configuration/
 │   ├── PluginConfiguration.cs                  # Strongly-typed XML + atomic shadow-backup config model
-│   └── configPage.html                         # 7-tab Admin Console, Setup Wizard & Proxy/fail2ban Generator
+│   ├── configPage.html                         # 7-tab Admin Console & Setup Wizard HTML shell (MSBuild-assembled)
+│   ├── configPage.css                          # Admin Console stylesheet
+│   └── configPage.js                           # Admin Console, Setup Wizard & Proxy/fail2ban Generator logic
 ├── Controllers/
 │   ├── StreamFlixController.cs                 # Core config, session, security headers & asset endpoints
-│   ├── StreamFlixController.Auth.cs            # HMAC-SHA256 tokens, OIDC PKCE, Google OAuth, QR Pairing & Origin Guard
+│   ├── StreamFlixController.Auth.cs            # HMAC-SHA256 tokens, Google OAuth, QR Pairing & Admin Elevation
+│   ├── StreamFlixController.OidcAndRelay.cs    # Custom OpenID Connect (PKCE) & Desktop/Mobile Relay views
 │   ├── StreamFlixController.ClientApi.cs       # /StreamFlix/Api/v1/* Custom Client REST API (24 endpoints, 6 scopes)
 │   ├── StreamFlixController.DevicesAndSessions.cs # Active devices, global revocation & session diagnostics
 │   ├── StreamFlixController.GuestPasses.cs     # Temporary SVG QR Guest Passes & profile-locked sessions
@@ -265,7 +268,7 @@ Jellyfin.Plugin.StreamFlix/
 │   └── StreamFlixDtos.cs                       # Request & response DTO contracts
 ├── Services/
 │   ├── JellyfinCompat.cs                       # Multi-ABI reflection layer (10.9 / 10.10 / 10.11 / 12.0)
-│   ├── StreamFlixErrorCodes.cs                 # Structured SF-* error catalog & GitHub Wiki deep-links
+│   ├── StreamFlixErrorCodes.cs                 # Structured SF-* error catalog & Same-Origin/CORS security filter
 │   ├── StreamFlixOidcService.cs                # OpenID Connect discovery, PKCE & JWKS token verification
 │   ├── StreamFlixSeerrService.cs               # Bounded-cache Seerr / Jellyseerr / Radarr / Sonarr client
 │   ├── StreamFlixSessionService.cs             # HMAC-SHA256 sessions, PBKDF2 PINs, SSRF socket guard & fail2ban
@@ -273,7 +276,7 @@ Jellyfin.Plugin.StreamFlix/
 │   └── StreamFlixWatchPartyService.cs          # Monotonic Watch Together room & timeline state machine
 ├── Web/
 │   ├── css/                                    # 01..09 modular stylesheets (presets, responsive & TV D-pad)
-│   └── js/                                     # 01..14 modular client runtime (19 ordered modules, zero external deps)
+│   └── js/                                     # 01..14 modular client runtime (18 balanced modules, zero external deps)
 Jellyfin.Plugin.StreamFlix.Tests/               # xUnit security, auth, SSRF, Watch Party & Client API test suite
 docs/
 ├── screenshots/                                # Real Chromium showcase captures (CC-BY Blender Open Movies)

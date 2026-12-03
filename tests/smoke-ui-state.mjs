@@ -6,11 +6,16 @@ import vm from 'node:vm';
 const rootDir = process.cwd();
 const jsDir = path.join(rootDir, 'Jellyfin.Plugin.StreamFlix', 'Web', 'js');
 const cssDir = path.join(rootDir, 'Jellyfin.Plugin.StreamFlix', 'Web', 'css');
-const configHtmlPath = path.join(rootDir, 'Jellyfin.Plugin.StreamFlix', 'Configuration', 'configPage.html');
+const configDir = path.join(rootDir, 'Jellyfin.Plugin.StreamFlix', 'Configuration');
+const configHtmlPath = path.join(configDir, 'configPage.html');
+const configCssPath = path.join(configDir, 'configPage.css');
+const configJsPath = path.join(configDir, 'configPage.js');
 
-// 1. Verify all JS modules concatenate & parse with zero syntax errors
-const jsFiles = fs.readdirSync(jsDir).filter((f) => f.endsWith('.js')).sort();
+// 1. Verify all JS modules concatenate in exact Ordinal order & parse with zero syntax errors
+const jsFiles = fs.readdirSync(jsDir).filter((f) => f.endsWith('.js')).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 assert.ok(jsFiles.length >= 14, 'Expected all StreamFlix JS modules in Web/js');
+assert.equal(jsFiles[0], '01-core-state-and-api.js', 'First JS module must be 01-core-state-and-api.js (opens IIFE)');
+assert.equal(jsFiles[jsFiles.length - 1], '14-bootstrap-and-dpad-nav.js', 'Last JS module must be 14-bootstrap-and-dpad-nav.js (closes IIFE)');
 
 const combinedJs = jsFiles
     .map((f) => `/* === ${f} === */\n` + fs.readFileSync(path.join(jsDir, f), 'utf8'))
@@ -19,22 +24,33 @@ const combinedJs = jsFiles
 new vm.Script(combinedJs, { filename: 'streamflix-bundle.js' });
 console.log(`[PASS] JS bundle syntax check passed (${jsFiles.length} modules, ${Math.round(combinedJs.length / 1024)} KB)`);
 
-// 2. Verify configPage.html inline script parses with zero syntax errors
-const configHtml = fs.readFileSync(configHtmlPath, 'utf8');
-const scriptMatch = configHtml.match(/<script[^>]*>([\s\S]*?)<\/script>/i);
-assert.ok(scriptMatch && scriptMatch[1], 'Expected <script> block in configPage.html');
-new vm.Script(scriptMatch[1], { filename: 'configPage-inline.js' });
-console.log('[PASS] configPage.html inline script syntax check passed');
+// 2. Verify modular configPage.html + configPage.css + configPage.js assemble & parse cleanly
+const configShellHtml = fs.readFileSync(configHtmlPath, 'utf8');
+const configCss = fs.readFileSync(configCssPath, 'utf8');
+const configJs = fs.readFileSync(configJsPath, 'utf8');
+assert.match(configShellHtml, /\/\*__STREAMFLIX_CONFIG_CSS__\*\//, 'configPage.html must contain CSS assembly placeholder');
+assert.match(configShellHtml, /\/\*__STREAMFLIX_CONFIG_JS__\*\//, 'configPage.html must contain JS assembly placeholder');
+const configHtml = configShellHtml
+    .replace('/*__STREAMFLIX_CONFIG_CSS__*/', () => configCss)
+    .replace('/*__STREAMFLIX_CONFIG_JS__*/', () => configJs);
+new vm.Script(configJs, { filename: 'configPage.js' });
+{
+    const rawAdminCss = configCss.replace(/\/\*[\s\S]*?\*\//g, '');
+    assert.equal((rawAdminCss.match(/\{/g) || []).length, (rawAdminCss.match(/\}/g) || []).length, 'Unbalanced braces in configPage.css');
+}
+console.log('[PASS] Modular configPage.html + configPage.css + configPage.js syntax & brace checks passed');
 
-// 3. Verify CSS bundle balanced braces
+// 3. Verify CSS bundle balanced braces & zero external third-party URLs (SEC-05)
 const cssFiles = fs.readdirSync(cssDir).filter((f) => f.endsWith('.css')).sort();
 for (const cf of cssFiles) {
-    const raw = fs.readFileSync(path.join(cssDir, cf), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const fullCss = fs.readFileSync(path.join(cssDir, cf), 'utf8');
+    const raw = fullCss.replace(/\/\*[\s\S]*?\*\//g, '');
     const opens = (raw.match(/\{/g) || []).length;
     const closes = (raw.match(/\}/g) || []).length;
     assert.equal(opens, closes, `Unbalanced CSS braces in ${cf}: {=${opens}, }=${closes}`);
+    assert.doesNotMatch(raw, /url\(\s*['"]?https?:\/\//i, `${cf} must not reference external third-party HTTP(S) font/image URLs (SEC-05)`);
 }
-console.log(`[PASS] CSS brace balance check passed (${cssFiles.length} stylesheets)`);
+console.log(`[PASS] CSS brace balance & zero-external-CDN check passed (${cssFiles.length} stylesheets)`);
 
 // 4. Verify Per-Tab Profile Isolation + BroadcastChannel Sign-Out + Error Code Mapping + Bedtime Wrap Math
 function makeStorage() {
@@ -511,7 +527,6 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
 
 // Verify Opt-In Live TV Compatibility (#19) — MUST default to OFF (false) and wire Hub, Search, EPG Guide & Config toggle
 {
-    const configHtml = fs.readFileSync(path.resolve('Jellyfin.Plugin.StreamFlix/Configuration/configPage.html'), 'utf8');
     assert.match(combinedJs, /enableLiveTv:\s*false/, 'Live TV compatibility must default to false in DEFAULT_CONFIG');
     assert.match(combinedJs, /function\s+isLiveTvEnabledForCurrentProfile\s*\(/, 'Live TV profile/config gate must be present');
     assert.match(combinedJs, /function\s+ensureLiveTvHubDataLoaded\s*\(/, 'Live TV channel/program/recording loader must be present');
@@ -1686,7 +1701,7 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
         console.log('[PASS] v0.9.9 Visual Presets, Rich Detail Badges, Decluttered Editorial Modal, Compact Account Menu, Settings Appearance Card, Skip Intro Pill & Audio Mini-Player verified');
 
         // 7. v1.0.0-dev checks: Subpath detection, Zero-Flash curtain dismissal, Server-Synced Profile Prefs, Error Code Reference & 60s Setup Wizard
-        const configHtmlV1 = fs.readFileSync(path.join(cssDir, '../../Configuration/configPage.html'), 'utf8');
+        const configHtmlV1 = configHtml;
         assert.match(configHtmlV1, /id="StreamFlixSetupWizardModal"/, 'Admin console must include 60-Second Guided Setup Wizard modal');
         assert.match(configHtmlV1, /data-cfg-tab="errors"/, 'Admin console must expose dedicated Error Codes reference tab');
         assert.match(configHtmlV1, /id="StreamFlixRepairProfilesBtn"/, 'System & Backup must expose 1-click Repair Profile Links button');
@@ -1739,9 +1754,9 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
         assert.match(combinedJs, /function abortNavigationEpoch\b/, 'Client must cancel superseded in-flight category/modal/profile requests via AbortController');
         assert.match(combinedJs, /function safeRenderBoundary\b/, 'Client must isolate card, row, modal, and OSD renders inside safeRenderBoundary');
         assert.match(combinedJs, /function safeHttpOrRelativeUrl\b/, 'Client must enforce strict URL/CSS scheme sanitization');
-        const errorDocsMd = fs.readFileSync(path.join(cssDir, '../../../docs/ERROR_CODES.md'), 'utf8');
+        const errorDocsMd = fs.readFileSync(path.join(cssDir, '../../../docs/wiki/Error-Codes.md'), 'utf8');
         for (const requiredCode of ['SF-BOOT-001', 'SF-AUTH-101', 'SF-OIDC-208', 'SF-PIN-312', 'SF-SEERR-402', 'SF-UI-801']) {
-            assert.match(errorDocsMd, new RegExp('^##\\s+' + requiredCode + '\\b', 'm'), 'docs/ERROR_CODES.md must include heading anchor for ' + requiredCode);
+            assert.match(errorDocsMd, new RegExp('^##\\s+' + requiredCode + '\\b', 'm'), 'docs/wiki/Error-Codes.md must include heading anchor for ' + requiredCode);
         }
         assert.match(combinedJs, /data-ep-watched-id="/, 'Series Detail Modal episode rows must expose per-episode watched/unwatched toggle buttons (#27)');
         assert.match(combinedJs, /id="streamflix-modal-season-watched-btn"/, 'Series Detail Modal must expose per-season watched/unwatched toggle button (#27)');
@@ -1840,6 +1855,20 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
         assert.ok(fs.existsSync(path.join(cssDir, '../../../CONTRIBUTING.md')), 'Repository must include CONTRIBUTING.md');
         assert.ok(fs.existsSync(path.join(cssDir, '../../../CHANGELOG.md')), 'Repository must include CHANGELOG.md');
         console.log('[PASS] v1.0.6-rc.8 Setup Wizard & Dashboard API Disable Toggle, Player OSD Recovery & Repo Polish checks verified');
+
+        // 13. v1.0.6-rc.9 Security Audit (SEC-01..07) & Option B Modular Architecture checks
+        assert.match(combinedJs, /function openTvPairConfirmModal\b/, 'SEC-01: ?tvpair= URL handoff must open explicit user confirmation modal instead of silent auto-approval');
+        assert.match(combinedJs, /return openTvPairConfirmModal\(code\);/, 'SEC-01: completePendingTvPairApprovalIfAny must delegate to openTvPairConfirmModal');
+        assert.doesNotMatch(combinedJs, /adultPin:\s*String\(adultPin/, 'SEC-05: saveKidsExitSession must never store raw adultPin digits in sessionStorage');
+        assert.match(combinedJs, /exitToken:\s*String\(exitToken/, 'SEC-05: saveKidsExitSession must store only server-signed exitToken');
+        assert.ok(!fs.existsSync(path.join(rootDir, 'docs', 'ERROR_CODES.md')), 'Duplicate docs/ERROR_CODES.md must stay removed');
+        assert.ok(!fs.existsSync(path.join(rootDir, 'docs', 'ERROR-CODES.md')), 'Duplicate docs/ERROR-CODES.md must stay removed');
+        assert.ok(fs.existsSync(path.join(jsDir, '09a-smart-collections-and-catalog.js')), 'Option B: 09a-smart-collections-and-catalog.js must exist');
+        assert.ok(fs.existsSync(path.join(jsDir, '09b-livetv-search-and-collections.js')), 'Option B: 09b-livetv-search-and-collections.js must exist');
+        assert.ok(fs.existsSync(path.join(jsDir, '12b-kids-mode.js')), 'Option B: 12b-kids-mode.js must exist');
+        assert.ok(fs.existsSync(path.join(jsDir, '12c-watch-together.js')), 'Option B: consolidated 12c-watch-together.js must exist');
+        assert.ok(fs.existsSync(path.join(rootDir, 'Jellyfin.Plugin.StreamFlix', 'Controllers', 'StreamFlixController.OidcAndRelay.cs')), 'Option B: StreamFlixController.OidcAndRelay.cs must exist');
+        console.log('[PASS] v1.0.6-rc.9 Security Audit (SEC-01..07) & Option B Modular Architecture verified');
     }
 }
 

@@ -624,7 +624,8 @@ public partial class StreamFlixController
                         continue;
                     }
 
-                    var candidateId = !string.IsNullOrWhiteSpace(src.Id) ? src.Id.Trim() : $"streamflix_{Guid.NewGuid():N}";
+                    var rawCandidateId = !string.IsNullOrWhiteSpace(src.Id) ? src.Id.Trim() : string.Empty;
+                    var candidateId = Plugin.IsSafeProfileId(rawCandidateId) ? rawCandidateId : $"streamflix_{Guid.NewGuid():N}";
                     var pid = seenImportedIds.Add(candidateId) ? candidateId : $"streamflix_{Guid.NewGuid():N}";
                     seenImportedIds.Add(pid);
                     existingById.TryGetValue(pid, out var prevProf);

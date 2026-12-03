@@ -87,12 +87,50 @@ public partial class StreamFlixController
                 return pinResult;
             }
 
-            if (!profile.IsKids && !string.IsNullOrWhiteSpace(request?.ExitingKidsProfileId))
+            // SEC-03: Enforce Kids Bedtime Window server-side on primary web ActivateProfile (matching ClientApiActivateProfile)
+            if (profile.IsKids && !caller.IsAdmin && IsProfileInBedtimeWindowLocalNow(profile, DateTime.Now))
             {
-                var exitingKids = FindProfile(config, request!.ExitingKidsProfileId);
+                var bedtimeOverridePin = !string.IsNullOrWhiteSpace(request?.AdultExitPin) ? request!.AdultExitPin!.Trim() : string.Empty;
+                if (string.IsNullOrEmpty(bedtimeOverridePin))
+                {
+                    return StatusCode(StatusCodes.Status403Forbidden, new
+                    {
+                        code = "bedtime_locked",
+                        errorCode = StreamFlixErrorCodes.ProfileBedtimeLocked,
+                        bedtimeStart = NormalizeTimeString(profile.BedtimeStart),
+                        bedtimeEnd = NormalizeTimeString(profile.BedtimeEnd),
+                        message = $"\"{profile.Name}\" is currently in Kids Bedtime ({profile.BedtimeStart}–{profile.BedtimeEnd}). Supply an adult PIN to unlock.",
+                    });
+                }
+
+                var bedtimePinCheck = CheckAdultPin(config, bedtimeOverridePin);
+                if (bedtimePinCheck != null)
+                {
+                    return bedtimePinCheck;
+                }
+            }
+
+            // SEC-03: Infer active Kids session from server-side caller.JellyfinUser in addition to client-supplied ExitingKidsProfileId
+            StreamFlixProfileConfig? exitingKids = null;
+            if (!profile.IsKids)
+            {
+                if (!string.IsNullOrWhiteSpace(request?.ExitingKidsProfileId))
+                {
+                    exitingKids = FindProfile(config, request!.ExitingKidsProfileId);
+                }
+
+                if (exitingKids == null && caller.JellyfinUser != null)
+                {
+                    var callerUidNorm = caller.JellyfinUser.Id.ToString("N");
+                    exitingKids = (config.Profiles ?? new List<StreamFlixProfileConfig>())
+                        .FirstOrDefault(p => p.IsKids
+                            && p.KidsExitPinRequired
+                            && string.Equals(p.JellyfinUserId, callerUidNorm, StringComparison.OrdinalIgnoreCase));
+                }
+
                 if (exitingKids is { IsKids: true, KidsExitPinRequired: true } && string.IsNullOrWhiteSpace(profile.PinCode))
                 {
-                    var adultExitPin = !string.IsNullOrWhiteSpace(request.AdultExitPin) ? request.AdultExitPin! : suppliedPin;
+                    var adultExitPin = !string.IsNullOrWhiteSpace(request?.AdultExitPin) ? request!.AdultExitPin! : suppliedPin;
                     var adultPinResult = CheckAdultPin(config, adultExitPin);
                     if (adultPinResult != null)
                     {
@@ -318,8 +356,21 @@ public partial class StreamFlixController
             return StatusCode(403, new { code = "guest_pass_restricted", message = "Guest Pass sessions cannot unlock adult profiles." });
         }
 
-        return CheckAdultPin(config, request?.Pin ?? string.Empty) ?? Ok(new { ok = true });
+        var pinErr = CheckAdultPin(config, request?.Pin ?? string.Empty);
+        if (pinErr != null)
+        {
+            return pinErr;
+        }
+
+        var kidsExitToken = StreamFlixSessionService.SignShortLivedPayload(
+            config,
+            "kids_exit_v1",
+            new KidsExitGrantPayload("ok", config.SessionVersion),
+            TimeSpan.FromSeconds(120));
+        return Ok(new { ok = true, kidsExitToken });
     }
+
+    private sealed record KidsExitGrantPayload(string Status, int SessionVersion);
 
     [HttpPost("Profiles/Save")]
     [AllowAnonymous]
@@ -1347,20 +1398,32 @@ public partial class StreamFlixController
             return null;
         }
 
+        var cleanPin = (suppliedPin ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(cleanPin))
+        {
+            return StatusCode(403, new { code = "adult_pin_required", message = "Enter an adult profile PIN to exit Kids mode." });
+        }
+
+        // SEC-05: Accept a server-signed short-lived kidsExitToken so Web Storage never caches raw adult PIN digits
+        var verifiedExitGrant = StreamFlixSessionService.VerifyShortLivedPayload<KidsExitGrantPayload>(
+            config,
+            "kids_exit_v1",
+            cleanPin);
+        if (verifiedExitGrant != null
+            && string.Equals(verifiedExitGrant.Status, "ok", StringComparison.Ordinal)
+            && verifiedExitGrant.SessionVersion == config.SessionVersion)
+        {
+            return null;
+        }
+
         const string targetKey = "__adult_exit__";
         var lockKey = StreamFlixSessionService.GetRateLimitClientKey(HttpContext) + "|" + targetKey;
         if (StreamFlixSessionService.IsPinLockedOut(lockKey, out var retryAfter)
             || StreamFlixSessionService.IsPinTargetLockedOut(targetKey, out retryAfter))
         {
-            var secs = (int)Math.Ceiling(retryAfter.TotalSeconds);
+            var secs = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
             Response.Headers["Retry-After"] = secs.ToString(CultureInfo.InvariantCulture);
             return StatusCode(429, new { code = "pin_locked", retryAfterSeconds = secs, message = $"Too many wrong PINs. Try again in {Math.Max(1, (secs + 59) / 60)} min." });
-        }
-
-        var cleanPin = (suppliedPin ?? string.Empty).Trim();
-        if (string.IsNullOrEmpty(cleanPin))
-        {
-            return StatusCode(403, new { code = "adult_pin_required", message = "Enter an adult profile PIN to exit Kids mode." });
         }
 
         var matched = false;
@@ -1898,9 +1961,35 @@ public partial class StreamFlixController
                 }
             }
 
-            if (!CanCallerActivateProfile(config, profile, linkedUser, isAdminUser, caller, out var denyErr))
+            var effectiveAdmin = IsEffectiveActiveAdmin(caller);
+            if (!effectiveAdmin)
             {
-                return denyErr!;
+                // SEC-02: Enforce the same ownership, Kids, Admin & Account Lock protections as SaveProfile
+                if (isAdminUser || IsProfileLinkedToAdmin(profile))
+                {
+                    return StatusCode(403, new { ok = false, code = "admin_required", message = "Switch to an administrator profile first to edit an administrator profile's preferences." });
+                }
+
+                if (profile.IsKids)
+                {
+                    return StatusCode(403, new { ok = false, code = "admin_required", message = "Only an administrator can edit a Kids profile's preferences." });
+                }
+
+                if (!CanCallerActivateProfile(config, profile, linkedUser, isAdminUser: false, caller, out var denyErr))
+                {
+                    return denyErr!;
+                }
+
+                if (caller.JellyfinUser == null || linkedUser == null || caller.JellyfinUser.Id != linkedUser.Id)
+                {
+                    return StatusCode(403, new { ok = false, code = "profile_account_mismatch", message = "Switch into this profile first before editing its preferences." });
+                }
+
+                var lockErr = CheckGoogleLock(config, profile, caller);
+                if (lockErr != null)
+                {
+                    return lockErr;
+                }
             }
 
             if (request.ResetToDefault)

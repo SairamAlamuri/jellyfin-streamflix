@@ -114,6 +114,12 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     internal string AvatarsDirectoryPath => Path.Combine(_appPaths.DataPath, "StreamFlix", "Avatars");
 
     private static readonly Regex SafeProfileIdFileRegex = new(@"^[a-zA-Z0-9_\-]{1,64}$", RegexOptions.Compiled, TimeSpan.FromMilliseconds(100));
+    private static readonly Regex SafeSubpathPrefixRegex = new(@"^/[A-Za-z0-9._/\-]+$", RegexOptions.Compiled, TimeSpan.FromMilliseconds(100));
+
+    public static bool IsSafeProfileId(string? rawId)
+    {
+        return !string.IsNullOrWhiteSpace(rawId) && SafeProfileIdFileRegex.IsMatch(rawId.Trim());
+    }
 
     public static bool TryValidateAvatarImageBytes(byte[]? data, out string contentType, out string extension)
     {
@@ -249,7 +255,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 
         if (trimmed.Contains("..", StringComparison.Ordinal)
             || trimmed.Contains("//", StringComparison.Ordinal)
-            || !Regex.IsMatch(trimmed, @"^/[A-Za-z0-9._/\-]+$"))
+            || !SafeSubpathPrefixRegex.IsMatch(trimmed))
         {
             return string.Empty;
         }

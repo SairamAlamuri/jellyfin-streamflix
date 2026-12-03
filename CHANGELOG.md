@@ -6,6 +6,19 @@ All notable changes to **StreamFlix for Jellyfin** are documented in this file a
 
 ## `1.0-dev` Pre-Release Channel (`dev`)
 
+### `v1.0.6-rc.9` (`1.0.0.11`) — Deep Security Audit Remediation & Option B Modular Architecture
+- **Security Audit Remediations (`SEC-01`–`SEC-07`):**
+  - **`SEC-01` (TV QR Pairing Confirmation & Global Guess Cap):** Replaced silent background `POST /StreamFlix/Auth/TvPair/Approve` on `?tvpair=` links with an explicit user confirmation modal (`openTvPairConfirmModal`) and added global failed-code rate limiting in `StreamFlixTvPairService`.
+  - **`SEC-02` (`UiPreferences` Profile Ownership & Lock Enforcement):** Enforced active-profile ownership (`caller.JellyfinUser.Id == linkedUser.Id`), Admin/Kids restrictions, and SSO Account Lock verification on `POST /StreamFlix/Profiles/{profileId}/UiPreferences`.
+  - **`SEC-03` (Server-Side Kids Bedtime & Inferred Kids Exit Lock):** Added server-side Kids Bedtime enforcement (`403 SF-PROF-308`) and server-inferred active Kids profile exit detection to primary web `POST /StreamFlix/Profiles/Activate`.
+  - **`SEC-04` (`__KEEP__` Secret Origin Guard):** Prevented saved Seerr API keys and OIDC client secrets from being reused or forwarded when the target server origin (`scheme://host:port`) changes.
+  - **`SEC-05` (Zero External Font Requests & Signed Kids Exit Grants):** Removed all 6 external `https://assets.nflxext.com/...` `@font-face` requests from CSS and replaced cached `sessionStorage` adult PIN strings with 120-second HMAC-signed `kidsExitToken` grants.
+  - **`SEC-06` & `SEC-07` (OIDC Cookie-CSRF Guard, IPv6 `/64` Rate Keys, Bounded HTTP & SHA-Pinned CI):** Prevented cookie-less OIDC callback fallbacks from minting browser handoff cookies, aggregated global unicast IPv6 rate-limit keys by `/64` prefix, enforced `2 MB` buffered reads and `UseCookies = false` across outbound `HttpClient`s, validated imported profile IDs against `SafeProfileIdFileRegex`, and pinned all GitHub Actions workflows to 40-char commit SHAs.
+- **Modular Repository Cleanup (Option B):**
+  - Split the `4,450`-line `Configuration/configPage.html` into `configPage.html`, `configPage.css`, and `configPage.js` (compiled into a single `.dll` resource via MSBuild).
+  - Split `Controllers/StreamFlixController.Auth.cs` into `Auth.cs` and `StreamFlixController.OidcAndRelay.cs`.
+  - Rebalanced `Web/js/` (`09a-smart-collections-and-catalog.js` + `09b-livetv-search-and-collections.js`, `12b-kids-mode.js`, and unified `12c-watch-together.js`) and removed duplicate `docs/ERROR_CODES.md` and `docs/ERROR-CODES.md`.
+
 ### `v1.0.6-rc.8` (`1.0.0.10`) — Security Hardening, Stability Bug Fixes & Repository Polish
 - **Security Hardening (`1.0` Feature Freeze):**
   - Replaced global `.Clear()` overflow resets in `ClientApiRateMap`, `SeerrRequestRateMap`, `ProfileSeerrQuotaLog`, and `ActiveGuestTokens` with expired-window pruning and oldest-bucket eviction so high-cardinality traffic can never flush active rate-limit or quota buckets, and added `Retry-After` response headers on `429` responses.

@@ -71,11 +71,31 @@ public partial class StreamFlixController
             return StatusCode(403, new { code = "admin_required", message = "Only an active Jellyfin administrator profile can test Seerr settings." });
         }
 
-        var url = !string.IsNullOrWhiteSpace(request?.SeerrUrl) ? request!.SeerrUrl : config.SeerrUrl;
+        var url = !string.IsNullOrWhiteSpace(request?.SeerrUrl) ? request!.SeerrUrl! : config.SeerrUrl;
         var rawKey = (request?.SeerrApiKey ?? string.Empty).Trim();
-        var apiKey = string.IsNullOrEmpty(rawKey) || string.Equals(rawKey, "__KEEP__", StringComparison.Ordinal)
-            ? config.SeerrApiKey
-            : rawKey;
+        var useStoredKey = string.IsNullOrEmpty(rawKey) || string.Equals(rawKey, "__KEEP__", StringComparison.Ordinal);
+        if (useStoredKey
+            && !string.IsNullOrWhiteSpace(request?.SeerrUrl)
+            && !string.IsNullOrWhiteSpace(config.SeerrUrl)
+            && !HasSameUrlOrigin(request.SeerrUrl, config.SeerrUrl))
+        {
+            return Ok(new
+            {
+                status = "error",
+                summary = "Enter the Seerr API key for the new server URL before testing.",
+                checks = new[]
+                {
+                    new
+                    {
+                        status = "error",
+                        label = "API Key Origin Guard",
+                        detail = "For security, StreamFlix never forwards a saved Seerr API key to a different server host. Paste the API key for the new URL to test.",
+                    },
+                },
+            });
+        }
+
+        var apiKey = useStoredKey ? config.SeerrApiKey : rawKey;
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted);
         cts.CancelAfter(TimeSpan.FromSeconds(10));

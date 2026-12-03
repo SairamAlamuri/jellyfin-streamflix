@@ -3,37 +3,7 @@
    Inspired by Automationxperts/jellyflix — Rebuilt & Modernized for Jellyfin 10.9–10.11 & 12.x
    ========================================================================== */
 
-/* 1. Netflix Sans Font Family (for UI & Video Subtitles) */
-@font-face {
-    font-family: "Netflix Sans";
-    font-weight: 100;
-    src: url(https://assets.nflxext.com/ffe/siteui/fonts/netflix-sans/v3/NetflixSans_W_Th.woff2) format("woff2");
-}
-@font-face {
-    font-family: "Netflix Sans";
-    font-weight: 300;
-    src: url(https://assets.nflxext.com/ffe/siteui/fonts/netflix-sans/v3/NetflixSans_W_Lt.woff2) format("woff2");
-}
-@font-face {
-    font-family: "Netflix Sans";
-    font-weight: 400;
-    src: url(https://assets.nflxext.com/ffe/siteui/fonts/netflix-sans/v3/NetflixSans_W_Rg.woff2) format("woff2");
-}
-@font-face {
-    font-family: "Netflix Sans";
-    font-weight: 700;
-    src: url(https://assets.nflxext.com/ffe/siteui/fonts/netflix-sans/v3/NetflixSans_W_Md.woff2) format("woff2");
-}
-@font-face {
-    font-family: "Netflix Sans";
-    font-weight: 800;
-    src: url(https://assets.nflxext.com/ffe/siteui/fonts/netflix-sans/v3/NetflixSans_W_Bd.woff2) format("woff2");
-}
-@font-face {
-    font-family: "Netflix Sans";
-    font-weight: 900;
-    src: url(https://assets.nflxext.com/ffe/siteui/fonts/netflix-sans/v3/NetflixSans_W_Blk.woff2) format("woff2");
-}
+/* 1. Zero-External-CDN Cinema Typography (Pure Local/System Stack — Zero Third-Party Font Requests) */
 
 :root {
     --streamflix-red: #E50914;

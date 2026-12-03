@@ -490,8 +490,8 @@ body.bfx-settings-route .bfx-prefs-subpage-enhanced form {
     padding: 8px 12px 4px 12px !important;
 }
 
-#myPreferencesMenuPage.bfx-prefs-menu-enhanced a.emby-button:not(.hide):not(.bfx-prefs-hidden-row):not([data-bfx-row-kind="quickconnect"]),
-#myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem-border:not(.hide):not(.bfx-prefs-hidden-row):not([data-bfx-row-kind="quickconnect"]) {
+#myPreferencesMenuPage.bfx-prefs-menu-enhanced a.emby-button:not(.listItem):not(.hide):not(.bfx-prefs-hidden-row):not([data-bfx-row-kind="quickconnect"]),
+#myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem-border:not(.listItem):not(.hide):not(.bfx-prefs-hidden-row):not([data-bfx-row-kind="quickconnect"]) {
     display: block !important;
     margin: 0 !important;
     padding: 0 !important;
@@ -503,18 +503,35 @@ body.bfx-settings-route .bfx-prefs-subpage-enhanced form {
 }
 
 #myPreferencesMenuPage.bfx-prefs-menu-enhanced a.emby-button:not(.hide):not(.bfx-prefs-hidden-row):not([data-bfx-row-kind="quickconnect"]):hover,
-#myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem-border:not(.hide):not(.bfx-prefs-hidden-row):not([data-bfx-row-kind="quickconnect"]):hover {
+#myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem-border:not(.hide):not(.bfx-prefs-hidden-row):not([data-bfx-row-kind="quickconnect"]):hover,
+#myPreferencesMenuPage .bfx-prefs-group-card > a.listItem:not(.hide):not(.bfx-prefs-hidden-row):hover,
+#myPreferencesMenuPage .bfx-prefs-group-card > button.listItem:not(.hide):not(.bfx-prefs-hidden-row):hover {
     background: rgba(255, 255, 255, 0.06) !important;
 }
 
-#myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem {
+#myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem,
+#myPreferencesMenuPage.bfx-prefs-menu-enhanced a.emby-button.listItem:not(.hide):not(.bfx-prefs-hidden-row):not([data-bfx-row-kind="quickconnect"]),
+#myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem.listItem-border:not(.hide):not(.bfx-prefs-hidden-row):not([data-bfx-row-kind="quickconnect"]),
+#myPreferencesMenuPage .bfx-prefs-group-card > .listItem:not(.hide):not(.bfx-prefs-hidden-row) {
     display: flex !important;
     align-items: center !important;
     gap: 14px !important;
     padding: 12px 14px !important;
+    margin: 0 !important;
     background: transparent !important;
     border: none !important;
+    border-radius: 12px !important;
+    text-decoration: none !important;
+    color: inherit !important;
     box-sizing: border-box !important;
+    transition: background 0.15s ease !important;
+}
+
+#myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem > span.material-icons:not(.listItemIcon),
+#myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem > i.md-icon:not(.listItemIcon),
+#myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem > .listItemImage-chevron,
+#myPreferencesMenuPage .bfx-prefs-group-card > .listItem span.material-icons:not(.listItemIcon) {
+    display: none !important;
 }
 
 #myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItemIcon {
@@ -1420,7 +1437,10 @@ body.bfx-settings-route button:focus-visible {
     .bfx-prefs-row,
     .bfx-prefs-feature-card,
     .bfx-prefs-client-card,
-    #myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem {
+    #myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem,
+    #myPreferencesMenuPage.bfx-prefs-menu-enhanced a.emby-button.listItem:not(.hide):not(.bfx-prefs-hidden-row):not([data-bfx-row-kind="quickconnect"]),
+    #myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem.listItem-border:not(.hide):not(.bfx-prefs-hidden-row):not([data-bfx-row-kind="quickconnect"]),
+    #myPreferencesMenuPage .bfx-prefs-group-card > .listItem:not(.hide):not(.bfx-prefs-hidden-row) {
         padding: 13px 14px !important;
         gap: 13px !important;
         min-height: 58px;
@@ -2121,20 +2141,33 @@ body.bfx-active .bfx-confirm-dialog input[type="checkbox"]:focus-visible {
     box-shadow: 0 0 0 3px rgba(229, 9, 20, 0.35) !important;
 }
 
-/* Modal action row ghost buttons match Save button shape & height (#35) */
+/* Modal action row ghost buttons match Save button shape & exact 40px height (#35, #41) */
 body.bfx-active .streamflix-modal-actions .streamflix-ghost-btn:not(.hide) {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
     border-radius: 6px !important;
-    padding: 11px 24px !important;
+    padding: 10px 23px !important;
     font-size: 14px !important;
+    line-height: 18px !important;
     box-sizing: border-box !important;
     transition-property: background-color, border-color, color, box-shadow !important;
 }
+body.bfx-active .streamflix-modal-actions .streamflix-btn-primary:not(.hide) {
+    line-height: 18px !important;
+    box-sizing: border-box !important;
+}
 @media (max-width: 520px) {
     body.bfx-active .streamflix-modal-actions .streamflix-ghost-btn:not(.hide),
-    body.bfx-active .streamflix-modal-actions .streamflix-btn-primary:not(.hide),
     body.bfx-active .streamflix-modal-actions .streamflix-btn-danger:not(.hide) {
+        padding: 9px 13px !important;
+        font-size: 13px !important;
+        line-height: 18px !important;
+    }
+    body.bfx-active .streamflix-modal-actions .streamflix-btn-primary:not(.hide) {
         padding: 10px 14px !important;
         font-size: 13px !important;
+        line-height: 18px !important;
     }
 }
 

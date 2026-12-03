@@ -1913,19 +1913,37 @@
             setTimeout(reveal, 1500);
         }
 
+        var activeHeroLibView = (state.activeCategory && state.activeCategory.indexOf('lib:') === 0 && typeof findLibraryViewById === 'function')
+            ? findLibraryViewById(state.activeCategory.slice(4))
+            : null;
+        var activeHeroLibCt = activeHeroLibView ? String(activeHeroLibView.CollectionType || '').toLowerCase() : '';
+        var activeHeroLibName = activeHeroLibView ? String(activeHeroLibView.Name || '').trim() : '';
+        var isPhotoHero = item.Type === 'Photo'
+            || item.Type === 'PhotoAlbum'
+            || String(item.MediaType || '').toLowerCase() === 'photo'
+            || activeHeroLibCt === 'photos'
+            || (activeHeroLibCt === 'homevideos' && /photo/i.test(activeHeroLibName));
         var year = item.ProductionYear ? String(item.ProductionYear) : '';
         var rating = item.OfficialRating ? String(item.OfficialRating) : '';
-        var runtime = item.Type === 'Series' ? '' : formatRuntimeTicks(item.RunTimeTicks);
+        var runtime = (item.Type === 'Series' || isPhotoHero) ? '' : formatRuntimeTicks(item.RunTimeTicks);
         var genres = Array.isArray(item.Genres) ? item.Genres.slice(0, 3) : [];
         var community = item.CommunityRating ? Number(item.CommunityRating).toFixed(1) : '';
         var isFav = item.UserData && item.UserData.IsFavorite;
         var hasResume = item.UserData && item.UserData.PlaybackPositionTicks && item.UserData.PlaybackPositionTicks > 0;
         var resumePct = hasResume && item.RunTimeTicks ? Math.min(100, Math.max(2, Math.round(item.UserData.PlaybackPositionTicks / item.RunTimeTicks * 100))) : 0;
         var logoUrl = getItemLogoUrl(item, 800);
-        var kicker = item.Type === 'Series' ? 'Series' : (item.Type === 'BoxSet' ? 'Collection' : 'Film');
+        var kicker = isPhotoHero
+            ? 'Photos'
+            : (item.Type === 'Series'
+                ? 'Series'
+                : (item.Type === 'BoxSet'
+                    ? 'Collection'
+                    : (item.Type === 'MusicVideo'
+                        ? 'Music Video'
+                        : ((item.Type === 'Video' && activeHeroLibCt === 'homevideos') ? (activeHeroLibName || 'Video') : 'Film'))));
         var heroRank = getTop10Rank(item && item.Id);
         var brandInitial = getBrandLogoText().charAt(0) || 'S';
-        var slotSig = item.Id + ':' + (isFav ? 1 : 0) + ':' + heroRank + ':' + brandInitial + ':' + (item.UserData ? item.UserData.PlaybackPositionTicks || 0 : 0);
+        var slotSig = item.Id + ':' + kicker + ':' + (isFav ? 1 : 0) + ':' + heroRank + ':' + brandInitial + ':' + (item.UserData ? item.UserData.PlaybackPositionTicks || 0 : 0);
         var slotFresh = slot.getAttribute('data-sig') !== slotSig || !slot.firstChild;
         slot.setAttribute('data-sig', slotSig);
 

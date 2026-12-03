@@ -85,6 +85,9 @@
             return '';
         }
         var totalMins = Math.round(ticks / 600000000);
+        if (totalMins <= 0) {
+            return '';
+        }
         if (totalMins < 60) {
             return totalMins + 'm';
         }
@@ -650,7 +653,7 @@
             playStreamFlixAudioItem(itemObj);
             return;
         }
-        if (itemObj && itemObj.Type === 'Book') {
+        if (itemObj && (itemObj.Type === 'Book' || itemObj.Type === 'Photo' || itemObj.Type === 'PhotoAlbum')) {
             var bookSrv = itemObj.ServerId || resolveKnownServerId();
             window.location.hash = '#/details?id=' + encodeURIComponent(targetId) + (bookSrv ? '&serverId=' + encodeURIComponent(bookSrv) : '');
             return;
@@ -667,7 +670,7 @@
                 playStreamFlixAudioItem(playableItem);
                 return;
             }
-            if (playableItem && playableItem.Type === 'Book') {
+            if (playableItem && (playableItem.Type === 'Book' || playableItem.Type === 'Photo' || playableItem.Type === 'PhotoAlbum')) {
                 hidePlaybackLoader();
                 var resolvedBookSrv = playableItem.ServerId || resolveKnownServerId();
                 window.location.hash = '#/details?id=' + encodeURIComponent(playableItem.Id || targetId) + (resolvedBookSrv ? '&serverId=' + encodeURIComponent(resolvedBookSrv) : '');
@@ -3288,13 +3291,16 @@
         if (item.OfficialRating) {
             parts.push(String(item.OfficialRating));
         }
-        var rt = formatRuntimeTicks(item.RunTimeTicks);
+        var isPhotoItem = item.Type === 'Photo' || item.Type === 'PhotoAlbum' || String(item.MediaType || '').toLowerCase() === 'photo';
+        var rt = isPhotoItem ? '' : formatRuntimeTicks(item.RunTimeTicks);
         if (rt && item.Type !== 'Series') {
             parts.push(rt.trim());
         } else if (item.Type === 'Series') {
             parts.push('Series');
         } else if (item.Type === 'BoxSet') {
             parts.push('Collection');
+        } else if (isPhotoItem) {
+            parts.push('Photos');
         }
         return parts.join(' · ');
     }

@@ -750,7 +750,9 @@
     color: #fff;
     font-family: inherit;
     font-size: 14px;
+    line-height: 18px;
     font-weight: 800;
+    box-sizing: border-box;
     cursor: pointer;
     box-shadow: 0 6px 18px rgba(229, 9, 20, 0.3);
     transition: background 0.16s ease, transform 0.15s ease, box-shadow 0.16s ease;
@@ -767,14 +769,16 @@
     align-items: center;
     justify-content: center;
     gap: 7px;
-    padding: 11px 16px;
+    padding: 10px 15px;
     border-radius: 6px;
     border: 1px solid rgba(229, 9, 20, 0.48);
     background: rgba(229, 9, 20, 0.13);
     color: #fca5a5;
     font-family: inherit;
     font-size: 14px;
+    line-height: 18px;
     font-weight: 700;
+    box-sizing: border-box;
     cursor: pointer;
     transition: background 0.16s ease, border-color 0.16s ease, color 0.16s ease;
 }

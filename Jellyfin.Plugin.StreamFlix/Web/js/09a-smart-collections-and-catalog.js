@@ -1592,6 +1592,7 @@
 
     function resolveItemTypesForLibraryView(view) {
         var ct = String((view && view.CollectionType) || '').toLowerCase();
+        var nm = String((view && view.Name) || '');
         if (ct === 'movies') {
             return 'Movie';
         }
@@ -1600,6 +1601,9 @@
         }
         if (ct === 'boxsets') {
             return 'BoxSet';
+        }
+        if (ct === 'photos' || (ct === 'homevideos' && /photo/i.test(nm))) {
+            return 'Video,Photo,PhotoAlbum';
         }
         return 'Movie,Series,BoxSet,Video';
     }

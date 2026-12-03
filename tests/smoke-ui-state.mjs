@@ -1787,8 +1787,8 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
         assert.match(css06, /\.bfx-preset-tile\.is-active\s+\.bfx-preset-swatch\s*\{[\s\S]*?viewBox='0 0 24 24'/, 'Selected visual preset swatch must render as a StreamFlix-red checked square (#33)');
         // #34: StreamFlix modal 16.5px flex:none checkboxes
         assert.match(css08, /body\.bfx-active\s+\.streamflix-modal\s+input\[type="checkbox"\][\s\S]*?flex:\s*none\s*!important;[\s\S]*?width:\s*16\.5px\s*!important/, 'StreamFlix modal checkboxes must be fixed 16.5px flex:none boxes (#34)');
-        // #35: Modal action ghost buttons match Save button (6px radius, 11px 24px, 14px)
-        assert.match(css08, /body\.bfx-active\s+\.streamflix-modal-actions\s+\.streamflix-ghost-btn:not\(\.hide\)\s*\{[\s\S]*?border-radius:\s*6px\s*!important;[\s\S]*?padding:\s*11px\s+24px\s*!important/, 'Modal action ghost buttons must match Save button 6px corners and 11px 24px padding (#35)');
+        // #35 & #41: Modal action ghost buttons match Save button (6px radius, exact 40px height compensating for 1px border)
+        assert.match(css08, /body\.bfx-active\s+\.streamflix-modal-actions\s+\.streamflix-ghost-btn:not\(\.hide\)\s*\{[\s\S]*?border-radius:\s*6px\s*!important;[\s\S]*?padding:\s*10px\s+23px\s*!important;[\s\S]*?line-height:\s*18px\s*!important/, 'Modal action ghost buttons must match Save button 6px corners and exact 40px height (#35, #41)');
         // #36: Rounded-rectangle top bar matching Hero buttons (12px / 8px)
         assert.match(css03, /\.streamflix-FilterPills\s*\{[\s\S]*?border-radius:\s*12px;/, 'Top-bar .streamflix-FilterPills must use 12px rounded-rectangle corners (#36)');
         assert.match(css03, /\.streamflix-pill\s*\{[\s\S]*?border-radius:\s*8px;/, 'Top-bar .streamflix-pill tabs must use nested 8px corners (#36)');
@@ -1869,6 +1869,17 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
         assert.ok(fs.existsSync(path.join(jsDir, '12c-watch-together.js')), 'Option B: consolidated 12c-watch-together.js must exist');
         assert.ok(fs.existsSync(path.join(rootDir, 'Jellyfin.Plugin.StreamFlix', 'Controllers', 'StreamFlixController.OidcAndRelay.cs')), 'Option B: StreamFlixController.OidcAndRelay.cs must exist');
         console.log('[PASS] v1.0.6-rc.9 Security Audit (SEC-01..07) & Option B Modular Architecture verified');
+
+        // 14. GitHub Issues #41, #43, #44, #45, #46 regression checks
+        assert.match(css02, /\.streamflix-btn-primary\s*\{[\s\S]*?padding:\s*11px\s+24px;[\s\S]*?line-height:\s*18px;/, '#41: .streamflix-btn-primary must have explicit 18px line-height + 11px vertical padding (40px)');
+        assert.match(combinedJs, /var totalMins = Math\.round\(ticks \/ 600000000\);\s*if\s*\(totalMins <= 0\)\s*\{\s*return '';\s*\}/, '#44: formatRuntimeTicks must never render "0m" for sub-minute or photo items');
+        assert.match(combinedJs, /var kicker = isPhotoHero\s*\?\s*'Photos'/, '#44: Photos library/item Hero must display "Photos" label instead of "Film"');
+        assert.match(configHtmlV1, /#StreamFlixConfigPage\s+\.checkboxContainer\s+\.fieldDescription,[\s\S]*?padding-left:28px\s*!important/, '#45: Admin page checkbox descriptions must align with checkbox label left offset');
+        assert.match(configHtmlV1, /#StreamFlixConfigPage\s+\.bfx-prof-name\s*\{[^}]*white-space:normal;\s*overflow-wrap:anywhere;/, '#45: Admin page profile names must wrap cleanly without ellipsis truncation');
+        assert.match(configHtmlV1, /#StreamFlixConfigPage\s+select\[is="emby-select"\][\s\S]*?text-overflow:ellipsis\s*!important/, '#45: Admin page select fields must not clip text abruptly');
+        assert.match(css08, /#myPreferencesMenuPage\.bfx-prefs-menu-enhanced\s+a\.emby-button:not\(\.listItem\)/, '#46: Settings menu block wrapper reset must not override direct a.listItem tiles such as 2FA');
+        assert.match(css08, /#myPreferencesMenuPage\s+\.bfx-prefs-group-card\s*>\s*\.listItem\s+span\.material-icons:not\(\.listItemIcon\)\s*\{\s*display:\s*none\s*!important;/, '#46: Settings menu must hide duplicate trailing material-icons chevrons on 2FA / Metadata rows');
+        console.log('[PASS] GitHub Issues #41, #43, #44, #45 & #46 regression checks verified');
     }
 }
 

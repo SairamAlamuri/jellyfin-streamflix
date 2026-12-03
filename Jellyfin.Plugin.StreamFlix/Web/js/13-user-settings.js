@@ -464,12 +464,16 @@
             other: []
         };
 
-        var rows = menuPage.querySelectorAll('a.emby-button, button.listItem-border, .listItem-border');
+        var rows = menuPage.querySelectorAll('a.emby-button, a.listItem, button.listItem-border, button.listItem, .listItem-border');
         for (var i = 0; i < rows.length; i++) {
             var row = rows[i];
             if (!row || (row.closest && (row.closest('#bfx-prefs-hero') || row.closest('#bfx-prefs-admin-group')))) {
                 continue;
             }
+            if (row.parentElement && row.parentElement.closest && row.parentElement.closest('a.emby-button, a.listItem, button.listItem-border, button.listItem, .listItem-border')) {
+                continue;
+            }
+            var rowIdLow = (row.id || '').toLowerCase();
             var cls = (row.className || '').toLowerCase();
             var href = (row.getAttribute('href') || '').toLowerCase();
             var existingKind = row.getAttribute('data-bfx-row-kind') || '';
@@ -556,6 +560,16 @@
                 rowSub = 'Switch or manage connected Jellyfin servers';
                 rowGroup = 'account';
                 rowRank = 20;
+            } else if (rowKind === 'twofactor' || (!rowKind && (rowIdLow === '__twofactor_settings_tile' || rowIdLow.indexOf('twofactor') !== -1 || cls.indexOf('twofactor') !== -1 || href.indexOf('twofactor') !== -1 || rawLabel.indexOf('two-factor') !== -1 || rawLabel.indexOf('2fa') !== -1))) {
+                rowKind = 'twofactor';
+                rowIcon = 'shield';
+                rowGroup = 'other';
+                rowRank = 20;
+            } else if (rowKind === 'metadata' || (!rowKind && (cls.indexOf('metadatamanager') !== -1 || href.indexOf('edititemmetadata') !== -1 || rawLabel.indexOf('metadata') !== -1))) {
+                rowKind = 'metadata';
+                rowIcon = 'film';
+                rowGroup = 'other';
+                rowRank = 30;
             }
 
             if (rowKind && row.getAttribute('data-bfx-row-kind') !== rowKind) {
@@ -588,6 +602,22 @@
                 if (bodyEl) {
                     row.setAttribute('data-bfx-row-enhanced', '1');
                     var titleNode = row.querySelector('.listItemBodyText');
+                    if (!titleNode) {
+                        var firstTitleEl = bodyEl.firstElementChild;
+                        if (firstTitleEl && !firstTitleEl.classList.contains('bfx-prefs-row-sub')) {
+                            firstTitleEl.classList.add('listItemBodyText');
+                            titleNode = firstTitleEl;
+                        } else {
+                            var directTitle = (bodyEl.textContent || '').trim();
+                            if (directTitle) {
+                                bodyEl.textContent = '';
+                                titleNode = document.createElement('div');
+                                titleNode.className = 'listItemBodyText';
+                                titleNode.textContent = directTitle;
+                                bodyEl.appendChild(titleNode);
+                            }
+                        }
+                    }
                     if (titleNode && rowTitleOverride) {
                         titleNode.textContent = rowTitleOverride;
                     }
@@ -601,6 +631,11 @@
                     if (iconEl) {
                         iconEl.classList.add('bfx-svg-ico');
                         iconEl.innerHTML = icon(rowIcon);
+                    }
+                    var extraIcons = row.querySelectorAll('span.material-icons:not(.listItemIcon), i.md-icon:not(.listItemIcon), .listItemImage-chevron');
+                    for (var ei = 0; ei < extraIcons.length; ei++) {
+                        extraIcons[ei].style.display = 'none';
+                        extraIcons[ei].setAttribute('aria-hidden', 'true');
                     }
                     if (rowKind !== 'logout' && !row.querySelector('.bfx-prefs-row-chev')) {
                         var chev = document.createElement('span');

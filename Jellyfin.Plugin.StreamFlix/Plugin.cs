@@ -29,6 +29,8 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     public const string EndComment = "<!-- END StreamFlix Plugin -->";
     public const string HeadStartComment = "<!-- BEGIN StreamFlix Boot Cloak -->";
     public const string HeadEndComment = "<!-- END StreamFlix Boot Cloak -->";
+    public const string BrandingCssStartMarker = "/* STREAMFLIX-BEGIN */";
+    public const string BrandingCssEndMarker = "/* STREAMFLIX-END */";
 
     public sealed record EmbeddedAssetBundle(
         string Text,
@@ -110,6 +112,8 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     public string IndexHtmlPath => Path.Combine(_appPaths.WebPath, "index.html");
 
     internal string PersistentBackupJsonPath => Path.Combine(_appPaths.DataPath, "StreamFlix", "config-backup.json");
+
+    internal string BrandingCssBackupPath => Path.Combine(_appPaths.DataPath, "StreamFlix", "branding-customcss-backup.css");
 
     internal string AvatarsDirectoryPath => Path.Combine(_appPaths.DataPath, "StreamFlix", "Avatars");
 
@@ -1292,6 +1296,104 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         }
     }
 
+    public static string StripStreamFlixBrandingCssBlocks(string? customCss, out bool removedStreamFlixCss)
+    {
+        removedStreamFlixCss = false;
+        if (string.IsNullOrEmpty(customCss))
+        {
+            return string.Empty;
+        }
+
+        var working = customCss;
+
+        // 1. Remove explicit /* STREAMFLIX-BEGIN */ ... /* STREAMFLIX-END */ or /* BEGIN StreamFlix ... */ blocks only
+        var delimitedBlockRegex = new Regex(
+            @"(?:/\*\s*STREAMFLIX-BEGIN\s*\*/[\s\S]*?/\*\s*STREAMFLIX-END\s*\*/|/\*\s*BEGIN\s+StreamFlix\b[^*]*\*/[\s\S]*?/\*\s*END\s+StreamFlix\b[^*]*\*/)\s*",
+            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
+            TimeSpan.FromMilliseconds(250));
+        var afterDelimited = delimitedBlockRegex.Replace(working, string.Empty);
+        if (!string.Equals(afterDelimited, working, StringComparison.Ordinal))
+        {
+            working = afterDelimited;
+            removedStreamFlixCss = true;
+        }
+
+        // 2. Remove legacy pre-v0.9.2.7 full embedded StreamFlix stylesheet if present, NEVER touching user CSS
+        //    that merely mentions "streamflix" in a comment, selector (#streamflix-cinema-hub), or custom property.
+        if (working.IndexOf("Inspired by Automationxperts/jellyflix", StringComparison.OrdinalIgnoreCase) >= 0
+            && working.IndexOf("#streamflix-overlay-root", StringComparison.OrdinalIgnoreCase) >= 0)
+        {
+            var currentEmbedded = GetEmbeddedStylesheetContent();
+            if (!string.IsNullOrWhiteSpace(currentEmbedded)
+                && working.IndexOf(currentEmbedded, StringComparison.Ordinal) >= 0)
+            {
+                working = working.Replace(currentEmbedded, string.Empty, StringComparison.Ordinal);
+                removedStreamFlixCss = true;
+            }
+            else
+            {
+                var headerIdx = working.IndexOf("/* ===", StringComparison.Ordinal);
+                if (headerIdx >= 0 && headerIdx <= 32 && string.IsNullOrWhiteSpace(working.Substring(0, headerIdx)))
+                {
+                    working = string.Empty;
+                    removedStreamFlixCss = true;
+                }
+            }
+        }
+
+        if (!removedStreamFlixCss)
+        {
+            return customCss;
+        }
+
+        return string.IsNullOrWhiteSpace(working) ? string.Empty : working.Trim();
+    }
+
+    internal static bool TryCleanStreamFlixBrandingXml(string? xml, out string cleanedXml, out string previousCustomCss)
+    {
+        cleanedXml = xml ?? string.Empty;
+        previousCustomCss = string.Empty;
+        if (string.IsNullOrWhiteSpace(xml) || xml.IndexOf("STREAMFLIX", StringComparison.OrdinalIgnoreCase) < 0)
+        {
+            return false;
+        }
+
+        var doc = XDocument.Parse(xml, LoadOptions.PreserveWhitespace);
+        var customCssEl = doc.Root?.Elements()
+            .FirstOrDefault(e => string.Equals(e.Name.LocalName, "CustomCss", StringComparison.OrdinalIgnoreCase));
+        if (customCssEl == null || string.IsNullOrEmpty(customCssEl.Value))
+        {
+            return false;
+        }
+
+        var rawCss = customCssEl.Value;
+        var strippedCss = StripStreamFlixBrandingCssBlocks(rawCss, out var removed);
+        if (!removed)
+        {
+            return false;
+        }
+
+        previousCustomCss = rawCss;
+        if (string.IsNullOrWhiteSpace(strippedCss))
+        {
+            customCssEl.RemoveNodes();
+        }
+        else
+        {
+            customCssEl.Value = strippedCss;
+        }
+
+        var sb = new StringBuilder();
+        if (doc.Declaration != null)
+        {
+            sb.Append(doc.Declaration).Append('\n');
+        }
+
+        sb.Append(doc.ToString(SaveOptions.DisableFormatting));
+        cleanedXml = sb.ToString();
+        return !string.Equals(xml, cleanedXml, StringComparison.Ordinal);
+    }
+
     public void CleanConflictingBrandingCssIfPresent()
     {
         try
@@ -1303,18 +1405,22 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
             }
 
             var xml = File.ReadAllText(brandingPath);
-            if (xml.IndexOf("STREAMFLIX", StringComparison.OrdinalIgnoreCase) >= 0)
+            if (TryCleanStreamFlixBrandingXml(xml, out var cleaned, out var previousCustomCss))
             {
-                var cleaned = Regex.Replace(
-                    xml,
-                    "<CustomCss>[\\s\\S]*?</CustomCss>",
-                    "<CustomCss />",
-                    RegexOptions.IgnoreCase);
-                if (!string.Equals(xml, cleaned, StringComparison.Ordinal))
+                try
                 {
-                    WriteFileAtomically(brandingPath, cleaned);
-                    _logger.LogInformation("StreamFlix: removed legacy StreamFlix CustomCss from branding.xml so disabling the plugin restores native Jellyfin cleanly.");
+                    if (!string.IsNullOrWhiteSpace(previousCustomCss))
+                    {
+                        WriteFileAtomicallyDurable(BrandingCssBackupPath, previousCustomCss, restrictUnixPermissions: true);
+                    }
                 }
+                catch (Exception bakEx)
+                {
+                    _logger.LogDebug(bakEx, "StreamFlix: could not write branding.xml CustomCss backup.");
+                }
+
+                WriteFileAtomicallyDurable(brandingPath, cleaned);
+                _logger.LogInformation("StreamFlix: removed legacy StreamFlix block from branding.xml while preserving user CustomCss.");
             }
         }
         catch (Exception ex)
@@ -1370,28 +1476,15 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
             {
                 var content = File.ReadAllText(indexPath);
                 var cleanupRegex = new Regex($"{Regex.Escape(StartComment)}[\\s\\S]*?{Regex.Escape(EndComment)}\\s*", RegexOptions.Multiline, TimeSpan.FromMilliseconds(250));
-                if (cleanupRegex.IsMatch(content))
+                var headCleanupRegex = new Regex($"{Regex.Escape(HeadStartComment)}[\\s\\S]*?{Regex.Escape(HeadEndComment)}\\s*", RegexOptions.Multiline, TimeSpan.FromMilliseconds(250));
+                var cleanedIndex = headCleanupRegex.Replace(cleanupRegex.Replace(content, string.Empty), string.Empty);
+                if (!string.Equals(content, cleanedIndex, StringComparison.Ordinal))
                 {
-                    content = cleanupRegex.Replace(content, string.Empty);
-                    WriteFileAtomicallyDurable(indexPath, content);
+                    WriteFileAtomicallyDurable(indexPath, cleanedIndex);
                 }
             }
 
-            var brandingPath = Path.Combine(_appPaths.ConfigurationDirectoryPath, "branding.xml");
-            if (File.Exists(brandingPath))
-            {
-                var xml = File.ReadAllText(brandingPath);
-                if (xml.IndexOf("STREAMFLIX", StringComparison.OrdinalIgnoreCase) >= 0)
-                {
-                    var cleaned = Regex.Replace(
-                        xml,
-                        "<CustomCss>[\\s\\S]*?</CustomCss>",
-                        "<CustomCss />",
-                        RegexOptions.IgnoreCase,
-                        TimeSpan.FromMilliseconds(250));
-                    WriteFileAtomicallyDurable(brandingPath, cleaned);
-                }
-            }
+            CleanConflictingBrandingCssIfPresent();
         }
         catch (Exception ex)
         {

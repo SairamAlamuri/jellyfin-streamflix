@@ -543,7 +543,8 @@
         var logo = getItemLogoUrl(item, 420);
         var rating = item.CommunityRating ? Number(item.CommunityRating).toFixed(1) : '';
         var year = item.ProductionYear ? String(item.ProductionYear) : '';
-        var runtime = item.Type === 'Series' ? 'Series' : (item.Type === 'BoxSet' ? 'Collection' : formatRuntimeTicks(item.RunTimeTicks).trim());
+        var isPhotoPv = item.Type === 'Photo' || item.Type === 'PhotoAlbum' || String(item.MediaType || '').toLowerCase() === 'photo';
+        var runtime = item.Type === 'Series' ? 'Series' : (item.Type === 'BoxSet' ? 'Collection' : (isPhotoPv ? 'Photos' : formatRuntimeTicks(item.RunTimeTicks).trim()));
         var isFav = item.UserData && item.UserData.IsFavorite;
         var isPlayed = item.UserData && item.UserData.Played;
         var pct = item.UserData && item.UserData.PlayedPercentage ? Math.min(100, Math.max(2, Math.round(item.UserData.PlayedPercentage))) : 0;

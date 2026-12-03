@@ -1358,4 +1358,33 @@ public class StreamFlixCoreTests
         Assert.Contains("id=\"StreamFlixConfigPage\"", assembledCfg, StringComparison.Ordinal);
         Assert.Contains("buildAdminPayloadFromForm", assembledCfg, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public void BrandingCssCleanup_PreservesUserCustomCssAndStripsOnlyStreamFlixBlocks()
+    {
+        // 1. User CSS mentioning "streamflix" in comments, selectors, or custom properties must NEVER be touched (#43)
+        const string userCss = "/* streamflix tweak */\n#streamflix-cinema-hub { padding-top: 8px; }\n:root { --streamflix-red: #ff0055; }";
+        var kept = Plugin.StripStreamFlixBrandingCssBlocks(userCss, out var removedUser);
+        Assert.False(removedUser);
+        Assert.Equal(userCss, kept);
+
+        var userBrandingXml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<BrandingOptions>\n  <LoginDisclaimer />\n  <CustomCss>/* streamflix tweak */ body { background: #000; }</CustomCss>\n</BrandingOptions>";
+        Assert.False(Plugin.TryCleanStreamFlixBrandingXml(userBrandingXml, out var unchangedXml, out _));
+        Assert.Equal(userBrandingXml, unchangedXml);
+
+        // 2. Delimited /* STREAMFLIX-BEGIN */ ... /* STREAMFLIX-END */ block is stripped while user CSS around it is preserved
+        const string mixedCss = "/* my header */\n.custom-card { border-radius: 12px; }\n/* STREAMFLIX-BEGIN */\nbody.bfx-active { background: #141414; }\n/* STREAMFLIX-END */\n.custom-footer { opacity: 0.9; }";
+        var mixedBrandingXml = $"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<BrandingOptions>\n  <CustomCss>{System.Security.SecurityElement.Escape(mixedCss)}</CustomCss>\n</BrandingOptions>";
+        Assert.True(Plugin.TryCleanStreamFlixBrandingXml(mixedBrandingXml, out var cleanedMixedXml, out var backupCss));
+        Assert.Equal(mixedCss, backupCss);
+        Assert.DoesNotContain("STREAMFLIX-BEGIN", cleanedMixedXml, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(".custom-card { border-radius: 12px; }", cleanedMixedXml, StringComparison.Ordinal);
+        Assert.Contains(".custom-footer { opacity: 0.9; }", cleanedMixedXml, StringComparison.Ordinal);
+
+        // 3. Legacy pre-v0.9.2.7 standalone embedded StreamFlix stylesheet is removed cleanly
+        var legacyCss = Plugin.GetEmbeddedStylesheetContent();
+        var legacyXml = $"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<BrandingOptions>\n  <CustomCss>{System.Security.SecurityElement.Escape(legacyCss)}</CustomCss>\n</BrandingOptions>";
+        Assert.True(Plugin.TryCleanStreamFlixBrandingXml(legacyXml, out var cleanedLegacyXml, out _));
+        Assert.DoesNotContain("#streamflix-overlay-root", cleanedLegacyXml, StringComparison.Ordinal);
+    }
 }

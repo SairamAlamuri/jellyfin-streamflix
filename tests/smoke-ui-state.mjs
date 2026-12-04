@@ -1916,7 +1916,39 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
         assert.ok(wikiProxyMd.includes('failregex = ^.*Authentication request for .* has been denied \\(IP: "<HOST>"\\)\\..*$'), 'Wiki fail2ban filter must match the Admin generator regex');
         const wikiAuthMd = fs.readFileSync(path.join(rootDir, 'docs', 'wiki', 'Authentication-and-SSO.md'), 'utf8');
         assert.doesNotMatch(wikiAuthMd + wikiProxyMd, /StreamFlix\/Google\/Callback/, 'Wiki must not document the nonexistent /StreamFlix/Google/Callback redirect URI');
-        console.log('[PASS] 1.0 hardening audit (palette, Kids caches, #46 hover order, Admin portals, Error-Codes 1:1, wiki drift) verified');
+
+        // 16. Transport security, no-store headers, SHA-pinned workflows & release provenance
+        const workflowsDir = path.join(rootDir, '.github', 'workflows');
+        const workflowFiles = fs.readdirSync(workflowsDir).filter((f) => /\.ya?ml$/i.test(f));
+        assert.ok(workflowFiles.length >= 4, 'All core GitHub workflow files must exist');
+        for (const wf of workflowFiles) {
+            const lines = fs.readFileSync(path.join(workflowsDir, wf), 'utf8').split(/\r?\n/);
+            for (const line of lines) {
+                const trimmed = line.replace(/^\s*-\s*/, '').trim();
+                if (/^uses:\s*/.test(trimmed) && !/^uses:\s*\.\//.test(trimmed)) {
+                    assert.match(trimmed, /^uses:\s*(['"]?)[^@\s'"]+@[0-9a-f]{40}\1(?:\s+#.*)?$/, `Workflow ${wf} action must be 40-char SHA-pinned: ${trimmed}`);
+                }
+            }
+        }
+        const buildPluginYml = fs.readFileSync(path.join(workflowsDir, 'build-plugin.yml'), 'utf8');
+        assert.match(buildPluginYml, /SHA256SUMS\.txt/, 'build-plugin.yml must generate and attach SHA256SUMS.txt');
+        assert.match(buildPluginYml, /actions\/attest-build-provenance@[0-9a-f]{40}/, 'build-plugin.yml must attest build provenance via SHA-pinned action');
+        const ciDevYml = fs.readFileSync(path.join(workflowsDir, 'ci-dev.yml'), 'utf8');
+        assert.match(ciDevYml, /Repository Security & Hygiene Gate/, 'ci-dev.yml must run the Repository Security & Hygiene Gate');
+
+        const ctrlAuthCs = fs.readFileSync(path.join(rootDir, 'Jellyfin.Plugin.StreamFlix', 'Controllers', 'StreamFlixController.Auth.cs'), 'utf8');
+        const ctrlOidcCs = fs.readFileSync(path.join(rootDir, 'Jellyfin.Plugin.StreamFlix', 'Controllers', 'StreamFlixController.OidcAndRelay.cs'), 'utf8');
+        const ctrlSeerrCs = fs.readFileSync(path.join(rootDir, 'Jellyfin.Plugin.StreamFlix', 'Controllers', 'StreamFlixController.SeerrAndShowcase.cs'), 'utf8');
+        const ctrlGuestCs = fs.readFileSync(path.join(rootDir, 'Jellyfin.Plugin.StreamFlix', 'Controllers', 'StreamFlixController.GuestPasses.cs'), 'utf8');
+        assert.match(ctrlAuthCs, /TestOAuthConfig\([\s\S]{0,120}SetNoStoreSecurityHeaders\(\);/, 'TestOAuthConfig must send no-store security headers');
+        assert.match(ctrlOidcCs, /BeginOidcSignIn\([\s\S]{0,120}SetNoStoreSecurityHeaders\(\);/, 'BeginOidcSignIn must send no-store security headers');
+        assert.match(ctrlOidcCs, /StartOidcSignIn\([\s\S]{0,220}SetNoStoreSecurityHeaders\(\);/, 'StartOidcSignIn must send no-store security headers');
+        assert.match(ctrlOidcCs, /CompleteOidcHandoff\([\s\S]{0,120}SetNoStoreSecurityHeaders\(\);/, 'CompleteOidcHandoff must send no-store security headers');
+        assert.match(ctrlOidcCs, /TestOidcConfig\([\s\S]{0,120}SetNoStoreSecurityHeaders\(\);/, 'TestOidcConfig must send no-store security headers');
+        assert.match(ctrlSeerrCs, /GetPopularScores\([\s\S]{0,120}SetNoStoreSecurityHeaders\(\);/, 'GetPopularScores must send no-store security headers');
+        assert.match(ctrlOidcCs, /AppendHandoffCookie\(/, 'OIDC handoff/state cookies must use HTTPS __Host- prefix helpers');
+        assert.match(ctrlGuestCs, /AppendHandoffCookie\(/, 'Guest Pass handoff cookies must use HTTPS __Host- prefix helpers');
+        console.log('[PASS] 1.0 hardening audit (palette, Kids caches, #46 hover order, Admin portals, Error-Codes 1:1, wiki drift, security headers & provenance) verified');
     }
 }
 

@@ -13,6 +13,8 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
@@ -81,6 +83,21 @@ jobs:
           build_target jf12   "12.0.0.0"  "12.0.0"
           build_target jf1011 "10.11.0.0" "10.11.0"
           build_target jf109  "10.9.0.0"  "10.9.0"
+
+          (cd dist && sha256sum \
+            "Jellyfin.Plugin.StreamFlix_${PLUGIN_VERSION}_12.0.0.zip" \
+            "Jellyfin.Plugin.StreamFlix_${PLUGIN_VERSION}_10.11.0.zip" \
+            "Jellyfin.Plugin.StreamFlix_${PLUGIN_VERSION}_10.9.0.zip" \
+            > SHA256SUMS.txt)
+
+      - name: Attest Build Provenance (Sigstore)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/Jellyfin.Plugin.StreamFlix_${{ env.PLUGIN_VERSION }}_12.0.0.zip
+            dist/Jellyfin.Plugin.StreamFlix_${{ env.PLUGIN_VERSION }}_10.11.0.zip
+            dist/Jellyfin.Plugin.StreamFlix_${{ env.PLUGIN_VERSION }}_10.9.0.zip
+            dist/SHA256SUMS.txt
 
       - name: Update Jellyfin Repository manifest.json (Preserve Revision History)
         run: |
@@ -171,7 +188,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import json, os, pathlib, subprocess
+          import hashlib, json, os, pathlib, subprocess
 
           version = os.environ["PLUGIN_VERSION"].strip()
           parts = version.split(".")
@@ -187,15 +204,19 @@ jobs:
           raw_cl = entries["12.0.0.0"]["changelog"]
           bullets = raw_cl.split("\n\n", 1)[1] if "\n\n" in raw_cl else raw_cl
 
+          def sha256_of(suffix):
+              return hashlib.sha256(pathlib.Path(f"dist/Jellyfin.Plugin.StreamFlix_{version}_{suffix}.zip").read_bytes()).hexdigest()
+
           notes = (
-              f"## What's Changed in {tag}\n\n"
+              f"## Changes in {tag}\n\n"
               f"{bullets}\n\n"
-              f"### Packages & MD5 Checksums\n\n"
-              f"| Jellyfin Server | Target ABI | Runtime | Asset | MD5 |\n"
-              f"| :--- | :--- | :--- | :--- | :--- |\n"
-              f"| **12.x** | `12.0.0.0` | .NET 10.0 | `Jellyfin.Plugin.StreamFlix_{version}_12.0.0.zip` | `{entries['12.0.0.0']['checksum']}` |\n"
-              f"| **10.11.x** | `10.11.0.0` | .NET 9.0 | `Jellyfin.Plugin.StreamFlix_{version}_10.11.0.zip` | `{entries['10.11.0.0']['checksum']}` |\n"
-              f"| **10.9.x – 10.10.x** | `10.9.0.0` | .NET 8.0 | `Jellyfin.Plugin.StreamFlix_{version}_10.9.0.zip` | `{entries['10.9.0.0']['checksum']}` |\n"
+              f"### Packages & Checksums\n\n"
+              f"| Jellyfin Server | Target ABI | Runtime | Asset | MD5 | SHA-256 |\n"
+              f"| :--- | :--- | :--- | :--- | :--- | :--- |\n"
+              f"| **12.x** | `12.0.0.0` | .NET 10.0 | `Jellyfin.Plugin.StreamFlix_{version}_12.0.0.zip` | `{entries['12.0.0.0']['checksum']}` | `{sha256_of('12.0.0')}` |\n"
+              f"| **10.11.x** | `10.11.0.0` | .NET 9.0 | `Jellyfin.Plugin.StreamFlix_{version}_10.11.0.zip` | `{entries['10.11.0.0']['checksum']}` | `{sha256_of('10.11.0')}` |\n"
+              f"| **10.9.x – 10.10.x** | `10.9.0.0` | .NET 8.0 | `Jellyfin.Plugin.StreamFlix_{version}_10.9.0.zip` | `{entries['10.9.0.0']['checksum']}` | `{sha256_of('10.9.0')}` |\n\n"
+              f"SHA-256 checksums are attached in `SHA256SUMS.txt`. Build provenance can be verified with `gh attestation verify <zip> --repo {os.environ['GITHUB_REPOSITORY']}`.\n"
           )
           pathlib.Path("release_notes.md").write_text(notes, encoding="utf-8")
 
@@ -203,6 +224,7 @@ jobs:
               f"dist/Jellyfin.Plugin.StreamFlix_{version}_12.0.0.zip",
               f"dist/Jellyfin.Plugin.StreamFlix_{version}_10.11.0.zip",
               f"dist/Jellyfin.Plugin.StreamFlix_{version}_10.9.0.zip",
+              "dist/SHA256SUMS.txt",
           ]
 
           # Create annotated git tag at HEAD if it does not already exist

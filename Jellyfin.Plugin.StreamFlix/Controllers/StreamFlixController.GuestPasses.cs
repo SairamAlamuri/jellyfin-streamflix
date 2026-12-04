@@ -350,15 +350,11 @@ public partial class StreamFlixController
             handoffPayload,
             TimeSpan.FromSeconds(90));
 
-        if (Request.Cookies.ContainsKey(StreamFlixSessionService.GuestHandoffCookieName))
-        {
-            DeleteLegacyRootCookie(StreamFlixSessionService.GuestHandoffCookieName);
-        }
-
-        Response.Cookies.Append(
+        AppendHandoffCookie(
             StreamFlixSessionService.GuestHandoffCookieName,
             signedCookie,
-            BuildGuestCookieOptions(TimeSpan.FromSeconds(90)));
+            "/StreamFlix/Guest",
+            TimeSpan.FromSeconds(90));
 
         return Redirect(BuildGuestReturnUrl(safeWebBase, errorMessage: null, validWpCode, validWpItem));
     }
@@ -370,9 +366,8 @@ public partial class StreamFlixController
     {
         SetNoStoreSecurityHeaders();
         var config = Config;
-        var rawCookie = Request.Cookies[StreamFlixSessionService.GuestHandoffCookieName];
-        DeleteGuestCookie(StreamFlixSessionService.GuestHandoffCookieName);
-        DeleteLegacyRootCookie(StreamFlixSessionService.GuestHandoffCookieName);
+        var rawCookie = ReadHandoffCookie(StreamFlixSessionService.GuestHandoffCookieName);
+        DeleteHandoffCookie(StreamFlixSessionService.GuestHandoffCookieName, "/StreamFlix/Guest");
 
         var handoff = StreamFlixSessionService.VerifyShortLivedPayload<StreamFlixSessionService.GuestHandoffPayload>(
             config,
@@ -431,31 +426,6 @@ public partial class StreamFlixController
             }
 
             return dead;
-        });
-    }
-
-    private CookieOptions BuildGuestCookieOptions(TimeSpan maxAge)
-    {
-        return new CookieOptions
-        {
-            HttpOnly = true,
-            SameSite = SameSiteMode.Lax,
-            Secure = IsEffectiveHttps(),
-            Path = GetScopedCookiePath("/StreamFlix/Guest"),
-            MaxAge = maxAge,
-            IsEssential = true,
-        };
-    }
-
-    private void DeleteGuestCookie(string cookieName)
-    {
-        Response.Cookies.Delete(cookieName, new CookieOptions
-        {
-            HttpOnly = true,
-            SameSite = SameSiteMode.Lax,
-            Secure = IsEffectiveHttps(),
-            Path = GetScopedCookiePath("/StreamFlix/Guest"),
-            IsEssential = true,
         });
     }
 

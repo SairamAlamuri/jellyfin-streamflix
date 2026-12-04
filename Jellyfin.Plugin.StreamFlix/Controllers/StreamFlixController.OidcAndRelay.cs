@@ -43,8 +43,7 @@ public partial class StreamFlixController
     [Produces(MediaTypeNames.Application.Json)]
     public async Task<ActionResult<object>> BeginOidcSignIn([FromBody] BeginOidcRequest? request)
     {
-        Response.Headers["Cache-Control"] = "no-store";
-        Response.Headers["Referrer-Policy"] = "no-referrer";
+        SetNoStoreSecurityHeaders();
         var config = Config;
         var safeWebBase = ResolveSafeRelativeWebPath(request?.ReturnWebBase);
 
@@ -98,8 +97,7 @@ public partial class StreamFlixController
         [FromQuery] string? pendingProfileId = null,
         [FromQuery] string? loginHint = null)
     {
-        Response.Headers["Cache-Control"] = "no-store";
-        Response.Headers["Referrer-Policy"] = "no-referrer";
+        SetNoStoreSecurityHeaders();
         var config = Config;
         var safeWebBase = ResolveSafeRelativeWebPath(returnWebBase);
 
@@ -141,29 +139,30 @@ public partial class StreamFlixController
             HttpContext.RequestAborted,
             desktopRelay).ConfigureAwait(false);
 
-        // Clean up any legacy root-scoped state cookies (Path=/) and keep at most 2 concurrent per-tab state cookies
-        if (Request.Cookies.ContainsKey(StreamFlixOidcService.StateCookieName))
+        var stateCookieName = StreamFlixOidcService.GetStateCookieName(stateId);
+
+        // Retire the legacy single-slot state cookie and keep at most 2 concurrent per-tab state cookies
+        if (!string.Equals(stateCookieName, StreamFlixOidcService.StateCookieName, StringComparison.Ordinal)
+            && HasAnyHandoffCookie(StreamFlixOidcService.StateCookieName))
         {
-            DeleteLegacyRootCookie(StreamFlixOidcService.StateCookieName);
-            DeleteOidcCookie(StreamFlixOidcService.StateCookieName);
+            DeleteHandoffCookie(StreamFlixOidcService.StateCookieName, "/StreamFlix/Oidc");
         }
 
         var existingScopedStateCookies = Request.Cookies.Keys
-            .Where(k => k.StartsWith(StreamFlixOidcService.StateCookiePrefix, StringComparison.Ordinal))
+            .Select(StripHostCookiePrefix)
+            .Where(k => k.StartsWith(StreamFlixOidcService.StateCookiePrefix, StringComparison.Ordinal)
+                && !string.Equals(k, stateCookieName, StringComparison.Ordinal))
+            .Distinct(StringComparer.Ordinal)
             .ToList();
         if (existingScopedStateCookies.Count >= 2)
         {
             foreach (var oldKey in existingScopedStateCookies.Take(existingScopedStateCookies.Count - 1))
             {
-                DeleteOidcCookie(oldKey);
+                DeleteHandoffCookie(oldKey, "/StreamFlix/Oidc");
             }
         }
 
-        var stateCookieName = StreamFlixOidcService.GetStateCookieName(stateId);
-        Response.Cookies.Append(
-            stateCookieName,
-            signedStateCookie,
-            BuildOidcCookieOptions(TimeSpan.FromMinutes(10)));
+        AppendHandoffCookie(stateCookieName, signedStateCookie, "/StreamFlix/Oidc", TimeSpan.FromMinutes(10));
 
         return (authUrl, stateId, pollSecret);
     }
@@ -179,18 +178,17 @@ public partial class StreamFlixController
         SetStrictAuthHtmlHeaders();
         var config = Config;
         var scopedCookieName = StreamFlixOidcService.GetStateCookieName(state);
-        var rawStateCookie = Request.Cookies[scopedCookieName];
-        if (string.IsNullOrEmpty(rawStateCookie)
-            && !string.Equals(scopedCookieName, StreamFlixOidcService.StateCookieName, StringComparison.Ordinal))
+        var isLegacyStateName = string.Equals(scopedCookieName, StreamFlixOidcService.StateCookieName, StringComparison.Ordinal);
+        var rawStateCookie = ReadHandoffCookie(scopedCookieName);
+        if (string.IsNullOrEmpty(rawStateCookie) && !isLegacyStateName)
         {
-            rawStateCookie = Request.Cookies[StreamFlixOidcService.StateCookieName];
+            rawStateCookie = ReadHandoffCookie(StreamFlixOidcService.StateCookieName);
         }
 
-        DeleteOidcCookie(scopedCookieName);
-        if (Request.Cookies.ContainsKey(StreamFlixOidcService.StateCookieName))
+        DeleteHandoffCookie(scopedCookieName, "/StreamFlix/Oidc");
+        if (!isLegacyStateName && HasAnyHandoffCookie(StreamFlixOidcService.StateCookieName))
         {
-            DeleteOidcCookie(StreamFlixOidcService.StateCookieName);
-            DeleteLegacyRootCookie(StreamFlixOidcService.StateCookieName);
+            DeleteHandoffCookie(StreamFlixOidcService.StateCookieName, "/StreamFlix/Oidc");
         }
 
         var statePayload = StreamFlixSessionService.VerifyShortLivedPayload<StreamFlixOidcService.OidcStatePayload>(
@@ -308,15 +306,11 @@ public partial class StreamFlixController
                     handoffPayload,
                     TimeSpan.FromSeconds(75));
 
-                if (Request.Cookies.ContainsKey(StreamFlixOidcService.HandoffCookieName))
-                {
-                    DeleteLegacyRootCookie(StreamFlixOidcService.HandoffCookieName);
-                }
-
-                Response.Cookies.Append(
+                AppendHandoffCookie(
                     StreamFlixOidcService.HandoffCookieName,
                     signedHandoff,
-                    BuildOidcCookieOptions(TimeSpan.FromSeconds(75)));
+                    "/StreamFlix/Oidc",
+                    TimeSpan.FromSeconds(75));
             }
 
             return Redirect(BuildOidcReturnUrl(safeWebBase, errorMessage: null, stateId: statePayload.StateId, desktopRelay: statePayload.DesktopRelay));
@@ -339,11 +333,10 @@ public partial class StreamFlixController
     [Produces(MediaTypeNames.Application.Json)]
     public ActionResult<object> CompleteOidcHandoff([FromBody] CompleteOidcRequest? request = null)
     {
-        Response.Headers["Cache-Control"] = "no-store";
+        SetNoStoreSecurityHeaders();
         var config = Config;
-        var rawHandoff = Request.Cookies[StreamFlixOidcService.HandoffCookieName];
-        DeleteOidcCookie(StreamFlixOidcService.HandoffCookieName);
-        DeleteLegacyRootCookie(StreamFlixOidcService.HandoffCookieName);
+        var rawHandoff = ReadHandoffCookie(StreamFlixOidcService.HandoffCookieName);
+        DeleteHandoffCookie(StreamFlixOidcService.HandoffCookieName, "/StreamFlix/Oidc");
 
         var handoff = StreamFlixSessionService.VerifyShortLivedPayload<StreamFlixOidcService.OidcHandoffPayload>(
             config,
@@ -470,6 +463,7 @@ public partial class StreamFlixController
     [Produces(MediaTypeNames.Application.Json)]
     public async Task<ActionResult<object>> TestOidcConfig([FromBody] TestOidcConfigRequest? request)
     {
+        SetNoStoreSecurityHeaders();
         var config = Config;
         var caller = await GetCallerAsync(config).ConfigureAwait(false);
         if (!IsEffectiveActiveAdmin(caller))
@@ -649,43 +643,6 @@ public partial class StreamFlixController
     {
         var pb = Request.PathBase.HasValue ? Request.PathBase.Value.TrimEnd('/') : string.Empty;
         return pb + subPath;
-    }
-
-    private CookieOptions BuildOidcCookieOptions(TimeSpan maxAge)
-    {
-        return new CookieOptions
-        {
-            HttpOnly = true,
-            SameSite = SameSiteMode.Lax,
-            Secure = IsEffectiveHttps(),
-            Path = GetScopedCookiePath("/StreamFlix/Oidc"),
-            MaxAge = maxAge,
-            IsEssential = true,
-        };
-    }
-
-    private void DeleteOidcCookie(string cookieName)
-    {
-        Response.Cookies.Delete(cookieName, new CookieOptions
-        {
-            HttpOnly = true,
-            SameSite = SameSiteMode.Lax,
-            Secure = IsEffectiveHttps(),
-            Path = GetScopedCookiePath("/StreamFlix/Oidc"),
-            IsEssential = true,
-        });
-    }
-
-    private void DeleteLegacyRootCookie(string cookieName)
-    {
-        Response.Cookies.Delete(cookieName, new CookieOptions
-        {
-            HttpOnly = true,
-            SameSite = SameSiteMode.Lax,
-            Secure = IsEffectiveHttps(),
-            Path = GetCookieBasePath(),
-            IsEssential = true,
-        });
     }
 
     private string BuildDesktopLauncherHtml(

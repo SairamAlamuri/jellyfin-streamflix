@@ -43,6 +43,7 @@ public partial class StreamFlixController
     [Produces(MediaTypeNames.Application.Json)]
     public async Task<ActionResult<object>> GetPopularScores()
     {
+        SetNoStoreSecurityHeaders();
         var config = Config;
         var caller = await GetCallerAsync(config).ConfigureAwait(false);
         if (!HasHouseholdAccess(config, caller))

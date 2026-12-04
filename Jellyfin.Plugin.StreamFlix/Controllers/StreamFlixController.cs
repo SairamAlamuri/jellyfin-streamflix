@@ -151,7 +151,7 @@ public partial class StreamFlixController : ControllerBase
     [AllowAnonymous]
     public IActionResult RedirectToErrorDocs([FromQuery] string? code = null)
     {
-        Response.Headers["Cache-Control"] = "no-store";
+        SetNoStoreSecurityHeaders();
         return Redirect(StreamFlixErrorCodes.GetDocsUrl(code));
     }
 
@@ -1172,6 +1172,105 @@ public partial class StreamFlixController : ControllerBase
         return IsUrlOriginChange(previousUrl, nextUrl) ? string.Empty : storedSecret ?? string.Empty;
     }
 
+    internal const string HostCookiePrefix = "__Host-";
+
+    internal static string StripHostCookiePrefix(string? cookieName)
+    {
+        var name = cookieName ?? string.Empty;
+        return name.StartsWith(HostCookiePrefix, StringComparison.Ordinal) ? name.Substring(HostCookiePrefix.Length) : name;
+    }
+
+    internal static string ResolveHandoffCookieName(string? baseName, bool isHttps)
+    {
+        var name = StripHostCookiePrefix(baseName);
+        return isHttps && name.Length > 0 ? HostCookiePrefix + name : name;
+    }
+
+    internal static CookieOptions BuildHandoffCookieOptions(string scopedPath, bool isHttps, TimeSpan? maxAge = null)
+    {
+        // RFC 6265bis: __Host- cookies require Secure, Path="/", and no Domain attribute.
+        return new CookieOptions
+        {
+            HttpOnly = true,
+            SameSite = SameSiteMode.Lax,
+            Secure = isHttps,
+            Path = isHttps ? "/" : scopedPath,
+            MaxAge = maxAge,
+            IsEssential = true,
+        };
+    }
+
+    private bool HasAnyHandoffCookie(string baseName)
+    {
+        var name = StripHostCookiePrefix(baseName);
+        return name.Length > 0
+            && (Request.Cookies.ContainsKey(HostCookiePrefix + name) || Request.Cookies.ContainsKey(name));
+    }
+
+    // Over HTTPS only the origin-bound __Host- cookie is accepted; unprefixed cookies may be injected by sibling subdomains or plain-HTTP origins.
+    internal string? ReadHandoffCookie(string baseName)
+    {
+        var name = ResolveHandoffCookieName(baseName, IsEffectiveHttps());
+        return name.Length > 0 && Request.Cookies.TryGetValue(name, out var value) ? value : null;
+    }
+
+    internal void AppendHandoffCookie(string baseName, string value, string scopedSubPath, TimeSpan maxAge)
+    {
+        var isHttps = IsEffectiveHttps();
+        var name = StripHostCookiePrefix(baseName);
+        var scopedPath = GetScopedCookiePath(scopedSubPath);
+        if (Request.Cookies.ContainsKey(name))
+        {
+            // Retire shadowing legacy variants without emitting a deletion for the cookie being written.
+            DeleteUnprefixedCookie(name, scopedPath, isHttps, includeScopedPath: isHttps);
+        }
+
+        Response.Cookies.Append(ResolveHandoffCookieName(name, isHttps), value, BuildHandoffCookieOptions(scopedPath, isHttps, maxAge));
+    }
+
+    internal void DeleteHandoffCookie(string baseName, string scopedSubPath)
+    {
+        var name = StripHostCookiePrefix(baseName);
+        if (name.Length == 0)
+        {
+            return;
+        }
+
+        var isHttps = IsEffectiveHttps();
+        var scopedPath = GetScopedCookiePath(scopedSubPath);
+        if (isHttps)
+        {
+            Response.Cookies.Delete(HostCookiePrefix + name, BuildHandoffCookieOptions(scopedPath, isHttps: true));
+        }
+
+        DeleteUnprefixedCookie(name, scopedPath, isHttps, includeScopedPath: true);
+    }
+
+    private void DeleteUnprefixedCookie(string name, string scopedPath, bool secure, bool includeScopedPath)
+    {
+        // ResponseCookies.Delete drops earlier Set-Cookie entries for the same name whose path contains the given path,
+        // so the broader base path must be deleted before the scoped path.
+        var rootPath = GetCookieBasePath();
+        if (!string.Equals(rootPath, scopedPath, StringComparison.Ordinal))
+        {
+            Response.Cookies.Delete(name, LegacyOptions(rootPath));
+        }
+
+        if (includeScopedPath)
+        {
+            Response.Cookies.Delete(name, LegacyOptions(scopedPath));
+        }
+
+        CookieOptions LegacyOptions(string path) => new()
+        {
+            HttpOnly = true,
+            SameSite = SameSiteMode.Lax,
+            Secure = secure,
+            Path = path,
+            IsEssential = true,
+        };
+    }
+
     private void SetNoStoreSecurityHeaders()
     {
         Response.Headers["Cache-Control"] = "no-store, max-age=0";
@@ -1179,7 +1278,7 @@ public partial class StreamFlixController : ControllerBase
         Response.Headers["X-Content-Type-Options"] = "nosniff";
         Response.Headers["Referrer-Policy"] = "no-referrer";
         Response.Headers["X-Frame-Options"] = "SAMEORIGIN";
-        Response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
+        Response.Headers.TryAdd("Cross-Origin-Resource-Policy", "same-origin");
         Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()";
     }
 

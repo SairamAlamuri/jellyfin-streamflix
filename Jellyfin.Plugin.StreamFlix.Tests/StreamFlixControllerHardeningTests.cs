@@ -106,4 +106,102 @@ public class StreamFlixControllerHardeningTests
         Assert.False(StreamFlixController.RequiresKidsExitAdultPin(null, adultOpen));
         Assert.False(StreamFlixController.RequiresKidsExitAdultPin(adultPinned, adultOpen));
     }
+
+    [Fact]
+    public void HandoffCookies_UseHostPrefixWithRfc6265bisAttributesOnHttpsOnly()
+    {
+        Assert.Equal("__Host-sf_oidc_handoff", StreamFlixController.ResolveHandoffCookieName("sf_oidc_handoff", isHttps: true));
+        Assert.Equal("__Host-sf_oidc_handoff", StreamFlixController.ResolveHandoffCookieName("__Host-sf_oidc_handoff", isHttps: true));
+        Assert.Equal("sf_oidc_handoff", StreamFlixController.ResolveHandoffCookieName("sf_oidc_handoff", isHttps: false));
+        Assert.Equal("sf_oidc_handoff", StreamFlixController.ResolveHandoffCookieName("__Host-sf_oidc_handoff", isHttps: false));
+        Assert.Equal(string.Empty, StreamFlixController.ResolveHandoffCookieName(string.Empty, isHttps: true));
+        Assert.Equal(string.Empty, StreamFlixController.ResolveHandoffCookieName("__Host-", isHttps: true));
+
+        var httpsOpts = StreamFlixController.BuildHandoffCookieOptions("/StreamFlix/Oidc", isHttps: true, TimeSpan.FromSeconds(75));
+        Assert.True(httpsOpts.Secure);
+        Assert.True(httpsOpts.HttpOnly);
+        Assert.Equal("/", httpsOpts.Path);
+        Assert.Null(httpsOpts.Domain);
+        Assert.Equal(Microsoft.AspNetCore.Http.SameSiteMode.Lax, httpsOpts.SameSite);
+        Assert.Equal(TimeSpan.FromSeconds(75), httpsOpts.MaxAge);
+
+        var httpOpts = StreamFlixController.BuildHandoffCookieOptions("/jellyfin/StreamFlix/Guest", isHttps: false, TimeSpan.FromSeconds(90));
+        Assert.False(httpOpts.Secure);
+        Assert.True(httpOpts.HttpOnly);
+        Assert.Equal("/jellyfin/StreamFlix/Guest", httpOpts.Path);
+        Assert.Null(httpOpts.Domain);
+        Assert.Equal(TimeSpan.FromSeconds(90), httpOpts.MaxAge);
+    }
+
+    [Fact]
+    public void ReadHandoffCookie_RejectsUnprefixedCookieOverHttps()
+    {
+        Assert.Null(CreateController("https", "", "sf_oidc_handoff=tossed").ReadHandoffCookie("sf_oidc_handoff"));
+        Assert.Equal("good", CreateController("https", "", "sf_oidc_handoff=tossed; __Host-sf_oidc_handoff=good").ReadHandoffCookie("sf_oidc_handoff"));
+        Assert.Equal("plain", CreateController("http", "", "sf_oidc_handoff=plain").ReadHandoffCookie("sf_oidc_handoff"));
+    }
+
+    [Fact]
+    public void DeleteHandoffCookie_KeepsBaseAndScopedPathDeletions()
+    {
+        var http = CreateController("http", "/jellyfin");
+        http.DeleteHandoffCookie("sf_guest_handoff", "/StreamFlix/Guest");
+        var httpCookies = SetCookies(http);
+        Assert.Equal(2, httpCookies.Length);
+        Assert.Contains(httpCookies, c => c.StartsWith("sf_guest_handoff=;", StringComparison.Ordinal) && HasAttribute(c, "path=/jellyfin"));
+        Assert.Contains(httpCookies, c => c.StartsWith("sf_guest_handoff=;", StringComparison.Ordinal) && HasAttribute(c, "path=/jellyfin/StreamFlix/Guest"));
+
+        var https = CreateController("https", "");
+        https.DeleteHandoffCookie("__Host-sf_guest_handoff", "/StreamFlix/Guest");
+        var httpsCookies = SetCookies(https);
+        Assert.Equal(3, httpsCookies.Length);
+        Assert.Contains(httpsCookies, c => c.StartsWith("__Host-sf_guest_handoff=;", StringComparison.Ordinal) && HasAttribute(c, "path=/") && HasAttribute(c, "secure"));
+        Assert.Contains(httpsCookies, c => c.StartsWith("sf_guest_handoff=;", StringComparison.Ordinal) && HasAttribute(c, "path=/"));
+        Assert.Contains(httpsCookies, c => c.StartsWith("sf_guest_handoff=;", StringComparison.Ordinal) && HasAttribute(c, "path=/StreamFlix/Guest"));
+    }
+
+    [Fact]
+    public void AppendHandoffCookie_RetiresLegacyVariantsWithoutConflictingTargetDeletion()
+    {
+        var https = CreateController("https", "", "sf_oidc_handoff=legacy");
+        https.AppendHandoffCookie("sf_oidc_handoff", "v", "/StreamFlix/Oidc", TimeSpan.FromSeconds(75));
+        var httpsCookies = SetCookies(https);
+        Assert.Equal(3, httpsCookies.Length);
+        var hostCookie = Assert.Single(httpsCookies, c => c.StartsWith("__Host-sf_oidc_handoff=", StringComparison.Ordinal));
+        Assert.StartsWith("__Host-sf_oidc_handoff=v;", hostCookie, StringComparison.Ordinal);
+        Assert.True(HasAttribute(hostCookie, "path=/") && HasAttribute(hostCookie, "secure") && HasAttribute(hostCookie, "max-age=75"));
+        Assert.Contains(httpsCookies, c => c.StartsWith("sf_oidc_handoff=;", StringComparison.Ordinal) && HasAttribute(c, "path=/"));
+        Assert.Contains(httpsCookies, c => c.StartsWith("sf_oidc_handoff=;", StringComparison.Ordinal) && HasAttribute(c, "path=/StreamFlix/Oidc"));
+
+        var http = CreateController("http", "/jellyfin", "sf_oidc_handoff=legacy");
+        http.AppendHandoffCookie("sf_oidc_handoff", "v", "/StreamFlix/Oidc", TimeSpan.FromSeconds(75));
+        var httpCookies = SetCookies(http);
+        Assert.Equal(2, httpCookies.Length);
+        Assert.Contains(httpCookies, c => c.StartsWith("sf_oidc_handoff=;", StringComparison.Ordinal) && HasAttribute(c, "path=/jellyfin"));
+        var scoped = Assert.Single(httpCookies, c => HasAttribute(c, "path=/jellyfin/StreamFlix/Oidc"));
+        Assert.StartsWith("sf_oidc_handoff=v;", scoped, StringComparison.Ordinal);
+        Assert.False(HasAttribute(scoped, "secure"));
+    }
+
+    private static StreamFlixController CreateController(string scheme, string pathBase, string? cookieHeader = null)
+    {
+        var ctx = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        ctx.Request.Scheme = scheme;
+        ctx.Request.PathBase = pathBase;
+        if (cookieHeader != null)
+        {
+            ctx.Request.Headers["Cookie"] = cookieHeader;
+        }
+
+        return new StreamFlixController(null!, null!, null!, null!, null!, null!, null!)
+        {
+            ControllerContext = new Microsoft.AspNetCore.Mvc.ControllerContext { HttpContext = ctx },
+        };
+    }
+
+    private static string[] SetCookies(StreamFlixController controller)
+        => controller.Response.Headers["Set-Cookie"].Select(v => v ?? string.Empty).ToArray();
+
+    private static bool HasAttribute(string setCookie, string attribute)
+        => setCookie.Split("; ").Skip(1).Contains(attribute, StringComparer.OrdinalIgnoreCase);
 }

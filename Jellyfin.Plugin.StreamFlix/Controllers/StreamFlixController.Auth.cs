@@ -1264,6 +1264,7 @@ public partial class StreamFlixController
     [Produces(MediaTypeNames.Application.Json)]
     public async Task<ActionResult<object>> TestOAuthConfig([FromBody] TestOAuthConfigRequest request)
     {
+        SetNoStoreSecurityHeaders();
         var config = Config;
         var caller = await GetCallerAsync(config).ConfigureAwait(false);
         if (!IsEffectiveActiveAdmin(caller))

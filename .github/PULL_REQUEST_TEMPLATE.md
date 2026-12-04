@@ -2,7 +2,7 @@
 
 Briefly describe the bug fix, security hardening, or stability improvement in this pull request.
 
-> **Note (`1.0` Feature Freeze):** Pull requests targeting the `1.0` cycle should focus strictly on bug fixes, security hardening, multi-ABI compatibility, tests, or documentation rather than new features.
+> **Note (`1.0.x` Stable):** Pull requests targeting the `1.0.x` stable line (`v1.0.0` / `1.0.1.0`) should focus on bug fixes, security hardening, multi-ABI compatibility, tests, or documentation rather than new features.
 
 ## Related Issue / `SF-*` Error Code
 

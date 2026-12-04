@@ -1926,7 +1926,7 @@
                 { kind: 'action', title: 'Go to Home', sub: 'Browse featured billboard & rows', iconName: 'home', run: function () { navigateToCategory('all'); } },
                 { kind: 'action', title: 'Browse Movies', sub: 'Filter cinema hub to films', iconName: 'film', run: function () { navigateToCategory('movies'); } },
                 { kind: 'action', title: 'Browse Series', sub: 'Filter cinema hub to TV shows', iconName: 'tv', run: function () { navigateToCategory('series'); } },
-                { kind: 'action', title: 'New & Popular', sub: 'Trending, Coming Soon & Just Added', iconName: 'sparkles', run: function () { navigateToCategory('hot'); } },
+                { kind: 'action', title: 'New & Popular', sub: 'Trending, Coming Soon & Just Added', iconName: 'sparkle', run: function () { navigateToCategory('hot'); } },
                 { kind: 'action', title: 'My List', sub: 'Saved favorites & watchlist', iconName: 'plus', run: function () { navigateToCategory('mylist'); } },
                 { kind: 'action', title: 'Surprise Me', sub: 'Pick a random title to watch', iconName: 'shuffle', run: function () { if (typeof triggerSurpriseMe === 'function') { triggerSurpriseMe(); } } },
                 { kind: 'action', title: 'Appearance & Home Layout', sub: 'Visual presets, UI size, language & rows', iconName: 'sliders', run: function () { openNavCustomizeModal(); } },
@@ -1960,7 +1960,7 @@
                 });
             });
             if (isActiveProfileAdmin()) {
-                acts.push({ kind: 'action', title: 'StreamFlix Admin Settings', sub: 'Configure profiles, SSO, Seerr & Client API', iconName: 'settings', run: function () { openStreamFlixAdminRoute('#/configurationpage?name=StreamFlix'); } });
+                acts.push({ kind: 'action', title: 'StreamFlix Admin Settings', sub: 'Configure profiles, SSO, Seerr & Client API', iconName: 'gear', run: function () { openStreamFlixAdminRoute('#/configurationpage?name=StreamFlix'); } });
             }
             return acts;
         };

@@ -2,13 +2,12 @@
 
 ## Supported Versions
 
-StreamFlix publishes security updates on the latest stable release (`main` branch) and active `1.0` pre-release candidates (`dev` branch).
+StreamFlix publishes security updates on the latest `1.0.x` stable release (`main` branch, currently `v1.0.0` / `1.0.1.0`) and the `dev` development branch.
 
 | Version | Channel | Supported |
 | :--- | :--- | :--- |
-| **`1.0.x` (`>= v1.0.6-rc.9`)** | `1.0-dev` Pre-Release (`dev`) | ✅ Supported |
-| **`>= 0.9.10.4`** | Stable (`main`) | ✅ Supported |
-| **`< 0.9.10.0`** | Legacy | ❌ Upgrade to latest release |
+| **`1.0.x` (`>= v1.0.0` / `1.0.1.0`)** | Stable (`main`) & Development (`dev`) | Supported |
+| **`0.9.x` (`<= 0.9.10.4`)** | Legacy | Upgrade to `1.0.x` |
 
 ## Reporting a Vulnerability Privately
 
@@ -16,7 +15,7 @@ Please **do not** report security vulnerabilities through public GitHub issues, 
 
 Instead, submit a confidential report directly to the maintainers via **GitHub Private Vulnerability Reporting**:
 
-👉 **[Report a security vulnerability privately](https://github.com/streamflix-dev/jellyfin-streamflix/security/advisories/new)**
+- **[Report a security vulnerability privately](https://github.com/streamflix-dev/jellyfin-streamflix/security/advisories/new)**
 
 ### What to Include
 - Affected plugin version(s) and Jellyfin Server version (`10.9.x`, `10.10.x`, `10.11.x`, or `12.x`)

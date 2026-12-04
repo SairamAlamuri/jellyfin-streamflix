@@ -4,17 +4,39 @@ All notable changes to **StreamFlix for Jellyfin** are documented in this file a
 
 ---
 
-## `1.0-dev` Pre-Release Channel (`dev`)
+## Stable Channel (`main`)
 
-### `v1.0.6-rc.9` (`1.0.0.11`) — Deep Security Audit Remediation & Option B Modular Architecture
-- **Security Audit Remediations (`SEC-01`–`SEC-07`):**
-  - **`SEC-01` (TV QR Pairing Confirmation & Global Guess Cap):** Replaced silent background `POST /StreamFlix/Auth/TvPair/Approve` on `?tvpair=` links with an explicit user confirmation modal (`openTvPairConfirmModal`) and added global failed-code rate limiting in `StreamFlixTvPairService`.
-  - **`SEC-02` (`UiPreferences` Profile Ownership & Lock Enforcement):** Enforced active-profile ownership (`caller.JellyfinUser.Id == linkedUser.Id`), Admin/Kids restrictions, and SSO Account Lock verification on `POST /StreamFlix/Profiles/{profileId}/UiPreferences`.
-  - **`SEC-03` (Server-Side Kids Bedtime & Inferred Kids Exit Lock):** Added server-side Kids Bedtime enforcement (`403 SF-PROF-308`) and server-inferred active Kids profile exit detection to primary web `POST /StreamFlix/Profiles/Activate`.
-  - **`SEC-04` (`__KEEP__` Secret Origin Guard):** Prevented saved Seerr API keys and OIDC client secrets from being reused or forwarded when the target server origin (`scheme://host:port`) changes.
-  - **`SEC-05` (Zero External Font Requests & Signed Kids Exit Grants):** Removed all 6 external `https://assets.nflxext.com/...` `@font-face` requests from CSS and replaced cached `sessionStorage` adult PIN strings with 120-second HMAC-signed `kidsExitToken` grants.
-  - **`SEC-06` & `SEC-07` (OIDC Cookie-CSRF Guard, IPv6 `/64` Rate Keys, Bounded HTTP & SHA-Pinned CI):** Prevented cookie-less OIDC callback fallbacks from minting browser handoff cookies, aggregated global unicast IPv6 rate-limit keys by `/64` prefix, enforced `2 MB` buffered reads and `UseCookies = false` across outbound `HttpClient`s, validated imported profile IDs against `SafeProfileIdFileRegex`, and pinned all GitHub Actions workflows to 40-char commit SHAs.
-- **Modular Repository Cleanup (Option B):**
+### `v1.0.0` (`1.0.1.0`) — StreamFlix 1.0 Stable Release
+- **Cinema UI & Discovery:**
+  - Zero-flash `IStartupFilter` boot curtain with Jellyfin `BaseUrl` subpath support and Brotli/Gzip pre-compressed embedded assets.
+  - Full-bleed Billboard Hero with muted trailer previews, Hover Video Previews, `Ctrl+K` Command Palette, Franchise Collection timelines, 4 visual presets, `Standard` / `Large` UI sizes, and 14 UI languages.
+  - Cinema player OSD with unified Skip Intro / Recap / Credits (`MediaSegments`, Intro Skipper, and chapters across Jellyfin `10.9`–`12.x`), playback speed (`0.75x`–`2x`), Sleep Timer, Picture-in-Picture, Episodes & Chapters drawer, and persistent audio mini-player.
+- **Profiles, Authentication & Custom Client API:**
+  - Real Jellyfin user profiles with custom binary photo avatars, `EnabledFolders` library restriction syncing, PBKDF2-SHA256 (`210k`) profile PINs, and server-enforced Kids Bedtime + signed Kids exit tokens.
+  - Custom OIDC (`PKCE`), Google OAuth 2.0, Scan-with-Phone QR pairing with explicit confirmation modal, LAN/Tailscale bypass, Temporary SVG QR Guest Passes, synced Watch Together, and keyless Seerr media requests.
+  - Toggleable 24-endpoint Custom Client REST API (`/StreamFlix/Api/v1/*`) across 6 scopes with opt-in CORS allowlisting, 60-second Guided Setup Wizard, 7-tab Admin Console, 10-Point Health Doctor, Reverse Proxy & `fail2ban` generator, and portable JSON backup/restore.
+- **Security Hardening & Bug Fixes:**
+  - Enforced RFC 6265bis `__Host-` HTTPS handoff cookies for OIDC and Guest Pass flows, `Cache-Control: no-store` on sensitive endpoints, origin-bound secret clearing on OIDC/Seerr config saves and backup imports, SSRF socket guards, fail-closed library checks, per-action eviction-proof rate limiting, and SHA-256 + Sigstore release provenance attestations.
+  - Fixed `branding.xml` Custom CSS cleanup to parse via DTD-prohibited `XmlReader` and remove only StreamFlix blocks while preserving user CSS (`#43`).
+  - Fixed Photos hero labeling and `0m` runtime suppression (`#44`), modal Cancel/Save button height parity (`#41`), Admin console checkbox alignment and mobile wrapping (`#45`), and Settings > More Options direct `.listItem` alignment and hover styling (`#46`).
+  - Added automated CodeQL scanning, Dependabot monitoring, and a CI repository hygiene gate; modularized the Admin Console, controllers, and frontend JS bundles.
+
+### `v0.9.10.4` (`0.9.10.4`) — Final `0.9.x` Stable Release
+- Multi-ABI Jellyfin support (`10.9.x`, `10.10.x`, `10.11.x`, and `12.x`), Household SSO (`Google OAuth 2.0`, `Custom OIDC PKCE`, `Scan with Phone` QR pairing, Jellyfin login, LAN/Tailscale bypass), real Jellyfin user profiles, synced Watch Together rooms, Temporary QR Guest Passes, Skip Intro & Credits (`MediaSegments` + `Intro Skipper`), and keyless Seerr media requests.
+
+---
+
+## Pre-Release Archive (`dev`)
+
+### `v1.0.6-rc.9` (`1.0.0.11`) — Pre-Release Security Hardening & Modular Refactor
+- **Security Hardening:**
+  - **TV QR Pairing Confirmation & Global Guess Cap:** Replaced silent background `POST /StreamFlix/Auth/TvPair/Approve` on `?tvpair=` links with an explicit user confirmation modal (`openTvPairConfirmModal`) and added global failed-code rate limiting in `StreamFlixTvPairService`.
+  - **`UiPreferences` Profile Ownership & Lock Enforcement:** Enforced active-profile ownership (`caller.JellyfinUser.Id == linkedUser.Id`), Admin/Kids restrictions, and SSO Account Lock verification on `POST /StreamFlix/Profiles/{profileId}/UiPreferences`.
+  - **Server-Side Kids Bedtime & Inferred Kids Exit Lock:** Added server-side Kids Bedtime enforcement (`403 SF-PROF-308`) and server-inferred active Kids profile exit detection to primary web `POST /StreamFlix/Profiles/Activate`.
+  - **Secret Origin Guard:** Prevented saved Seerr API keys and OIDC client secrets from being reused or forwarded when the target server origin (`scheme://host:port`) changes.
+  - **Zero External Font Requests & Signed Kids Exit Grants:** Removed all 6 external `https://assets.nflxext.com/...` `@font-face` requests from CSS and replaced cached `sessionStorage` adult PIN strings with 120-second HMAC-signed `kidsExitToken` grants.
+  - **OIDC Cookie-CSRF Guard, IPv6 `/64` Rate Keys, Bounded HTTP & SHA-Pinned CI:** Prevented cookie-less OIDC callback fallbacks from minting browser handoff cookies, aggregated global unicast IPv6 rate-limit keys by `/64` prefix, enforced `2 MB` buffered reads and `UseCookies = false` across outbound `HttpClient`s, validated imported profile IDs against `SafeProfileIdFileRegex`, and pinned all GitHub Actions workflows to 40-char commit SHAs.
+- **Modular Repository Cleanup:**
   - Split the `4,450`-line `Configuration/configPage.html` into `configPage.html`, `configPage.css`, and `configPage.js` (compiled into a single `.dll` resource via MSBuild).
   - Split `Controllers/StreamFlixController.Auth.cs` into `Auth.cs` and `StreamFlixController.OidcAndRelay.cs`.
   - Rebalanced `Web/js/` (`09a-smart-collections-and-catalog.js` + `09b-livetv-search-and-collections.js`, `12b-kids-mode.js`, and unified `12c-watch-together.js`) and removed duplicate `docs/ERROR_CODES.md` and `docs/ERROR-CODES.md`.
@@ -42,10 +64,3 @@ All notable changes to **StreamFlix for Jellyfin** are documented in this file a
 - Marked official **Feature Freeze** for StreamFlix `1.0`.
 - Shipped the versioned **Custom Client REST API (`/StreamFlix/Api/v1/*`)** (24 endpoints across 6 independent scopes with strict opt-in CORS defense), **Hover Video Previews**, **`Ctrl+K` Universal Command Palette**, **Franchise Collection Timelines**, **Custom Photo Avatars**, **Cinema Player Speed/Sleep/PiP & Chapters**, **Reverse Proxy & `fail2ban` Config Generator**, and the **Official GitHub Wiki**.
 - Fixed `Standard | Large` UI Size switching, multi-season Seerr Request modal action footer visibility, and Hero billboard progress bar animation & post-playback sync.
-
----
-
-## Stable Channel (`main`)
-
-### `v0.9.10.4` (`0.9.10.4`) — Latest `0.9.x` Stable Release
-- Multi-ABI Jellyfin support (`10.9.x`, `10.10.x`, `10.11.x`, and `12.x`), Household SSO (`Google OAuth 2.0`, `Custom OIDC PKCE`, `Scan with Phone` QR pairing, Jellyfin login, LAN/Tailscale bypass), real Jellyfin user profiles, synced Watch Together rooms, Temporary QR Guest Passes, Skip Intro & Credits (`MediaSegments` + `Intro Skipper`), and keyless Seerr media requests.

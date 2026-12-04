@@ -1842,7 +1842,7 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
         }
         const readmeMd = fs.readFileSync(path.join(cssDir, '../../../README.md'), 'utf8');
         assert.doesNotMatch(readmeMd, /^##\s+SF-BOOT-001\b/m, 'README.md must link to GitHub Wiki Error-Codes rather than embedding raw SF-* tables');
-        assert.match(readmeMd, /Feature Freeze/i, 'README.md must document the 1.0 Feature Freeze');
+        assert.match(readmeMd, /StreamFlix `1\.0` Stable/i, 'README.md must document StreamFlix 1.0 Stable');
         console.log('[PASS] v1.0.6-rc.7 (1.0 Feature Freeze) Client API v1, GitHub Wiki, Seerr Footer, UI Size & Hero Progress checks verified');
 
         // 12. v1.0.6-rc.8 checks: Setup Wizard + Sign-In & SSO Client API Disable Toggle, OSD Network Recovery & Repo Hygiene
@@ -1948,7 +1948,29 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
         assert.match(ctrlSeerrCs, /GetPopularScores\([\s\S]{0,120}SetNoStoreSecurityHeaders\(\);/, 'GetPopularScores must send no-store security headers');
         assert.match(ctrlOidcCs, /AppendHandoffCookie\(/, 'OIDC handoff/state cookies must use HTTPS __Host- prefix helpers');
         assert.match(ctrlGuestCs, /AppendHandoffCookie\(/, 'Guest Pass handoff cookies must use HTTPS __Host- prefix helpers');
-        console.log('[PASS] 1.0 hardening audit (palette, Kids caches, #46 hover order, Admin portals, Error-Codes 1:1, wiki drift, security headers & provenance) verified');
+
+        // 17. Icon catalog completeness & 1.0 release version parity
+        const iconPathsMatch = combinedJs.match(/var ICON_PATHS = \{([\s\S]*?)\n    \};/);
+        assert.ok(iconPathsMatch, 'ICON_PATHS map must exist in client JS bundle');
+        const definedIcons = new Set([...iconPathsMatch[1].matchAll(/^\s*['"]?([a-zA-Z0-9_]+)['"]?\s*:/gm)].map((m) => m[1]));
+        const iconRefRe = /\b(?:icon|iconLabel)\(\s*(?:'([a-zA-Z0-9_]+)'|[^'"(),?]+\?\s*'([a-zA-Z0-9_]+)'\s*:\s*'([a-zA-Z0-9_]+)')|iconName\s*:\s*'([a-zA-Z0-9_]+)'/g;
+        let ternaryIconRefs = 0;
+        for (const m of combinedJs.matchAll(iconRefRe)) {
+            if (m[2]) ternaryIconRefs++;
+            for (const key of m.slice(1).filter(Boolean)) {
+                assert.ok(definedIcons.has(key), `Unknown icon key "${key}" referenced in Web/js bundle`);
+            }
+        }
+        assert.ok(ternaryIconRefs > 0, 'Icon key scan must cover ternary icon()/iconLabel() branches');
+        const csprojText = fs.readFileSync(path.join(rootDir, 'Jellyfin.Plugin.StreamFlix', 'Jellyfin.Plugin.StreamFlix.csproj'), 'utf8');
+        const buildYamlText = fs.readFileSync(path.join(rootDir, 'build.yaml'), 'utf8');
+        const csprojVer = (csprojText.match(/<StreamFlixVersion[^>]*>([^<]+)<\/StreamFlixVersion>/) || [])[1];
+        const jsVer = (combinedJs.match(/var VERSION = '([^']+)';/) || [])[1];
+        const yamlVer = (buildYamlText.match(/^version:\s*"([^"]+)"/m) || [])[1];
+        const wfVer = (buildPluginYml.match(/PLUGIN_VERSION:\s*"([^"]+)"/) || [])[1];
+        assert.ok(csprojVer && csprojVer === jsVer && csprojVer === yamlVer && csprojVer === wfVer,
+            `Version mismatch across .csproj (${csprojVer}), JS (${jsVer}), build.yaml (${yamlVer}), and build-plugin.yml (${wfVer})`);
+        console.log('[PASS] 1.0 hardening audit (palette, Kids caches, #46 hover order, Admin portals, Error-Codes 1:1, wiki drift, security headers, icons & version parity) verified');
     }
 }
 

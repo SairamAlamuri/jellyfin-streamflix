@@ -1,12 +1,12 @@
 <div align="center">
 
-# StreamFlix for Jellyfin (`1.0-dev`)
+# StreamFlix for Jellyfin
 
-**A zero-flash cinema streaming platform for self-hosted Jellyfin (`10.9` – `12.x`) — featuring Household SSO (`OIDC`, `Google`, `Scan with Phone`), real Jellyfin user profiles with custom photo avatars, synchronized Watch Together rooms, Temporary QR Guest Passes, keyless Seerr media requests, and a zero-trust Custom Client REST API (`/StreamFlix/Api/v1`).**
+**A zero-flash cinema streaming platform for self-hosted Jellyfin (`10.9` – `12.x`) — featuring Household SSO (`OIDC`, `Google`, `Scan with Phone`), real Jellyfin user profiles with custom photo avatars, synchronized Watch Together rooms, Temporary QR Guest Passes, keyless Seerr media requests, and a toggleable Custom Client REST API (`/StreamFlix/Api/v1`).**
 
-[![Release](https://img.shields.io/github/v/release/streamflix-dev/jellyfin-streamflix?include_prereleases&style=flat-square&label=1.0-dev&color=E50914)](https://github.com/streamflix-dev/jellyfin-streamflix/releases)
+[![Release](https://img.shields.io/github/v/release/streamflix-dev/jellyfin-streamflix?style=flat-square&label=release&color=E50914)](https://github.com/streamflix-dev/jellyfin-streamflix/releases)
 [![CI](https://img.shields.io/github/actions/workflow/status/streamflix-dev/jellyfin-streamflix/ci-dev.yml?branch=dev&style=flat-square&label=CI%20%283%20ABIs%20%2B%20Tests%29)](https://github.com/streamflix-dev/jellyfin-streamflix/actions/workflows/ci-dev.yml)
-[![CodeQL](https://img.shields.io/github/actions/workflow/status/streamflix-dev/jellyfin-streamflix/codeql.yml?branch=dev&style=flat-square&label=CodeQL%20Security)](https://github.com/streamflix-dev/jellyfin-streamflix/actions/workflows/codeql.yml)
+[![CodeQL](https://img.shields.io/github/actions/workflow/status/streamflix-dev/jellyfin-streamflix/codeql.yml?branch=main&style=flat-square&label=CodeQL%20Security)](https://github.com/streamflix-dev/jellyfin-streamflix/actions/workflows/codeql.yml)
 [![Downloads](https://img.shields.io/github/downloads/streamflix-dev/jellyfin-streamflix/total?style=flat-square&label=downloads&color=46d369)](https://github.com/streamflix-dev/jellyfin-streamflix/releases)
 [![Jellyfin](https://img.shields.io/badge/Jellyfin-10.9%20%E2%80%93%2012.x-00A4DC?style=flat-square)](manifest.json)
 [![.NET](https://img.shields.io/badge/.NET-8.0%20%7C%209.0%20%7C%2010.0-512BD4?style=flat-square)](Jellyfin.Plugin.StreamFlix/Jellyfin.Plugin.StreamFlix.csproj)
@@ -20,7 +20,7 @@ Runs entirely inside your existing Jellyfin server (root `/` or any `/jellyfin` 
 </div>
 
 > [!NOTE]
-> **`1.0` Feature Freeze (`v1.0.6-rc.9`):** StreamFlix `1.0` is in **Feature Freeze**. All pre-`1.0` updates on `dev` focus strictly on **stability, compatibility (`10.9`–`12.x`), and security hardening** ahead of `1.0.0` General Availability.
+> **StreamFlix `1.0` Stable (`v1.0.0` / `1.0.1.0`):** Available now on the `main` stable repository channel for Jellyfin `10.9.x`, `10.10.x`, `10.11.x`, and `12.x`. Release packages include `SHA256SUMS.txt` and GitHub Sigstore build provenance attestations.
 
 ---
 
@@ -33,7 +33,7 @@ Open **Jellyfin Dashboard → Plugins → Repositories → `+`**, paste your pre
   ```text
   https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/main/manifest.json
   ```
-- **`1.0-dev` Pre-Release Channel (`dev`):**
+- **Development Channel (`dev`):**
   ```text
   https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/dev/manifest.json
   ```

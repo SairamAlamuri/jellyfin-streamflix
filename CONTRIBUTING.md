@@ -3,7 +3,7 @@
 Thank you for your interest in contributing to **StreamFlix**!
 
 > [!NOTE]
-> **`1.0` Feature Freeze:** StreamFlix is currently in **Feature Freeze** ahead of `1.0.0` General Availability. Contributions during this phase should focus strictly on **bug fixes, stability, performance, multi-ABI compatibility (`10.9`–`12.x`), security hardening, automated tests, and documentation**.
+> **`1.0.x` Stable Maintenance:** StreamFlix `v1.0.0` (`1.0.1.0`) is the current stable release. Contributions to the `1.0.x` line should focus on **bug fixes, stability, performance, multi-ABI compatibility (`10.9`–`12.x`), security hardening, automated tests, and documentation**.
 
 ---
 

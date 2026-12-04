@@ -1,6 +1,6 @@
 /* ==========================================================================
    STREAMFLIX — Netflix-style UI for Jellyfin: server-verified Google & OIDC SSO,
-   "Who's watching?" profiles, Guest Passes & Seerr (v1.0.0.0)
+   "Who's watching?" profiles, Guest Passes & Seerr (v1.0.0)
    ========================================================================== */
 (function () {
     'use strict';
@@ -10,7 +10,7 @@
     }
     window.__STREAMFLIX_BOOTSTRAPPED__ = true;
 
-    var VERSION = '1.0.0.11';
+    var VERSION = '1.0.1.0';
     var memoryStorageFallback = {};
     var sessionMemoryFallback = {};
     var TV_PAIR_PENDING_KEY = 'streamflix_pending_tv_pair_v1';

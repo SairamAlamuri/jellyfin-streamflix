@@ -18,17 +18,18 @@ permissions:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
-  PLUGIN_VERSION: "0.9.10.0"
+  PLUGIN_VERSION: "1.0.1.0"
+  RELEASE_TAG: "v1.0.0"
   PLUGIN_GUID: "7cc1a505-91f6-4661-b4f9-7eee8be33b19"
   PLUGIN_NAME: "StreamFlix"
   PLUGIN_OVERVIEW: "Netflix-style UI, Household Profiles, Guest Passes & Seerr Requests for Jellyfin"
-  PLUGIN_DESCRIPTION: "Transforms Jellyfin Web into StreamFlix: a Netflix-style cinema UI with flexible Google/OIDC/Jellyfin sign-in, dedicated Kids profiles, real-time synced Watch Together, Skip Intro & Credits support (Intro Skipper & MediaSegments), opt-in Live TV compatibility, toggleable QR Guest Passes, optional Seerr/Jellyseerr search requests, automatic WebGPU Player support, and 'Who's watching?' profiles mapped to real Jellyfin users."
+  PLUGIN_DESCRIPTION: "Transforms Jellyfin Web into StreamFlix: a zero-flash cinema UI with Google/OIDC/QR sign-in, real Jellyfin user profiles with custom photo avatars, Kids Mode with bedtime enforcement, synchronized Watch Together, temporary QR Guest Passes, Skip Intro & Credits, keyless Seerr requests, and a toggleable Custom Client REST API (/StreamFlix/Api/v1)."
   PLUGIN_CHANGELOG: |
-    - **Skip Intro & Credits Support (`Intro Skipper` & `MediaSegments`)**: Automatically detects intro, recap, preview, commercial, and credits segments across Jellyfin 10.10+/12 `MediaSegments`, the **Intro Skipper** plugin (v1 & v2 endpoints), and MKV chapter markers — surfacing a frosted-glass Skip pill with live progress fill, countdown timer, `S` keyboard shortcut, `×` dismiss, and Smart TV D-pad focus.
-    - **1-Click Visual Presets & Poster Card Density**: Personalize server defaults or individual profiles inside **Settings → Appearance & Home** with 4 curated themes (`Netflix Classic`, `OLED Pure Black`, `Cinema Glass`, `Prime Midnight`) and 3 card density sizes (`Compact`, `Standard`, `Large`).
-    - **2-Column Editorial Title Details, Quality Badges & Audio Mini-Player**: Redesigned *More Info* modal with optional `4K UHD` / `Dolby Vision` / `HDR10+` / `Dolby Atmos` / `DTS:X` / `AV1` / `CC` / Critic `%` / Studio badges, `⋯` More Options menu, TV Series **Shuffle**, and a persistent frosted-glass **Music & Audiobook Mini-Player** while browsing.
-    - **Reorganized 6-Tab Dashboard Console, Grouped User Settings & Touch Polish**: Organized **Dashboard → Plugins → StreamFlix** into 6 focused tabs (`Profiles`, `Appearance & Home`, `Sign-In & SSO`, `Features & Requests`, `Active Devices`, `System & Backup`), grouped `#/mypreferencesmenu` into clean sections, streamlined the Account Menu, and restored crisp desktop & enlarged smartphone touch sizing.
-    - **Auto-Closing Windows / Desktop SSO Browser Tab**: Signing in with Google or Custom OIDC from Jellyfin Media Player / Jellyfin Desktop on Windows now automatically closes both the auth popup and external browser tab via `/StreamFlix/Auth/DesktopLaunch` and fixes the **Close Tab** button.
+    - **Zero-Flash Cinema UI & Discovery:** In-memory `IStartupFilter` boot curtain with Jellyfin `BaseUrl` subpath support, Brotli/Gzip pre-compressed assets, Billboard Hero with muted trailer previews, Hover Video Previews, `Ctrl+K` Command Palette, Franchise Collection timelines, 4 visual presets, `Standard`/`Large` UI sizes, and 14 UI languages.
+    - **Household Profiles, Custom Photo Avatars & Kids Mode:** Real Jellyfin user mapping with `EnabledFolders` library restriction syncing, magic-byte validated binary avatar storage, PBKDF2-SHA256 (`210k`) profile PINs, server-enforced Kids Bedtime (including Guest Passes), and signed Kids exit tokens.
+    - **Authentication, SSO & Security Hardening:** Server-verified Custom OIDC (`PKCE`), Google OAuth 2.0, Scan-with-Phone QR pairing with explicit confirmation modal, `__Host-` HTTPS handoff cookies, `Cache-Control: no-store` on sensitive endpoints, origin-bound secret protection on OIDC/Seerr saves and backup imports, SSRF socket guards, eviction-proof per-action rate limiters, and SHA-256 + Sigstore release provenance attestations.
+    - **Custom Client REST API (`/StreamFlix/Api/v1`) & Admin Console:** Toggleable 24-endpoint REST API across 6 scopes with opt-in CORS allowlisting, 60-second Guided Setup Wizard, 7-tab Admin Console, 10-Point Health Doctor, Reverse Proxy & `fail2ban` generator, JSON backup/restore, and `SF-*` diagnostics.
+    - **Compatibility & Bug Fixes:** Multi-ABI support for Jellyfin `10.9.x`, `10.10.x`, `10.11.x`, and `12.x` (including native `MediaSegments` across all ABIs), surgical `branding.xml` Custom CSS preservation, Photos hero/runtime handling, and modal/admin/settings alignment fixes.
 
 jobs:
   build-and-publish:
@@ -178,7 +179,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add manifest.json
           if ! git diff --cached --quiet; then
-            git commit -m "chore(release): update manifest.json for v${PLUGIN_VERSION} [skip ci]"
+            git commit -m "chore(release): update manifest.json for ${RELEASE_TAG:-v${PLUGIN_VERSION}} [skip ci]"
             git push origin HEAD:main
           fi
 

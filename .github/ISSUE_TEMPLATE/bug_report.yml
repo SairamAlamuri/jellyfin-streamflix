@@ -1,12 +1,12 @@
-name: "🐛 Bug / Stability Report"
-description: "Report a reproducible bug, regression, or compatibility issue (StreamFlix 1.0 is currently in Feature Freeze)"
+name: "Bug / Stability Report"
+description: "Report a reproducible bug, regression, or compatibility issue in StreamFlix"
 title: "[Bug]: "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
       value: |
-        > **StreamFlix `1.0` Feature Freeze:** StreamFlix `1.0` is strictly focused on **bug fixes, stability, compatibility (`10.9`–`12.x`), and security hardening**. Before filing, check the **[`SF-*` Error Code Reference](https://github.com/streamflix-dev/jellyfin-streamflix/wiki/Error-Codes)** in the GitHub Wiki.
+        > **StreamFlix `1.0.x` Stable:** The current stable release is `v1.0.0` (`1.0.1.0`), and the `1.0.x` line is focused on **bug fixes, stability, compatibility (`10.9`–`12.x`), and security hardening**. Before filing, check the **[`SF-*` Error Code Reference](https://github.com/streamflix-dev/jellyfin-streamflix/wiki/Error-Codes)** in the GitHub Wiki.
 
   - type: dropdown
     id: jellyfin_version
@@ -24,8 +24,8 @@ body:
     id: plugin_version
     attributes:
       label: StreamFlix Plugin Version
-      description: "Shown in Jellyfin Dashboard → Plugins → StreamFlix (e.g. 1.0.0.10 / v1.0.6-rc.8 or 0.9.10.4)"
-      placeholder: "1.0.0.10"
+      description: "Shown in Jellyfin Dashboard → Plugins → StreamFlix (e.g. 1.0.1.0 / v1.0.0 or 0.9.10.4)"
+      placeholder: "1.0.1.0"
     validations:
       required: true
 

@@ -1,7 +1,7 @@
 ---
 name: "StreamFlix"
 guid: "7cc1a505-91f6-4661-b4f9-7eee8be33b19"
-version: "1.0.0.11"
+version: "1.0.1.0"
 targetAbi: "12.0.0.0"
 framework: "net10.0"
 owner: "StreamFlix"
@@ -21,4 +21,4 @@ imageUrl: "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/
 artifacts:
   - "Jellyfin.Plugin.StreamFlix.dll"
 changelog: >
-  - v1.0.6-rc.9 (1.0.0.11 — Security Audit Remediation & Modular Architecture Cleanup): Require explicit user confirmation modal before approving ?tvpair= QR pairing links (SEC-01); enforce active-profile ownership & account locks on UiPreferences (SEC-02); enforce server-side Kids Bedtime & inferred Kids Exit locks on ActivateProfile (SEC-03); block stored Seerr/OIDC secret reuse across origin changes (SEC-04); remove external font CDN requests & replace cached Kids Exit PINs with signed tokens (SEC-05); add IPv6 /64 rate-limit prefixing, OIDC Login-CSRF cookie guard, bounded 2 MB HTTP reads & SHA-pinned CI workflows (SEC-06/07); modularize configPage.html/.css/.js, Auth/OidcAndRelay controllers, and Web/js modules.
+  - StreamFlix v1.0.0 (1.0.1.0): Official 1.0 stable release for Jellyfin 10.9, 10.10, 10.11, and 12.x. Includes Zero-Flash IStartupFilter injection, BaseUrl subpath support, 7-tab Admin Console & 60-second Setup Wizard, custom photo avatars, Ctrl+K Command Palette, Hover Video Previews, Franchise Collection timelines, player speed/sleep/PiP/chapters, toggleable Custom Client REST API (/StreamFlix/Api/v1), __Host- HTTPS handoff cookies, origin-bound secret protection, server-enforced Kids Bedtime & exit tokens, EnabledFolders library restriction syncing, native MediaSegments across all ABIs, surgical branding.xml Custom CSS preservation, and SHA-256 + Sigstore provenance attestations.

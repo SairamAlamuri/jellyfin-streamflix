@@ -3,328 +3,136 @@
     "guid": "7cc1a505-91f6-4661-b4f9-7eee8be33b19",
     "name": "StreamFlix",
     "overview": "Netflix-style UI, Household Profiles, Guest Passes & Seerr Requests for Jellyfin",
-    "description": "Transforms Jellyfin Web into StreamFlix: a Netflix-style cinema UI with flexible Google/OIDC/Jellyfin sign-in, dedicated Kids profiles, real-time synced Watch Together, Skip Intro & Credits support (Intro Skipper & MediaSegments), opt-in Live TV compatibility, toggleable QR Guest Passes, optional Seerr/Jellyseerr search requests, automatic WebGPU Player support, and 'Who's watching?' profiles mapped to real Jellyfin users.",
+    "description": "Transforms Jellyfin Web into StreamFlix: a zero-flash cinema UI with Google/OIDC/QR sign-in, real Jellyfin user profiles with custom photo avatars, Kids Mode with bedtime enforcement, synchronized Watch Together, temporary QR Guest Passes, Skip Intro & Credits, keyless Seerr requests, and a toggleable Custom Client REST API (/StreamFlix/Api/v1).",
     "owner": "StreamFlix",
     "category": "General",
     "imageUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/main/Jellyfin.Plugin.StreamFlix/thumb.png",
     "versions": [
       {
-        "version": "1.0.0.11",
-        "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- v1.0.6-rc.9 (1.0.0.11 — Security Hardening & Modular Architecture): Explicit confirmation modal before approving ?tvpair= QR pairing links; active-profile ownership & SSO lock enforcement on UiPreferences; server-side Kids Bedtime & inferred Kids Exit locks on ActivateProfile; __KEEP__ secret origin guards on Seerr & OIDC; zero external font CDN requests & signed Kids Exit tokens instead of plaintext PINs in sessionStorage; OIDC Login-CSRF cookie guard, IPv6 /64 rate-limit prefixing, bounded 2 MB HTTP reads & SHA-pinned CI workflows; modular configPage.html/.css/.js, Auth/OidcAndRelay controllers, and balanced Web/js modules.",
+        "version": "1.0.1.0",
+        "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- **Zero-Flash Cinema UI & Discovery:** In-memory `IStartupFilter` boot curtain with Jellyfin `BaseUrl` subpath support, Brotli/Gzip pre-compressed assets, Billboard Hero with muted trailer previews, Hover Video Previews, `Ctrl+K` Command Palette, Franchise Collection timelines, 4 visual presets, `Standard`/`Large` UI sizes, and 14 UI languages.\n- **Household Profiles, Custom Photo Avatars & Kids Mode:** Real Jellyfin user mapping with `EnabledFolders` library restriction syncing, magic-byte validated binary avatar storage, PBKDF2-SHA256 (`210k`) profile PINs, server-enforced Kids Bedtime (including Guest Passes), and signed Kids exit tokens.\n- **Authentication, SSO & Security Hardening:** Server-verified Custom OIDC (`PKCE`), Google OAuth 2.0, Scan-with-Phone QR pairing with explicit confirmation modal, `__Host-` HTTPS handoff cookies, `Cache-Control: no-store` on sensitive endpoints, origin-bound secret protection on OIDC/Seerr saves and backup imports, SSRF socket guards, eviction-proof per-action rate limiters, and SHA-256 + Sigstore release provenance attestations.\n- **Custom Client REST API (`/StreamFlix/Api/v1`) & Admin Console:** Toggleable 24-endpoint REST API across 6 scopes with opt-in CORS allowlisting, 60-second Guided Setup Wizard, 7-tab Admin Console, 10-Point Health Doctor, Reverse Proxy & `fail2ban` generator, JSON backup/restore, and `SF-*` diagnostics.\n- **Compatibility & Bug Fixes:** Multi-ABI support for Jellyfin `10.9.x`, `10.10.x`, `10.11.x`, and `12.x` (including native `MediaSegments` across all ABIs), surgical `branding.xml` Custom CSS preservation, Photos hero/runtime handling, and modal/admin/settings alignment fixes.",
         "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.6-rc.9/Jellyfin.Plugin.StreamFlix_1.0.0.11_12.0.0.zip",
-        "checksum": "c1cbfe4adb0534fddd2db5091ae98d72",
-        "timestamp": "2026-12-02T21:02:14Z"
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.0/Jellyfin.Plugin.StreamFlix_1.0.1.0_12.0.0.zip",
+        "checksum": "7f38df69b95c8de661484e4c43800c17",
+        "timestamp": "2026-12-04T17:18:04Z"
       },
       {
-        "version": "1.0.0.11",
-        "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- v1.0.6-rc.9 (1.0.0.11 — Security Hardening & Modular Architecture): Explicit confirmation modal before approving ?tvpair= QR pairing links; active-profile ownership & SSO lock enforcement on UiPreferences; server-side Kids Bedtime & inferred Kids Exit locks on ActivateProfile; __KEEP__ secret origin guards on Seerr & OIDC; zero external font CDN requests & signed Kids Exit tokens instead of plaintext PINs in sessionStorage; OIDC Login-CSRF cookie guard, IPv6 /64 rate-limit prefixing, bounded 2 MB HTTP reads & SHA-pinned CI workflows; modular configPage.html/.css/.js, Auth/OidcAndRelay controllers, and balanced Web/js modules.",
+        "version": "1.0.1.0",
+        "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- **Zero-Flash Cinema UI & Discovery:** In-memory `IStartupFilter` boot curtain with Jellyfin `BaseUrl` subpath support, Brotli/Gzip pre-compressed assets, Billboard Hero with muted trailer previews, Hover Video Previews, `Ctrl+K` Command Palette, Franchise Collection timelines, 4 visual presets, `Standard`/`Large` UI sizes, and 14 UI languages.\n- **Household Profiles, Custom Photo Avatars & Kids Mode:** Real Jellyfin user mapping with `EnabledFolders` library restriction syncing, magic-byte validated binary avatar storage, PBKDF2-SHA256 (`210k`) profile PINs, server-enforced Kids Bedtime (including Guest Passes), and signed Kids exit tokens.\n- **Authentication, SSO & Security Hardening:** Server-verified Custom OIDC (`PKCE`), Google OAuth 2.0, Scan-with-Phone QR pairing with explicit confirmation modal, `__Host-` HTTPS handoff cookies, `Cache-Control: no-store` on sensitive endpoints, origin-bound secret protection on OIDC/Seerr saves and backup imports, SSRF socket guards, eviction-proof per-action rate limiters, and SHA-256 + Sigstore release provenance attestations.\n- **Custom Client REST API (`/StreamFlix/Api/v1`) & Admin Console:** Toggleable 24-endpoint REST API across 6 scopes with opt-in CORS allowlisting, 60-second Guided Setup Wizard, 7-tab Admin Console, 10-Point Health Doctor, Reverse Proxy & `fail2ban` generator, JSON backup/restore, and `SF-*` diagnostics.\n- **Compatibility & Bug Fixes:** Multi-ABI support for Jellyfin `10.9.x`, `10.10.x`, `10.11.x`, and `12.x` (including native `MediaSegments` across all ABIs), surgical `branding.xml` Custom CSS preservation, Photos hero/runtime handling, and modal/admin/settings alignment fixes.",
         "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.6-rc.9/Jellyfin.Plugin.StreamFlix_1.0.0.11_10.11.0.zip",
-        "checksum": "bbaa7d26a8c605d1a37919b01c8989b4",
-        "timestamp": "2026-12-02T21:02:14Z"
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.0/Jellyfin.Plugin.StreamFlix_1.0.1.0_10.11.0.zip",
+        "checksum": "44fb223569fb77d99e9920808679f7f0",
+        "timestamp": "2026-12-04T17:18:04Z"
       },
       {
-        "version": "1.0.0.11",
-        "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- v1.0.6-rc.9 (1.0.0.11 — Security Hardening & Modular Architecture): Explicit confirmation modal before approving ?tvpair= QR pairing links; active-profile ownership & SSO lock enforcement on UiPreferences; server-side Kids Bedtime & inferred Kids Exit locks on ActivateProfile; __KEEP__ secret origin guards on Seerr & OIDC; zero external font CDN requests & signed Kids Exit tokens instead of plaintext PINs in sessionStorage; OIDC Login-CSRF cookie guard, IPv6 /64 rate-limit prefixing, bounded 2 MB HTTP reads & SHA-pinned CI workflows; modular configPage.html/.css/.js, Auth/OidcAndRelay controllers, and balanced Web/js modules.",
+        "version": "1.0.1.0",
+        "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- **Zero-Flash Cinema UI & Discovery:** In-memory `IStartupFilter` boot curtain with Jellyfin `BaseUrl` subpath support, Brotli/Gzip pre-compressed assets, Billboard Hero with muted trailer previews, Hover Video Previews, `Ctrl+K` Command Palette, Franchise Collection timelines, 4 visual presets, `Standard`/`Large` UI sizes, and 14 UI languages.\n- **Household Profiles, Custom Photo Avatars & Kids Mode:** Real Jellyfin user mapping with `EnabledFolders` library restriction syncing, magic-byte validated binary avatar storage, PBKDF2-SHA256 (`210k`) profile PINs, server-enforced Kids Bedtime (including Guest Passes), and signed Kids exit tokens.\n- **Authentication, SSO & Security Hardening:** Server-verified Custom OIDC (`PKCE`), Google OAuth 2.0, Scan-with-Phone QR pairing with explicit confirmation modal, `__Host-` HTTPS handoff cookies, `Cache-Control: no-store` on sensitive endpoints, origin-bound secret protection on OIDC/Seerr saves and backup imports, SSRF socket guards, eviction-proof per-action rate limiters, and SHA-256 + Sigstore release provenance attestations.\n- **Custom Client REST API (`/StreamFlix/Api/v1`) & Admin Console:** Toggleable 24-endpoint REST API across 6 scopes with opt-in CORS allowlisting, 60-second Guided Setup Wizard, 7-tab Admin Console, 10-Point Health Doctor, Reverse Proxy & `fail2ban` generator, JSON backup/restore, and `SF-*` diagnostics.\n- **Compatibility & Bug Fixes:** Multi-ABI support for Jellyfin `10.9.x`, `10.10.x`, `10.11.x`, and `12.x` (including native `MediaSegments` across all ABIs), surgical `branding.xml` Custom CSS preservation, Photos hero/runtime handling, and modal/admin/settings alignment fixes.",
         "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.6-rc.9/Jellyfin.Plugin.StreamFlix_1.0.0.11_10.9.0.zip",
-        "checksum": "853b6d782447fe79ce1f0a63bd460beb",
-        "timestamp": "2026-12-02T21:02:14Z"
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.0/Jellyfin.Plugin.StreamFlix_1.0.1.0_10.9.0.zip",
+        "checksum": "b1085a64b2c49ede9e0a3f36dbb7c338",
+        "timestamp": "2026-12-04T17:18:04Z"
       },
       {
-        "version": "1.0.0.10",
-        "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- v1.0.6-rc.8 (1.0.0.10 — Security Hardening, Stability Bug Fixes & Repo Polish): Eviction-proof rate/quota buckets with Retry-After headers; continuous Kids Bedtime enforcement on active /StreamFlix/Api/v1/* tokens; zero-fingerprint pre-auth /Auth/Config; [RequestSizeLimit] & CORP/Permissions-Policy headers; Custom Client API disable/enable option in Step 4 of the Guided Setup Wizard and Sign-In & SSO Dashboard; fixes for video player OSD network-error recovery, bounded Seerr caches, HEAD /web/index.html parity, and 1.0 XML shadow-backup recovery.",
+        "version": "0.9.10.4",
+        "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- **Hover Preview Button Shape & Narrow Card Layout (`#39`)**: Updated the Hover Preview **Play / Resume** button from a `999px` pill to a proportional `9px` rounded rectangle matching the Hero Play button, and balanced `.bfx-pv-actions` (`34px` circular icon buttons, `6px` gaps, flexible `min-width: 0` Play/Resume label, and `296px` minimum card preview width) so all 5 action buttons fit cleanly on Top 10 and poster cards without right-edge clipping.\n- **Consistent Hero Kicker/Button Anchors & Zero Top-Bar Jump (`#40`)**: Reserved consistent responsive height on `.streamflix-hero-content-slot` (with `.streamflix-hero-actions { margin-top: auto }` and 2-line non-logo title clamping) so the Hero `Film` / `Series` kicker and action buttons stay locked at consistent vertical coordinates across slides and tabs, and updated `syncHeroBleed()` + `.streamflix-subnav` so the top navigation bar no longer jumps `10px` when switching between Hero tabs and Hero-less tabs (`New & Popular`, `Live TV`, `Recordings`, and Search).\n- **Includes `v0.9.10.3` 3-Tab Profile Configurator & `v0.9.10.2` Fixes (`#27`–`#38`)**: 3-tab Profile Configurator with live header preview, direct `+ Add Profile` & `Edit` actions in Admin Settings, Household vs. External profile isolation (`#38`), Episode & Season watched toggles (`#27`), unified `16.5px` checkboxes & touch `<select>` bottom sheets (`#29`–`#31`, `#34`), consistent StreamFlix red accents (`#32`, `#33`, `#35`–`#37`), and trusted reverse-proxy `fail2ban` logging.",
         "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.6-rc.8/Jellyfin.Plugin.StreamFlix_1.0.0.10_12.0.0.zip",
-        "checksum": "2ed275922959a731e9492175af0d5d1f",
-        "timestamp": "2026-12-01T22:50:18Z"
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.10.4/Jellyfin.Plugin.StreamFlix_0.9.10.4_12.0.0.zip",
+        "checksum": "3077f211e192de39cd9be27f52851e07",
+        "timestamp": "2026-12-01T16:48:54Z"
       },
       {
-        "version": "1.0.0.10",
-        "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- v1.0.6-rc.8 (1.0.0.10 — Security Hardening, Stability Bug Fixes & Repo Polish): Eviction-proof rate/quota buckets with Retry-After headers; continuous Kids Bedtime enforcement on active /StreamFlix/Api/v1/* tokens; zero-fingerprint pre-auth /Auth/Config; [RequestSizeLimit] & CORP/Permissions-Policy headers; Custom Client API disable/enable option in Step 4 of the Guided Setup Wizard and Sign-In & SSO Dashboard; fixes for video player OSD network-error recovery, bounded Seerr caches, HEAD /web/index.html parity, and 1.0 XML shadow-backup recovery.",
+        "version": "0.9.10.4",
+        "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- **Hover Preview Button Shape & Narrow Card Layout (`#39`)**: Updated the Hover Preview **Play / Resume** button from a `999px` pill to a proportional `9px` rounded rectangle matching the Hero Play button, and balanced `.bfx-pv-actions` (`34px` circular icon buttons, `6px` gaps, flexible `min-width: 0` Play/Resume label, and `296px` minimum card preview width) so all 5 action buttons fit cleanly on Top 10 and poster cards without right-edge clipping.\n- **Consistent Hero Kicker/Button Anchors & Zero Top-Bar Jump (`#40`)**: Reserved consistent responsive height on `.streamflix-hero-content-slot` (with `.streamflix-hero-actions { margin-top: auto }` and 2-line non-logo title clamping) so the Hero `Film` / `Series` kicker and action buttons stay locked at consistent vertical coordinates across slides and tabs, and updated `syncHeroBleed()` + `.streamflix-subnav` so the top navigation bar no longer jumps `10px` when switching between Hero tabs and Hero-less tabs (`New & Popular`, `Live TV`, `Recordings`, and Search).\n- **Includes `v0.9.10.3` 3-Tab Profile Configurator & `v0.9.10.2` Fixes (`#27`–`#38`)**: 3-tab Profile Configurator with live header preview, direct `+ Add Profile` & `Edit` actions in Admin Settings, Household vs. External profile isolation (`#38`), Episode & Season watched toggles (`#27`), unified `16.5px` checkboxes & touch `<select>` bottom sheets (`#29`–`#31`, `#34`), consistent StreamFlix red accents (`#32`, `#33`, `#35`–`#37`), and trusted reverse-proxy `fail2ban` logging.",
         "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.6-rc.8/Jellyfin.Plugin.StreamFlix_1.0.0.10_10.11.0.zip",
-        "checksum": "1e2372da580c6eb5fbd084028cdc8c6b",
-        "timestamp": "2026-12-01T22:50:18Z"
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.10.4/Jellyfin.Plugin.StreamFlix_0.9.10.4_10.11.0.zip",
+        "checksum": "e378978d7151ca3fd63d35c22867ae9c",
+        "timestamp": "2026-12-01T16:48:54Z"
       },
       {
-        "version": "1.0.0.10",
-        "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- v1.0.6-rc.8 (1.0.0.10 — Security Hardening, Stability Bug Fixes & Repo Polish): Eviction-proof rate/quota buckets with Retry-After headers; continuous Kids Bedtime enforcement on active /StreamFlix/Api/v1/* tokens; zero-fingerprint pre-auth /Auth/Config; [RequestSizeLimit] & CORP/Permissions-Policy headers; Custom Client API disable/enable option in Step 4 of the Guided Setup Wizard and Sign-In & SSO Dashboard; fixes for video player OSD network-error recovery, bounded Seerr caches, HEAD /web/index.html parity, and 1.0 XML shadow-backup recovery.",
+        "version": "0.9.10.4",
+        "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- **Hover Preview Button Shape & Narrow Card Layout (`#39`)**: Updated the Hover Preview **Play / Resume** button from a `999px` pill to a proportional `9px` rounded rectangle matching the Hero Play button, and balanced `.bfx-pv-actions` (`34px` circular icon buttons, `6px` gaps, flexible `min-width: 0` Play/Resume label, and `296px` minimum card preview width) so all 5 action buttons fit cleanly on Top 10 and poster cards without right-edge clipping.\n- **Consistent Hero Kicker/Button Anchors & Zero Top-Bar Jump (`#40`)**: Reserved consistent responsive height on `.streamflix-hero-content-slot` (with `.streamflix-hero-actions { margin-top: auto }` and 2-line non-logo title clamping) so the Hero `Film` / `Series` kicker and action buttons stay locked at consistent vertical coordinates across slides and tabs, and updated `syncHeroBleed()` + `.streamflix-subnav` so the top navigation bar no longer jumps `10px` when switching between Hero tabs and Hero-less tabs (`New & Popular`, `Live TV`, `Recordings`, and Search).\n- **Includes `v0.9.10.3` 3-Tab Profile Configurator & `v0.9.10.2` Fixes (`#27`–`#38`)**: 3-tab Profile Configurator with live header preview, direct `+ Add Profile` & `Edit` actions in Admin Settings, Household vs. External profile isolation (`#38`), Episode & Season watched toggles (`#27`), unified `16.5px` checkboxes & touch `<select>` bottom sheets (`#29`–`#31`, `#34`), consistent StreamFlix red accents (`#32`, `#33`, `#35`–`#37`), and trusted reverse-proxy `fail2ban` logging.",
         "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.6-rc.8/Jellyfin.Plugin.StreamFlix_1.0.0.10_10.9.0.zip",
-        "checksum": "67df456b49333f72d208864a8b8bfd39",
-        "timestamp": "2026-12-01T22:50:18Z"
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.10.4/Jellyfin.Plugin.StreamFlix_0.9.10.4_10.9.0.zip",
+        "checksum": "298dbf0f1ea13f8dbbc4fa2acf4c2226",
+        "timestamp": "2026-12-01T16:48:54Z"
       },
       {
-        "version": "1.0.0.9",
-        "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- v1.0.6-rc.7 (1.0.0.9 — Official StreamFlix 1.0 Feature Freeze): Official Feature Freeze for the 1.0 update — all remaining pre-1.0 updates will focus strictly on stability and security improvements. Adds Custom Client REST API (/StreamFlix/Api/v1) with 24 endpoints, 6 granular capability scopes & strict Origin/CORS defense; Hover Video Previews; Ctrl+K Command Palette; Franchise Collection Timelines; Custom Photo Avatars; Player Speed/Sleep/PiP & Chapters; Reverse Proxy & fail2ban Config Generator; GitHub Wiki documentation; and fixes for UI Size switching, multi-season Seerr Request button visibility, and Hero progress animation & post-playback sync.",
+        "version": "0.9.10.3",
+        "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- **Redesigned 3-Tab Profile Configurator**: Replaced the long single-column profile form with a compact 3-tab modal (**Profile & Avatar**, **Access & Parental**, and **Account & Playback**) featuring a live-updating avatar/name/role header, grouped Kids Mode & Bedtime sub-panel, 2-column playback toggle tiles, smart validation tab-switching, and a sticky action footer.\n- **Direct Admin Console Profile Editing & 2-Row Cards**: Redesigned `#StreamFlixConfigPage` profile rows into spacious 2-row cards with full-width titles/badges and added direct **`+ Add Profile`** and **`Edit`** buttons wired straight into the Profile Configurator without leaving the Admin Console.\n- **CSS Specificity & Modal Polish Across Every Surface**: Scoped `.streamflix-field > label` so field headers no longer force `.streamflix-check` toggles or `.bfx-nav-cust-chip` library chips into block uppercase text; eliminated `white-space: nowrap` checkbox overflow; separated `EXTERNAL` and `KIDS` tile ribbons; and gave **Appearance, Navigation & Home Layout** a sticky header/footer, grouped controls card, and 1-line truncated library chips.\n- **Includes All `v0.9.10.2` Fixes (`#27`–`#38`) & Nginx-Safe `fail2ban` Logging**: Household vs. External profile isolation (`#38`), Episode & Season watched toggles (`#27`), native Android/iOS back arrow clearance (`#28`), unified `16.5px` checkboxes (`#29`, `#30`, `#34`), touch `<select>` bottom sheets (`#31`), consistent StreamFlix red accents/swatches/buttons/top bar (`#32`, `#33`, `#35`–`#37`), and trusted reverse-proxy `fail2ban` auth-denied logging.",
         "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.6-rc.7/Jellyfin.Plugin.StreamFlix_1.0.0.9_12.0.0.zip",
-        "checksum": "db42f2c0d32333cf4c5e2f1d4d404df7",
-        "timestamp": "2026-12-01T21:55:30Z"
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.10.3/Jellyfin.Plugin.StreamFlix_0.9.10.3_12.0.0.zip",
+        "checksum": "7d828a6ee2e5ccd1d5336b6d48d72a75",
+        "timestamp": "2026-12-01T06:16:25Z"
       },
       {
-        "version": "1.0.0.9",
-        "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- v1.0.6-rc.7 (1.0.0.9 — Official StreamFlix 1.0 Feature Freeze): Official Feature Freeze for the 1.0 update — all remaining pre-1.0 updates will focus strictly on stability and security improvements. Adds Custom Client REST API (/StreamFlix/Api/v1) with 24 endpoints, 6 granular capability scopes & strict Origin/CORS defense; Hover Video Previews; Ctrl+K Command Palette; Franchise Collection Timelines; Custom Photo Avatars; Player Speed/Sleep/PiP & Chapters; Reverse Proxy & fail2ban Config Generator; GitHub Wiki documentation; and fixes for UI Size switching, multi-season Seerr Request button visibility, and Hero progress animation & post-playback sync.",
+        "version": "0.9.10.3",
+        "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- **Redesigned 3-Tab Profile Configurator**: Replaced the long single-column profile form with a compact 3-tab modal (**Profile & Avatar**, **Access & Parental**, and **Account & Playback**) featuring a live-updating avatar/name/role header, grouped Kids Mode & Bedtime sub-panel, 2-column playback toggle tiles, smart validation tab-switching, and a sticky action footer.\n- **Direct Admin Console Profile Editing & 2-Row Cards**: Redesigned `#StreamFlixConfigPage` profile rows into spacious 2-row cards with full-width titles/badges and added direct **`+ Add Profile`** and **`Edit`** buttons wired straight into the Profile Configurator without leaving the Admin Console.\n- **CSS Specificity & Modal Polish Across Every Surface**: Scoped `.streamflix-field > label` so field headers no longer force `.streamflix-check` toggles or `.bfx-nav-cust-chip` library chips into block uppercase text; eliminated `white-space: nowrap` checkbox overflow; separated `EXTERNAL` and `KIDS` tile ribbons; and gave **Appearance, Navigation & Home Layout** a sticky header/footer, grouped controls card, and 1-line truncated library chips.\n- **Includes All `v0.9.10.2` Fixes (`#27`–`#38`) & Nginx-Safe `fail2ban` Logging**: Household vs. External profile isolation (`#38`), Episode & Season watched toggles (`#27`), native Android/iOS back arrow clearance (`#28`), unified `16.5px` checkboxes (`#29`, `#30`, `#34`), touch `<select>` bottom sheets (`#31`), consistent StreamFlix red accents/swatches/buttons/top bar (`#32`, `#33`, `#35`–`#37`), and trusted reverse-proxy `fail2ban` auth-denied logging.",
         "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.6-rc.7/Jellyfin.Plugin.StreamFlix_1.0.0.9_10.11.0.zip",
-        "checksum": "fbadbe199bf69e9660b0f482fc716650",
-        "timestamp": "2026-12-01T21:55:30Z"
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.10.3/Jellyfin.Plugin.StreamFlix_0.9.10.3_10.11.0.zip",
+        "checksum": "32bf55631f09486fe6bf246c3034b3cf",
+        "timestamp": "2026-12-01T06:16:25Z"
       },
       {
-        "version": "1.0.0.9",
-        "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- v1.0.6-rc.7 (1.0.0.9 — Official StreamFlix 1.0 Feature Freeze): Official Feature Freeze for the 1.0 update — all remaining pre-1.0 updates will focus strictly on stability and security improvements. Adds Custom Client REST API (/StreamFlix/Api/v1) with 24 endpoints, 6 granular capability scopes & strict Origin/CORS defense; Hover Video Previews; Ctrl+K Command Palette; Franchise Collection Timelines; Custom Photo Avatars; Player Speed/Sleep/PiP & Chapters; Reverse Proxy & fail2ban Config Generator; GitHub Wiki documentation; and fixes for UI Size switching, multi-season Seerr Request button visibility, and Hero progress animation & post-playback sync.",
+        "version": "0.9.10.3",
+        "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- **Redesigned 3-Tab Profile Configurator**: Replaced the long single-column profile form with a compact 3-tab modal (**Profile & Avatar**, **Access & Parental**, and **Account & Playback**) featuring a live-updating avatar/name/role header, grouped Kids Mode & Bedtime sub-panel, 2-column playback toggle tiles, smart validation tab-switching, and a sticky action footer.\n- **Direct Admin Console Profile Editing & 2-Row Cards**: Redesigned `#StreamFlixConfigPage` profile rows into spacious 2-row cards with full-width titles/badges and added direct **`+ Add Profile`** and **`Edit`** buttons wired straight into the Profile Configurator without leaving the Admin Console.\n- **CSS Specificity & Modal Polish Across Every Surface**: Scoped `.streamflix-field > label` so field headers no longer force `.streamflix-check` toggles or `.bfx-nav-cust-chip` library chips into block uppercase text; eliminated `white-space: nowrap` checkbox overflow; separated `EXTERNAL` and `KIDS` tile ribbons; and gave **Appearance, Navigation & Home Layout** a sticky header/footer, grouped controls card, and 1-line truncated library chips.\n- **Includes All `v0.9.10.2` Fixes (`#27`–`#38`) & Nginx-Safe `fail2ban` Logging**: Household vs. External profile isolation (`#38`), Episode & Season watched toggles (`#27`), native Android/iOS back arrow clearance (`#28`), unified `16.5px` checkboxes (`#29`, `#30`, `#34`), touch `<select>` bottom sheets (`#31`), consistent StreamFlix red accents/swatches/buttons/top bar (`#32`, `#33`, `#35`–`#37`), and trusted reverse-proxy `fail2ban` auth-denied logging.",
         "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.6-rc.7/Jellyfin.Plugin.StreamFlix_1.0.0.9_10.9.0.zip",
-        "checksum": "8326fccbb683ef984dd5a16e0dc20801",
-        "timestamp": "2026-12-01T21:55:30Z"
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.10.3/Jellyfin.Plugin.StreamFlix_0.9.10.3_10.9.0.zip",
+        "checksum": "50700472d910d14083d04a2c18b09496",
+        "timestamp": "2026-12-01T06:16:25Z"
       },
       {
-        "version": "1.0.0.8",
-        "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- v1.0.6-rc.6 (1.0.0.8 — StreamFlix 1.0-dev Pre-Release): Match Hover Preview Play/Resume button shape to Hero buttons and prevent action button clipping on narrow Top 10 cards (#39); lock Hero Film/Series kicker & action buttons to consistent vertical coordinates across slides and eliminate the 10px top-bar jump between Hero and Hero-less tabs (#40).",
+        "version": "0.9.10.2",
+        "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- **Household vs. External Profile Isolation (`#38`)**: External Jellyfin accounts now stay hidden from the household *\"Who's watching?\"* screen and quick-switcher while continuing to sign in independently to their own StreamFlix experience, with admin **Household / External** visibility controls in *Manage Profiles* and the StreamFlix Admin Console.\n- **Per-Episode & Per-Season Watched Toggles (`#27`)**: Added watched/unwatched toggle buttons and check badges to every episode row in the Series Detail Modal, a **Mark Season Watched / Unwatched** button next to the Season selector with live `Play Sx:Ey` updates, and watched quick-action buttons on *Continue Watching* / *Next Up* cards.\n- **Native App Back Arrow & Corner Brand Alignment (`#28`)**: Shifted `#bfx-fixed-corner-brand` right (`left: 64px`) and kept the MUI `ArrowBackIcon` clickable above (`z-index: 9991`) in the Jellyfin Android & iOS apps.\n- **Unified `16.5px` Settings & Modal Checkboxes (`#29`, `#30`, `#34`)**: Styled legacy `.emby-checkbox` and StreamFlix modal checkboxes uniformly (`16.5px`, `2px` corners, `flex: none`, StreamFlix red when checked), allowed wrapped mobile checkbox titles to grow cleanly without overlapping descriptions, and merged the trailing *Always burn in subtitles when transcoding* row into the *Subtitles* card.\n- **Touch Bottom-Sheet `<select>` Picker (`#31`)**: Replaced native OS dropdown pickers on touch devices (`pointer: coarse`) with a StreamFlix dark bottom sheet supporting field titles, `<optgroup>`, disabled/hidden options, and React/`emby-select` change events.\n- **Consistent StreamFlix Red Accents, Swatches, Buttons, Top Bar & Admin Controls (`#32`, `#33`, `#35`, `#36`, `#37`)**: Kept `--bfx-accent` bound to StreamFlix red (rather than profile avatar colors), styled `.bfx-cs-head-ico` in red, added a check icon to the active visual preset colour swatch, matched modal `Cancel` / `\"Use Server Default\"` ghost buttons to `Save` (`6px` corners), aligned top-bar tabs/search/shuffle to Hero rounded-rectangle corners (`12px` / `8px`), and themed primary **Save** buttons and checkboxes on Admin routes.\n- **Nginx-Safe Native Jellyfin `fail2ban` Logging**: Rejected SSO, password, Guest Pass, and PIN attempts now emit Jellyfin's native `Authentication request for \"{Name}\" has been denied (IP: \"{IP}\").` log line using trusted reverse-proxy `X-Forwarded-For` / `X-Real-IP` client IPs while strictly suppressing `127.0.0.1` / `::1` so `fail2ban` never bans localhost.",
         "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.6-rc.6/Jellyfin.Plugin.StreamFlix_1.0.0.8_12.0.0.zip",
-        "checksum": "715e2dad693b5fa6a22b2229497215e3",
-        "timestamp": "2026-12-01T16:40:42Z"
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.10.2/Jellyfin.Plugin.StreamFlix_0.9.10.2_12.0.0.zip",
+        "checksum": "a076dd5fe58c619eb7d5b93d0f6c6bcf",
+        "timestamp": "2026-12-01T05:25:51Z"
       },
       {
-        "version": "1.0.0.8",
-        "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- v1.0.6-rc.6 (1.0.0.8 — StreamFlix 1.0-dev Pre-Release): Match Hover Preview Play/Resume button shape to Hero buttons and prevent action button clipping on narrow Top 10 cards (#39); lock Hero Film/Series kicker & action buttons to consistent vertical coordinates across slides and eliminate the 10px top-bar jump between Hero and Hero-less tabs (#40).",
+        "version": "0.9.10.2",
+        "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- **Household vs. External Profile Isolation (`#38`)**: External Jellyfin accounts now stay hidden from the household *\"Who's watching?\"* screen and quick-switcher while continuing to sign in independently to their own StreamFlix experience, with admin **Household / External** visibility controls in *Manage Profiles* and the StreamFlix Admin Console.\n- **Per-Episode & Per-Season Watched Toggles (`#27`)**: Added watched/unwatched toggle buttons and check badges to every episode row in the Series Detail Modal, a **Mark Season Watched / Unwatched** button next to the Season selector with live `Play Sx:Ey` updates, and watched quick-action buttons on *Continue Watching* / *Next Up* cards.\n- **Native App Back Arrow & Corner Brand Alignment (`#28`)**: Shifted `#bfx-fixed-corner-brand` right (`left: 64px`) and kept the MUI `ArrowBackIcon` clickable above (`z-index: 9991`) in the Jellyfin Android & iOS apps.\n- **Unified `16.5px` Settings & Modal Checkboxes (`#29`, `#30`, `#34`)**: Styled legacy `.emby-checkbox` and StreamFlix modal checkboxes uniformly (`16.5px`, `2px` corners, `flex: none`, StreamFlix red when checked), allowed wrapped mobile checkbox titles to grow cleanly without overlapping descriptions, and merged the trailing *Always burn in subtitles when transcoding* row into the *Subtitles* card.\n- **Touch Bottom-Sheet `<select>` Picker (`#31`)**: Replaced native OS dropdown pickers on touch devices (`pointer: coarse`) with a StreamFlix dark bottom sheet supporting field titles, `<optgroup>`, disabled/hidden options, and React/`emby-select` change events.\n- **Consistent StreamFlix Red Accents, Swatches, Buttons, Top Bar & Admin Controls (`#32`, `#33`, `#35`, `#36`, `#37`)**: Kept `--bfx-accent` bound to StreamFlix red (rather than profile avatar colors), styled `.bfx-cs-head-ico` in red, added a check icon to the active visual preset colour swatch, matched modal `Cancel` / `\"Use Server Default\"` ghost buttons to `Save` (`6px` corners), aligned top-bar tabs/search/shuffle to Hero rounded-rectangle corners (`12px` / `8px`), and themed primary **Save** buttons and checkboxes on Admin routes.\n- **Nginx-Safe Native Jellyfin `fail2ban` Logging**: Rejected SSO, password, Guest Pass, and PIN attempts now emit Jellyfin's native `Authentication request for \"{Name}\" has been denied (IP: \"{IP}\").` log line using trusted reverse-proxy `X-Forwarded-For` / `X-Real-IP` client IPs while strictly suppressing `127.0.0.1` / `::1` so `fail2ban` never bans localhost.",
         "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.6-rc.6/Jellyfin.Plugin.StreamFlix_1.0.0.8_10.11.0.zip",
-        "checksum": "20136f9fe8ac7b632a5777f6494a9ed8",
-        "timestamp": "2026-12-01T16:40:42Z"
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.10.2/Jellyfin.Plugin.StreamFlix_0.9.10.2_10.11.0.zip",
+        "checksum": "a1b515f3eaa97a47dc4eb024471c52c9",
+        "timestamp": "2026-12-01T05:25:51Z"
       },
       {
-        "version": "1.0.0.8",
-        "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- v1.0.6-rc.6 (1.0.0.8 — StreamFlix 1.0-dev Pre-Release): Match Hover Preview Play/Resume button shape to Hero buttons and prevent action button clipping on narrow Top 10 cards (#39); lock Hero Film/Series kicker & action buttons to consistent vertical coordinates across slides and eliminate the 10px top-bar jump between Hero and Hero-less tabs (#40).",
+        "version": "0.9.10.2",
+        "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- **Household vs. External Profile Isolation (`#38`)**: External Jellyfin accounts now stay hidden from the household *\"Who's watching?\"* screen and quick-switcher while continuing to sign in independently to their own StreamFlix experience, with admin **Household / External** visibility controls in *Manage Profiles* and the StreamFlix Admin Console.\n- **Per-Episode & Per-Season Watched Toggles (`#27`)**: Added watched/unwatched toggle buttons and check badges to every episode row in the Series Detail Modal, a **Mark Season Watched / Unwatched** button next to the Season selector with live `Play Sx:Ey` updates, and watched quick-action buttons on *Continue Watching* / *Next Up* cards.\n- **Native App Back Arrow & Corner Brand Alignment (`#28`)**: Shifted `#bfx-fixed-corner-brand` right (`left: 64px`) and kept the MUI `ArrowBackIcon` clickable above (`z-index: 9991`) in the Jellyfin Android & iOS apps.\n- **Unified `16.5px` Settings & Modal Checkboxes (`#29`, `#30`, `#34`)**: Styled legacy `.emby-checkbox` and StreamFlix modal checkboxes uniformly (`16.5px`, `2px` corners, `flex: none`, StreamFlix red when checked), allowed wrapped mobile checkbox titles to grow cleanly without overlapping descriptions, and merged the trailing *Always burn in subtitles when transcoding* row into the *Subtitles* card.\n- **Touch Bottom-Sheet `<select>` Picker (`#31`)**: Replaced native OS dropdown pickers on touch devices (`pointer: coarse`) with a StreamFlix dark bottom sheet supporting field titles, `<optgroup>`, disabled/hidden options, and React/`emby-select` change events.\n- **Consistent StreamFlix Red Accents, Swatches, Buttons, Top Bar & Admin Controls (`#32`, `#33`, `#35`, `#36`, `#37`)**: Kept `--bfx-accent` bound to StreamFlix red (rather than profile avatar colors), styled `.bfx-cs-head-ico` in red, added a check icon to the active visual preset colour swatch, matched modal `Cancel` / `\"Use Server Default\"` ghost buttons to `Save` (`6px` corners), aligned top-bar tabs/search/shuffle to Hero rounded-rectangle corners (`12px` / `8px`), and themed primary **Save** buttons and checkboxes on Admin routes.\n- **Nginx-Safe Native Jellyfin `fail2ban` Logging**: Rejected SSO, password, Guest Pass, and PIN attempts now emit Jellyfin's native `Authentication request for \"{Name}\" has been denied (IP: \"{IP}\").` log line using trusted reverse-proxy `X-Forwarded-For` / `X-Real-IP` client IPs while strictly suppressing `127.0.0.1` / `::1` so `fail2ban` never bans localhost.",
         "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.6-rc.6/Jellyfin.Plugin.StreamFlix_1.0.0.8_10.9.0.zip",
-        "checksum": "f23103cb71fb6b054e77fca148465f1c",
-        "timestamp": "2026-12-01T16:40:42Z"
-      },
-      {
-        "version": "1.0.0.7",
-        "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- v1.0.6-rc.5 (1.0.0.7 — StreamFlix 1.0-dev Pre-Release): Redesign the Profile Configurator into a clean 3-tab modal (Profile & Avatar, Access & Parental, Account & Playback) with live avatar/role preview and sticky header/footer, add direct + Add Profile & Edit actions and 2-row profile cards in the StreamFlix Admin Console, fix .streamflix-field label CSS specificity collisions on checkboxes and library chips, and polish Manage Profiles, Appearance/Navigation customizer, and modal layouts across desktop, mobile, and TV.",
-        "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.6-rc.5/Jellyfin.Plugin.StreamFlix_1.0.0.7_12.0.0.zip",
-        "checksum": "306091042a1cfc7bebcc7a6e0fbb3c8f",
-        "timestamp": "2026-12-01T06:00:33Z"
-      },
-      {
-        "version": "1.0.0.7",
-        "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- v1.0.6-rc.5 (1.0.0.7 — StreamFlix 1.0-dev Pre-Release): Redesign the Profile Configurator into a clean 3-tab modal (Profile & Avatar, Access & Parental, Account & Playback) with live avatar/role preview and sticky header/footer, add direct + Add Profile & Edit actions and 2-row profile cards in the StreamFlix Admin Console, fix .streamflix-field label CSS specificity collisions on checkboxes and library chips, and polish Manage Profiles, Appearance/Navigation customizer, and modal layouts across desktop, mobile, and TV.",
-        "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.6-rc.5/Jellyfin.Plugin.StreamFlix_1.0.0.7_10.11.0.zip",
-        "checksum": "025c372e504234a5efd5d7abd26895a2",
-        "timestamp": "2026-12-01T06:00:33Z"
-      },
-      {
-        "version": "1.0.0.7",
-        "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- v1.0.6-rc.5 (1.0.0.7 — StreamFlix 1.0-dev Pre-Release): Redesign the Profile Configurator into a clean 3-tab modal (Profile & Avatar, Access & Parental, Account & Playback) with live avatar/role preview and sticky header/footer, add direct + Add Profile & Edit actions and 2-row profile cards in the StreamFlix Admin Console, fix .streamflix-field label CSS specificity collisions on checkboxes and library chips, and polish Manage Profiles, Appearance/Navigation customizer, and modal layouts across desktop, mobile, and TV.",
-        "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.6-rc.5/Jellyfin.Plugin.StreamFlix_1.0.0.7_10.9.0.zip",
-        "checksum": "72fc81dadc3ec55b3b74dd079c4aba0b",
-        "timestamp": "2026-12-01T06:00:33Z"
-      },
-      {
-        "version": "1.0.0.6",
-        "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- v1.0.6-rc.4 (1.0.0.6 — StreamFlix 1.0-dev Pre-Release): Restrict the household 'Who's watching?' profile picker and account quick-switcher strictly to Household Profiles (#38) so external Jellyfin users sign in independently without appearing on the household picker, while giving administrators 1-click Household vs External User visibility controls in Manage Profiles and the StreamFlix Admin Console.",
-        "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.6-rc.4/Jellyfin.Plugin.StreamFlix_1.0.0.6_12.0.0.zip",
-        "checksum": "7b7b0dd03e1cf9cee73071af98a9ed48",
-        "timestamp": "2026-12-01T05:10:35Z"
-      },
-      {
-        "version": "1.0.0.6",
-        "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- v1.0.6-rc.4 (1.0.0.6 — StreamFlix 1.0-dev Pre-Release): Restrict the household 'Who's watching?' profile picker and account quick-switcher strictly to Household Profiles (#38) so external Jellyfin users sign in independently without appearing on the household picker, while giving administrators 1-click Household vs External User visibility controls in Manage Profiles and the StreamFlix Admin Console.",
-        "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.6-rc.4/Jellyfin.Plugin.StreamFlix_1.0.0.6_10.11.0.zip",
-        "checksum": "aa5ac73fef1210dffbbcc7475c4dd20c",
-        "timestamp": "2026-12-01T05:10:35Z"
-      },
-      {
-        "version": "1.0.0.6",
-        "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- v1.0.6-rc.4 (1.0.0.6 — StreamFlix 1.0-dev Pre-Release): Restrict the household 'Who's watching?' profile picker and account quick-switcher strictly to Household Profiles (#38) so external Jellyfin users sign in independently without appearing on the household picker, while giving administrators 1-click Household vs External User visibility controls in Manage Profiles and the StreamFlix Admin Console.",
-        "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.6-rc.4/Jellyfin.Plugin.StreamFlix_1.0.0.6_10.9.0.zip",
-        "checksum": "9b61a1edb4dac5bd1641598c484d67b3",
-        "timestamp": "2026-12-01T05:10:35Z"
-      },
-      {
-        "version": "1.0.0.5",
-        "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- v1.0.6-rc.3 (1.0.0.5 — StreamFlix 1.0-dev Pre-Release): Add native Jellyfin fail2ban log compatibility ('Authentication request for {Name} has been denied (IP: {IP}).') with Nginx/reverse-proxy trusted X-Forwarded-For / X-Real-IP / Forwarded extraction, spoofed WAN header rejection, log-injection sanitization, and strict loopback (127.0.0.1 / ::1) lockout suppression; and resolve all 11 open GitHub issues (#27–#37): per-episode & per-season watched/unwatched toggles (#27), native Android/iOS MUI ArrowBackIcon + corner brand alignment (#28), unified 16.5px settings checkboxes & non-overlapping wrapped mobile labels (#29), Subtitles trailing burn-in checkbox card merge (#30), touch bottom-sheet <select> picker (#31), StreamFlix red accent isolation from profile avatar colors & red modal header icon (#32), checked visual preset colour swatch (#33), fixed 16.5px StreamFlix modal checkboxes (#34), matched 6px modal action ghost buttons (#35), rounded-rectangle 12px/8px top bar matching Hero buttons (#36), and StreamFlix-red Save buttons & centered 16.5px checkboxes on admin routes (#37).",
-        "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.6-rc.3/Jellyfin.Plugin.StreamFlix_1.0.0.5_12.0.0.zip",
-        "checksum": "806a6a5be34528d88d82d4860c6631aa",
-        "timestamp": "2026-12-01T03:28:11Z"
-      },
-      {
-        "version": "1.0.0.5",
-        "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- v1.0.6-rc.3 (1.0.0.5 — StreamFlix 1.0-dev Pre-Release): Add native Jellyfin fail2ban log compatibility ('Authentication request for {Name} has been denied (IP: {IP}).') with Nginx/reverse-proxy trusted X-Forwarded-For / X-Real-IP / Forwarded extraction, spoofed WAN header rejection, log-injection sanitization, and strict loopback (127.0.0.1 / ::1) lockout suppression; and resolve all 11 open GitHub issues (#27–#37): per-episode & per-season watched/unwatched toggles (#27), native Android/iOS MUI ArrowBackIcon + corner brand alignment (#28), unified 16.5px settings checkboxes & non-overlapping wrapped mobile labels (#29), Subtitles trailing burn-in checkbox card merge (#30), touch bottom-sheet <select> picker (#31), StreamFlix red accent isolation from profile avatar colors & red modal header icon (#32), checked visual preset colour swatch (#33), fixed 16.5px StreamFlix modal checkboxes (#34), matched 6px modal action ghost buttons (#35), rounded-rectangle 12px/8px top bar matching Hero buttons (#36), and StreamFlix-red Save buttons & centered 16.5px checkboxes on admin routes (#37).",
-        "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.6-rc.3/Jellyfin.Plugin.StreamFlix_1.0.0.5_10.11.0.zip",
-        "checksum": "a6349761524c27c363fea3ba9f10599b",
-        "timestamp": "2026-12-01T03:28:11Z"
-      },
-      {
-        "version": "1.0.0.5",
-        "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- v1.0.6-rc.3 (1.0.0.5 — StreamFlix 1.0-dev Pre-Release): Add native Jellyfin fail2ban log compatibility ('Authentication request for {Name} has been denied (IP: {IP}).') with Nginx/reverse-proxy trusted X-Forwarded-For / X-Real-IP / Forwarded extraction, spoofed WAN header rejection, log-injection sanitization, and strict loopback (127.0.0.1 / ::1) lockout suppression; and resolve all 11 open GitHub issues (#27–#37): per-episode & per-season watched/unwatched toggles (#27), native Android/iOS MUI ArrowBackIcon + corner brand alignment (#28), unified 16.5px settings checkboxes & non-overlapping wrapped mobile labels (#29), Subtitles trailing burn-in checkbox card merge (#30), touch bottom-sheet <select> picker (#31), StreamFlix red accent isolation from profile avatar colors & red modal header icon (#32), checked visual preset colour swatch (#33), fixed 16.5px StreamFlix modal checkboxes (#34), matched 6px modal action ghost buttons (#35), rounded-rectangle 12px/8px top bar matching Hero buttons (#36), and StreamFlix-red Save buttons & centered 16.5px checkboxes on admin routes (#37).",
-        "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.6-rc.3/Jellyfin.Plugin.StreamFlix_1.0.0.5_10.9.0.zip",
-        "checksum": "ed37f98cfb714368370f1c6b30042701",
-        "timestamp": "2026-12-01T03:28:11Z"
-      },
-      {
-        "version": "1.0.0.4",
-        "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- v1.0.6-rc.2 (1.0.0.4 — StreamFlix 1.0-dev Pre-Release): Fix Slide 1 Hero Billboard trailer starting paused and remove all Hero pause/unpause UI, graduate Custom OpenID Connect (OIDC) out of Beta, externalize all SF-* error code guides to docs/ERROR_CODES.md on GitHub with direct redirects, and ship 13 stability & security upgrades: durable atomic .tmp + Flush(true) + File.Move writes with 0600 backup permissions, salted PBKDF2-SHA256 profile PIN hashing with transparent migration, instant Jellyfin session revocation on profile policy changes, trusted-proxy header gating against WAN spoofing, socket-level SSRF/metadata IP blocking & 2 MB response caps, bounded server caches, explicit AllowSelfSignedSeerrCerts TLS opt-in, 250ms regex timeouts, 3-tier QuotaExceededError storage eviction with in-memory auth fallback, 12s AbortController timeouts & navigation-epoch cancellation, granular safeRenderBoundary UI fault isolation (SF-UI-801), strict URL/CSS scheme sanitization, 3.5s self-healing BootGuard recovery banner, and Node 24 GitHub Actions workflows.",
-        "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.6-rc.2/Jellyfin.Plugin.StreamFlix_1.0.0.4_12.0.0.zip",
-        "checksum": "8b93328ed6b6a182b368fe73aa32c336",
-        "timestamp": "2026-11-30T20:51:37Z"
-      },
-      {
-        "version": "1.0.0.4",
-        "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- v1.0.6-rc.2 (1.0.0.4 — StreamFlix 1.0-dev Pre-Release): Fix Slide 1 Hero Billboard trailer starting paused and remove all Hero pause/unpause UI, graduate Custom OpenID Connect (OIDC) out of Beta, externalize all SF-* error code guides to docs/ERROR_CODES.md on GitHub with direct redirects, and ship 13 stability & security upgrades: durable atomic .tmp + Flush(true) + File.Move writes with 0600 backup permissions, salted PBKDF2-SHA256 profile PIN hashing with transparent migration, instant Jellyfin session revocation on profile policy changes, trusted-proxy header gating against WAN spoofing, socket-level SSRF/metadata IP blocking & 2 MB response caps, bounded server caches, explicit AllowSelfSignedSeerrCerts TLS opt-in, 250ms regex timeouts, 3-tier QuotaExceededError storage eviction with in-memory auth fallback, 12s AbortController timeouts & navigation-epoch cancellation, granular safeRenderBoundary UI fault isolation (SF-UI-801), strict URL/CSS scheme sanitization, 3.5s self-healing BootGuard recovery banner, and Node 24 GitHub Actions workflows.",
-        "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.6-rc.2/Jellyfin.Plugin.StreamFlix_1.0.0.4_10.11.0.zip",
-        "checksum": "f59ead73f2f8600b5e3141e49ad4534b",
-        "timestamp": "2026-11-30T20:51:37Z"
-      },
-      {
-        "version": "1.0.0.4",
-        "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- v1.0.6-rc.2 (1.0.0.4 — StreamFlix 1.0-dev Pre-Release): Fix Slide 1 Hero Billboard trailer starting paused and remove all Hero pause/unpause UI, graduate Custom OpenID Connect (OIDC) out of Beta, externalize all SF-* error code guides to docs/ERROR_CODES.md on GitHub with direct redirects, and ship 13 stability & security upgrades: durable atomic .tmp + Flush(true) + File.Move writes with 0600 backup permissions, salted PBKDF2-SHA256 profile PIN hashing with transparent migration, instant Jellyfin session revocation on profile policy changes, trusted-proxy header gating against WAN spoofing, socket-level SSRF/metadata IP blocking & 2 MB response caps, bounded server caches, explicit AllowSelfSignedSeerrCerts TLS opt-in, 250ms regex timeouts, 3-tier QuotaExceededError storage eviction with in-memory auth fallback, 12s AbortController timeouts & navigation-epoch cancellation, granular safeRenderBoundary UI fault isolation (SF-UI-801), strict URL/CSS scheme sanitization, 3.5s self-healing BootGuard recovery banner, and Node 24 GitHub Actions workflows.",
-        "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.6-rc.2/Jellyfin.Plugin.StreamFlix_1.0.0.4_10.9.0.zip",
-        "checksum": "3aa1195aed8bf7e38ed3d44580da6b1a",
-        "timestamp": "2026-11-30T20:51:37Z"
-      },
-      {
-        "version": "1.0.0.3",
-        "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- v1.0.6-rc.1 (1.0.0.3 — StreamFlix 1.0-dev Pre-Release): Unify the Hero Billboard slide progress bar with live trailer playback (zero reset on trailer start/end, hover-synced pause, configurable 4s–15s snippet length, smooth cosine audio fade-in/out, and per-profile + server-wide Hero trailer audio off controls), add dynamic live-updating 'Because You Watched' rows, add per-series audio & subtitle track memory in the OSD player, expand the dark cinema theme across all non-dashboard pages (excluding Dashboard), add loop-safe stale service-worker auto-refresh & offline reconnect pill, add an interactive Backup & Restore preview/scope assistant, and include all v0.9.10.1 bug fixes (#24, #25, #26).",
-        "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.6-rc.1/Jellyfin.Plugin.StreamFlix_1.0.0.3_12.0.0.zip",
-        "checksum": "52c9e04cc708a2284ce00ad8634fa66f",
-        "timestamp": "2026-11-30T18:00:03Z"
-      },
-      {
-        "version": "1.0.0.3",
-        "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- v1.0.6-rc.1 (1.0.0.3 — StreamFlix 1.0-dev Pre-Release): Unify the Hero Billboard slide progress bar with live trailer playback (zero reset on trailer start/end, hover-synced pause, configurable 4s–15s snippet length, smooth cosine audio fade-in/out, and per-profile + server-wide Hero trailer audio off controls), add dynamic live-updating 'Because You Watched' rows, add per-series audio & subtitle track memory in the OSD player, expand the dark cinema theme across all non-dashboard pages (excluding Dashboard), add loop-safe stale service-worker auto-refresh & offline reconnect pill, add an interactive Backup & Restore preview/scope assistant, and include all v0.9.10.1 bug fixes (#24, #25, #26).",
-        "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.6-rc.1/Jellyfin.Plugin.StreamFlix_1.0.0.3_10.11.0.zip",
-        "checksum": "7769747feb92614d7af07af685d0bf21",
-        "timestamp": "2026-11-30T18:00:03Z"
-      },
-      {
-        "version": "1.0.0.3",
-        "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- v1.0.6-rc.1 (1.0.0.3 — StreamFlix 1.0-dev Pre-Release): Unify the Hero Billboard slide progress bar with live trailer playback (zero reset on trailer start/end, hover-synced pause, configurable 4s–15s snippet length, smooth cosine audio fade-in/out, and per-profile + server-wide Hero trailer audio off controls), add dynamic live-updating 'Because You Watched' rows, add per-series audio & subtitle track memory in the OSD player, expand the dark cinema theme across all non-dashboard pages (excluding Dashboard), add loop-safe stale service-worker auto-refresh & offline reconnect pill, add an interactive Backup & Restore preview/scope assistant, and include all v0.9.10.1 bug fixes (#24, #25, #26).",
-        "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.6-rc.1/Jellyfin.Plugin.StreamFlix_1.0.0.3_10.9.0.zip",
-        "checksum": "6678a3a70eec986cfc454e4292da1734",
-        "timestamp": "2026-11-30T18:00:03Z"
-      },
-      {
-        "version": "1.0.0.2",
-        "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- v1.0.5-rc.2 (1.0.0.2 — StreamFlix 1.0-dev Pre-Release): Harden authentication (same-origin CSRF guard SF-AUTH-112, session length & 256-bit key bounds, VerifyGoogle rate/timeout/first-claim lock, password length DoS bounds, self-destructing relay/QR poll counters, strict auth HTML CSP headers, and dual-token sign-out revocation), fix direct Google Cast launch across actionSheet[data-id=\"Google Cast\"] & keepMounted #app-remote-play-menu without stranding Play On, add 2 whole-interface UI sizes (Standard & Large), and add 14 UI languages + Auto detection.",
-        "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.5-rc.2/Jellyfin.Plugin.StreamFlix_1.0.0.2_12.0.0.zip",
-        "checksum": "bb0ea8130fc9e15c7f38b968b8a33521",
-        "timestamp": "2026-11-30T06:18:20Z"
-      },
-      {
-        "version": "1.0.0.2",
-        "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- v1.0.5-rc.2 (1.0.0.2 — StreamFlix 1.0-dev Pre-Release): Harden authentication (same-origin CSRF guard SF-AUTH-112, session length & 256-bit key bounds, VerifyGoogle rate/timeout/first-claim lock, password length DoS bounds, self-destructing relay/QR poll counters, strict auth HTML CSP headers, and dual-token sign-out revocation), fix direct Google Cast launch across actionSheet[data-id=\"Google Cast\"] & keepMounted #app-remote-play-menu without stranding Play On, add 2 whole-interface UI sizes (Standard & Large), and add 14 UI languages + Auto detection.",
-        "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.5-rc.2/Jellyfin.Plugin.StreamFlix_1.0.0.2_10.11.0.zip",
-        "checksum": "d9e6ede653b4e9e2532fdd8989758922",
-        "timestamp": "2026-11-30T06:18:20Z"
-      },
-      {
-        "version": "1.0.0.2",
-        "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- v1.0.5-rc.2 (1.0.0.2 — StreamFlix 1.0-dev Pre-Release): Harden authentication (same-origin CSRF guard SF-AUTH-112, session length & 256-bit key bounds, VerifyGoogle rate/timeout/first-claim lock, password length DoS bounds, self-destructing relay/QR poll counters, strict auth HTML CSP headers, and dual-token sign-out revocation), fix direct Google Cast launch across actionSheet[data-id=\"Google Cast\"] & keepMounted #app-remote-play-menu without stranding Play On, add 2 whole-interface UI sizes (Standard & Large), and add 14 UI languages + Auto detection.",
-        "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.5-rc.2/Jellyfin.Plugin.StreamFlix_1.0.0.2_10.9.0.zip",
-        "checksum": "8f6d584016b6241ac43999f0966ba28b",
-        "timestamp": "2026-11-30T06:18:20Z"
-      },
-      {
-        "version": "1.0.0.1",
-        "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- v1.0.5-rc.1 (1.0.0.1 — StreamFlix 1.0-dev Pre-Release): Fix ErrorCatalog camelCase JSON serialization under Jellyfin MVC so all SF-* error codes render populated, bypass the Play On intermediary to launch Google Cast directly, fix Top 10 & carousel < / > paddles opening hover preview cards instead of scrolling, rewrite localhost QR URLs to LAN IPv4 for Scan with Phone & Guest Passes, fix subpath OIDC callback URI in Health Check, and preserve profile UI overrides when importing v1 backups.",
-        "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.5-rc.1/Jellyfin.Plugin.StreamFlix_1.0.0.1_12.0.0.zip",
-        "checksum": "93581e7295affda054af55286122ac99",
-        "timestamp": "2026-11-30T05:24:09Z"
-      },
-      {
-        "version": "1.0.0.1",
-        "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- v1.0.5-rc.1 (1.0.0.1 — StreamFlix 1.0-dev Pre-Release): Fix ErrorCatalog camelCase JSON serialization under Jellyfin MVC so all SF-* error codes render populated, bypass the Play On intermediary to launch Google Cast directly, fix Top 10 & carousel < / > paddles opening hover preview cards instead of scrolling, rewrite localhost QR URLs to LAN IPv4 for Scan with Phone & Guest Passes, fix subpath OIDC callback URI in Health Check, and preserve profile UI overrides when importing v1 backups.",
-        "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.5-rc.1/Jellyfin.Plugin.StreamFlix_1.0.0.1_10.11.0.zip",
-        "checksum": "eceb8978cfbb6fd545ec3d255a7632e1",
-        "timestamp": "2026-11-30T05:24:09Z"
-      },
-      {
-        "version": "1.0.0.1",
-        "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- v1.0.5-rc.1 (1.0.0.1 — StreamFlix 1.0-dev Pre-Release): Fix ErrorCatalog camelCase JSON serialization under Jellyfin MVC so all SF-* error codes render populated, bypass the Play On intermediary to launch Google Cast directly, fix Top 10 & carousel < / > paddles opening hover preview cards instead of scrolling, rewrite localhost QR URLs to LAN IPv4 for Scan with Phone & Guest Passes, fix subpath OIDC callback URI in Health Check, and preserve profile UI overrides when importing v1 backups.",
-        "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.5-rc.1/Jellyfin.Plugin.StreamFlix_1.0.0.1_10.9.0.zip",
-        "checksum": "7c25c31b4b53fddefb9d48cd6503d37e",
-        "timestamp": "2026-11-30T05:24:09Z"
-      },
-      {
-        "version": "1.0.0.0",
-        "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- v1.0.0-rc.1 (1.0.0.0 — StreamFlix 1.0-dev Pre-Release): Zero-Flash boot curtain & Brotli/Gzip pre-compressed bundles, Admin-Only fail-open dead-man's recovery (?sf_admin_recovery=1), full Jellyfin BaseUrl subpath support, Guided 60-Second First-Run Setup Wizard, server-side synced per-profile UI themes & row/nav layouts, 10-point System Health & Proxy Doctor with 1-click Profile Link Repair, Schema v2 1-click JSON Export/Import (with optional includeSecrets), structured SF-* error codes with 1-click sanitized Copy Report & searchable Error Codes reference tab, and UI polish.",
-        "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.0-rc.1/Jellyfin.Plugin.StreamFlix_1.0.0.0_12.0.0.zip",
-        "checksum": "fcdfac30f1ba43886ae1cb8d56da6bb5",
-        "timestamp": "2026-11-30T04:25:13Z"
-      },
-      {
-        "version": "1.0.0.0",
-        "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- v1.0.0-rc.1 (1.0.0.0 — StreamFlix 1.0-dev Pre-Release): Zero-Flash boot curtain & Brotli/Gzip pre-compressed bundles, Admin-Only fail-open dead-man's recovery (?sf_admin_recovery=1), full Jellyfin BaseUrl subpath support, Guided 60-Second First-Run Setup Wizard, server-side synced per-profile UI themes & row/nav layouts, 10-point System Health & Proxy Doctor with 1-click Profile Link Repair, Schema v2 1-click JSON Export/Import (with optional includeSecrets), structured SF-* error codes with 1-click sanitized Copy Report & searchable Error Codes reference tab, and UI polish.",
-        "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.0-rc.1/Jellyfin.Plugin.StreamFlix_1.0.0.0_10.11.0.zip",
-        "checksum": "ad65f6b9dcfd3f4f37ca395431d339c7",
-        "timestamp": "2026-11-30T04:25:13Z"
-      },
-      {
-        "version": "1.0.0.0",
-        "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- v1.0.0-rc.1 (1.0.0.0 — StreamFlix 1.0-dev Pre-Release): Zero-Flash boot curtain & Brotli/Gzip pre-compressed bundles, Admin-Only fail-open dead-man's recovery (?sf_admin_recovery=1), full Jellyfin BaseUrl subpath support, Guided 60-Second First-Run Setup Wizard, server-side synced per-profile UI themes & row/nav layouts, 10-point System Health & Proxy Doctor with 1-click Profile Link Repair, Schema v2 1-click JSON Export/Import (with optional includeSecrets), structured SF-* error codes with 1-click sanitized Copy Report & searchable Error Codes reference tab, and UI polish.",
-        "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.0-rc.1/Jellyfin.Plugin.StreamFlix_1.0.0.0_10.9.0.zip",
-        "checksum": "b7bed9010dffb66e0c6857348577152b",
-        "timestamp": "2026-11-30T04:25:13Z"
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.10.2/Jellyfin.Plugin.StreamFlix_0.9.10.2_10.9.0.zip",
+        "checksum": "cc25eaa9c54332a94fdfd3b0b4a9fe62",
+        "timestamp": "2026-12-01T05:25:51Z"
       },
       {
         "version": "0.9.10.1",
-        "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- v0.9.10.1 Release Candidate (Dev Test Channel): Add Scan-to-Sign-In Smart TV / Google TV QR pairing (/StreamFlix/Auth/TvPair), Exact-Credits Next Episode & Movie Up Next recommendation card powered by MediaSegments / Intro Skipper, and transparent SurfaceView hooks for native ExoPlayer TV clients.",
+        "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- **Fix OSD Audio & Subtitles Track Switching (`#24`)**: Session track-switch commands (`SetSubtitleStreamIndex` / `SetAudioStreamIndex`) now resolve and target the active user's `SupportsRemoteControl: true` WebSocket session when browsers maintain separate `NowPlayingItem` and WebSocket session records, without clobbering Jellyfin's subtitle track loader.\n- **Fix Settings Checkbox Label Overlap (`#25`)**: Added dedicated alignment and `44px` checkbox clearance when Jellyfin renders `<label class=\"checkboxContainer emby-checkbox-label\">` directly (`chkPlayDefaultAudioTrack` on *Playback* and `chkHidePlayedFromLatest` on *Libraries & Home*).\n- **Theme React / MUI Display Settings Page (`#26`)**: Styled Jellyfin's React/MUI *Display* preferences form (`#/mypreferencesdisplay`) — section cards, static uppercase field labels, dark filled/outlined selects & inputs, checkbox rows, menus, and the Save button — to match all other StreamFlix settings subpages.",
         "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.11-rc.1/Jellyfin.Plugin.StreamFlix_0.9.10.1_12.0.0.zip",
-        "checksum": "24d71a5fc7551090edfcfac6b4b991cd",
-        "timestamp": "2026-11-26T21:45:18Z"
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.10.1/Jellyfin.Plugin.StreamFlix_0.9.10.1_12.0.0.zip",
+        "checksum": "b4a13b20105698bf5f5b373d50802a7a",
+        "timestamp": "2026-11-30T15:03:06Z"
       },
       {
         "version": "0.9.10.1",
-        "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- v0.9.10.1 Release Candidate (Dev Test Channel): Add Scan-to-Sign-In Smart TV / Google TV QR pairing (/StreamFlix/Auth/TvPair), Exact-Credits Next Episode & Movie Up Next recommendation card powered by MediaSegments / Intro Skipper, and transparent SurfaceView hooks for native ExoPlayer TV clients.",
+        "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- **Fix OSD Audio & Subtitles Track Switching (`#24`)**: Session track-switch commands (`SetSubtitleStreamIndex` / `SetAudioStreamIndex`) now resolve and target the active user's `SupportsRemoteControl: true` WebSocket session when browsers maintain separate `NowPlayingItem` and WebSocket session records, without clobbering Jellyfin's subtitle track loader.\n- **Fix Settings Checkbox Label Overlap (`#25`)**: Added dedicated alignment and `44px` checkbox clearance when Jellyfin renders `<label class=\"checkboxContainer emby-checkbox-label\">` directly (`chkPlayDefaultAudioTrack` on *Playback* and `chkHidePlayedFromLatest` on *Libraries & Home*).\n- **Theme React / MUI Display Settings Page (`#26`)**: Styled Jellyfin's React/MUI *Display* preferences form (`#/mypreferencesdisplay`) — section cards, static uppercase field labels, dark filled/outlined selects & inputs, checkbox rows, menus, and the Save button — to match all other StreamFlix settings subpages.",
         "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.11-rc.1/Jellyfin.Plugin.StreamFlix_0.9.10.1_10.11.0.zip",
-        "checksum": "95557703c1cee9490e05588ca7f51ad7",
-        "timestamp": "2026-11-26T21:45:18Z"
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.10.1/Jellyfin.Plugin.StreamFlix_0.9.10.1_10.11.0.zip",
+        "checksum": "dcf6d9dd268aa3b06dc98d67f84021b6",
+        "timestamp": "2026-11-30T15:03:06Z"
       },
       {
         "version": "0.9.10.1",
-        "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- v0.9.10.1 Release Candidate (Dev Test Channel): Add Scan-to-Sign-In Smart TV / Google TV QR pairing (/StreamFlix/Auth/TvPair), Exact-Credits Next Episode & Movie Up Next recommendation card powered by MediaSegments / Intro Skipper, and transparent SurfaceView hooks for native ExoPlayer TV clients.",
+        "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- **Fix OSD Audio & Subtitles Track Switching (`#24`)**: Session track-switch commands (`SetSubtitleStreamIndex` / `SetAudioStreamIndex`) now resolve and target the active user's `SupportsRemoteControl: true` WebSocket session when browsers maintain separate `NowPlayingItem` and WebSocket session records, without clobbering Jellyfin's subtitle track loader.\n- **Fix Settings Checkbox Label Overlap (`#25`)**: Added dedicated alignment and `44px` checkbox clearance when Jellyfin renders `<label class=\"checkboxContainer emby-checkbox-label\">` directly (`chkPlayDefaultAudioTrack` on *Playback* and `chkHidePlayedFromLatest` on *Libraries & Home*).\n- **Theme React / MUI Display Settings Page (`#26`)**: Styled Jellyfin's React/MUI *Display* preferences form (`#/mypreferencesdisplay`) — section cards, static uppercase field labels, dark filled/outlined selects & inputs, checkbox rows, menus, and the Save button — to match all other StreamFlix settings subpages.",
         "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.11-rc.1/Jellyfin.Plugin.StreamFlix_0.9.10.1_10.9.0.zip",
-        "checksum": "4a9208b2dfdc2397d0837d7e80ddd348",
-        "timestamp": "2026-11-26T21:45:18Z"
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.10.1/Jellyfin.Plugin.StreamFlix_0.9.10.1_10.9.0.zip",
+        "checksum": "f7b5f1dd1e88db7eed58caf1ab7a3ffc",
+        "timestamp": "2026-11-30T15:03:06Z"
       },
       {
         "version": "0.9.10.0",
         "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- **Skip Intro & Credits Support (`Intro Skipper` & `MediaSegments`)**: Automatically detects intro, recap, preview, commercial, and credits segments across Jellyfin 10.10+/12 `MediaSegments`, the **Intro Skipper** plugin (v1 & v2 endpoints), and MKV chapter markers — surfacing a frosted-glass Skip pill with live progress fill, countdown timer, `S` keyboard shortcut, `×` dismiss, and Smart TV D-pad focus.\n- **1-Click Visual Presets & Poster Card Density**: Personalize server defaults or individual profiles inside **Settings → Appearance & Home** with 4 curated themes (`Netflix Classic`, `OLED Pure Black`, `Cinema Glass`, `Prime Midnight`) and 3 card density sizes (`Compact`, `Standard`, `Large`).\n- **2-Column Editorial Title Details, Quality Badges & Audio Mini-Player**: Redesigned *More Info* modal with optional `4K UHD` / `Dolby Vision` / `HDR10+` / `Dolby Atmos` / `DTS:X` / `AV1` / `CC` / Critic `%` / Studio badges, `⋯` More Options menu, TV Series **Shuffle**, and a persistent frosted-glass **Music & Audiobook Mini-Player** while browsing.\n- **Reorganized 6-Tab Dashboard Console, Grouped User Settings & Touch Polish**: Organized **Dashboard → Plugins → StreamFlix** into 6 focused tabs (`Profiles`, `Appearance & Home`, `Sign-In & SSO`, `Features & Requests`, `Active Devices`, `System & Backup`), grouped `#/mypreferencesmenu` into clean sections, streamlined the Account Menu, and restored crisp desktop & enlarged smartphone touch sizing.\n- **Auto-Closing Windows / Desktop SSO Browser Tab**: Signing in with Google or Custom OIDC from Jellyfin Media Player / Jellyfin Desktop on Windows now automatically closes both the auth popup and external browser tab via `/StreamFlix/Auth/DesktopLaunch` and fixes the **Close Tab** button.",
         "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.10/Jellyfin.Plugin.StreamFlix_0.9.10.0_12.0.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.10.0/Jellyfin.Plugin.StreamFlix_0.9.10.0_12.0.0.zip",
         "checksum": "d348a2b900c34a96b06fd53e5058d527",
         "timestamp": "2026-11-26T21:04:04Z"
       },
@@ -332,7 +140,7 @@
         "version": "0.9.10.0",
         "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- **Skip Intro & Credits Support (`Intro Skipper` & `MediaSegments`)**: Automatically detects intro, recap, preview, commercial, and credits segments across Jellyfin 10.10+/12 `MediaSegments`, the **Intro Skipper** plugin (v1 & v2 endpoints), and MKV chapter markers — surfacing a frosted-glass Skip pill with live progress fill, countdown timer, `S` keyboard shortcut, `×` dismiss, and Smart TV D-pad focus.\n- **1-Click Visual Presets & Poster Card Density**: Personalize server defaults or individual profiles inside **Settings → Appearance & Home** with 4 curated themes (`Netflix Classic`, `OLED Pure Black`, `Cinema Glass`, `Prime Midnight`) and 3 card density sizes (`Compact`, `Standard`, `Large`).\n- **2-Column Editorial Title Details, Quality Badges & Audio Mini-Player**: Redesigned *More Info* modal with optional `4K UHD` / `Dolby Vision` / `HDR10+` / `Dolby Atmos` / `DTS:X` / `AV1` / `CC` / Critic `%` / Studio badges, `⋯` More Options menu, TV Series **Shuffle**, and a persistent frosted-glass **Music & Audiobook Mini-Player** while browsing.\n- **Reorganized 6-Tab Dashboard Console, Grouped User Settings & Touch Polish**: Organized **Dashboard → Plugins → StreamFlix** into 6 focused tabs (`Profiles`, `Appearance & Home`, `Sign-In & SSO`, `Features & Requests`, `Active Devices`, `System & Backup`), grouped `#/mypreferencesmenu` into clean sections, streamlined the Account Menu, and restored crisp desktop & enlarged smartphone touch sizing.\n- **Auto-Closing Windows / Desktop SSO Browser Tab**: Signing in with Google or Custom OIDC from Jellyfin Media Player / Jellyfin Desktop on Windows now automatically closes both the auth popup and external browser tab via `/StreamFlix/Auth/DesktopLaunch` and fixes the **Close Tab** button.",
         "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.10/Jellyfin.Plugin.StreamFlix_0.9.10.0_10.11.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.10.0/Jellyfin.Plugin.StreamFlix_0.9.10.0_10.11.0.zip",
         "checksum": "2759ef22c6aa21c7622b6c310e97bb6b",
         "timestamp": "2026-11-26T21:04:04Z"
       },
@@ -340,7 +148,7 @@
         "version": "0.9.10.0",
         "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- **Skip Intro & Credits Support (`Intro Skipper` & `MediaSegments`)**: Automatically detects intro, recap, preview, commercial, and credits segments across Jellyfin 10.10+/12 `MediaSegments`, the **Intro Skipper** plugin (v1 & v2 endpoints), and MKV chapter markers — surfacing a frosted-glass Skip pill with live progress fill, countdown timer, `S` keyboard shortcut, `×` dismiss, and Smart TV D-pad focus.\n- **1-Click Visual Presets & Poster Card Density**: Personalize server defaults or individual profiles inside **Settings → Appearance & Home** with 4 curated themes (`Netflix Classic`, `OLED Pure Black`, `Cinema Glass`, `Prime Midnight`) and 3 card density sizes (`Compact`, `Standard`, `Large`).\n- **2-Column Editorial Title Details, Quality Badges & Audio Mini-Player**: Redesigned *More Info* modal with optional `4K UHD` / `Dolby Vision` / `HDR10+` / `Dolby Atmos` / `DTS:X` / `AV1` / `CC` / Critic `%` / Studio badges, `⋯` More Options menu, TV Series **Shuffle**, and a persistent frosted-glass **Music & Audiobook Mini-Player** while browsing.\n- **Reorganized 6-Tab Dashboard Console, Grouped User Settings & Touch Polish**: Organized **Dashboard → Plugins → StreamFlix** into 6 focused tabs (`Profiles`, `Appearance & Home`, `Sign-In & SSO`, `Features & Requests`, `Active Devices`, `System & Backup`), grouped `#/mypreferencesmenu` into clean sections, streamlined the Account Menu, and restored crisp desktop & enlarged smartphone touch sizing.\n- **Auto-Closing Windows / Desktop SSO Browser Tab**: Signing in with Google or Custom OIDC from Jellyfin Media Player / Jellyfin Desktop on Windows now automatically closes both the auth popup and external browser tab via `/StreamFlix/Auth/DesktopLaunch` and fixes the **Close Tab** button.",
         "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.10/Jellyfin.Plugin.StreamFlix_0.9.10.0_10.9.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.10.0/Jellyfin.Plugin.StreamFlix_0.9.10.0_10.9.0.zip",
         "checksum": "3abefa1cc420683fe1f79e7a9799a6fb",
         "timestamp": "2026-11-26T21:04:04Z"
       },
@@ -420,7 +228,7 @@
         "version": "0.9.3.0",
         "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- **Single-Request Hub Bootstrap & Instant SWR Cache**: Consolidated 8 parallel Home startup requests into `/StreamFlix/Hub/Bootstrap` with stale-while-revalidate `sessionStorage` caching for near-instant startup and tab switches.\n- **Inline 3-Hour Live TV EPG Timeline Grid & 1-Click DVR Recording**: Added an interactive `TV Guide` sub-tab inside `Live TV` with a scrollable 3-hour dark timeline, sticky channel logos, live `NOW` playhead, `Earlier / Now / Later` navigation, `REC` timer badges, and 1-click DVR program scheduling/cancellation in the detail modal (opt-in via `Enable Live TV`).\n- **Customizable Home Row Order & Visibility**: Reorder or hide any Home screen row server-wide in Plugin Settings (`Home Page Row Order & Visibility`), plus per-profile row customization inside `Customize Navigation & Home Layout`.\n- **Upgraded 4-Tab \"New & Popular\" Hub**: Interactive `All`, `Trending`, `Coming Soon` (combining Jellyfin `/Shows/Upcoming` episodes and pending/approved Seerr requests), and `Just Added` views.\n- **Opt-In Muted Hero Trailer Previews**: Optional muted local trailer playback on the Home Hero Billboard (`EnableHeroTrailerPreview`, off by default, respecting per-profile Autoplay Previews, Reduced Motion, and Data Saver).\n- **Household & Admin Power Upgrades**: Per-profile Jellyfin library restrictions, Kids Bedtime schedules, custom brand accent color picker, per-tab profile isolation (`BroadcastChannel` sign-out sync), weekly Seerr request quotas + in-app Notification Bell, mobile Recommended Search detail modal fix, and 1-click Admin Health Check + JSON Config Export/Import.",
         "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.3/Jellyfin.Plugin.StreamFlix_0.9.3.0_12.0.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.3.0/Jellyfin.Plugin.StreamFlix_0.9.3.0_12.0.0.zip",
         "checksum": "8fbac68292a7063c04c6c1f5e048a36c",
         "timestamp": "2026-11-21T06:54:45Z"
       },
@@ -428,7 +236,7 @@
         "version": "0.9.3.0",
         "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- **Single-Request Hub Bootstrap & Instant SWR Cache**: Consolidated 8 parallel Home startup requests into `/StreamFlix/Hub/Bootstrap` with stale-while-revalidate `sessionStorage` caching for near-instant startup and tab switches.\n- **Inline 3-Hour Live TV EPG Timeline Grid & 1-Click DVR Recording**: Added an interactive `TV Guide` sub-tab inside `Live TV` with a scrollable 3-hour dark timeline, sticky channel logos, live `NOW` playhead, `Earlier / Now / Later` navigation, `REC` timer badges, and 1-click DVR program scheduling/cancellation in the detail modal (opt-in via `Enable Live TV`).\n- **Customizable Home Row Order & Visibility**: Reorder or hide any Home screen row server-wide in Plugin Settings (`Home Page Row Order & Visibility`), plus per-profile row customization inside `Customize Navigation & Home Layout`.\n- **Upgraded 4-Tab \"New & Popular\" Hub**: Interactive `All`, `Trending`, `Coming Soon` (combining Jellyfin `/Shows/Upcoming` episodes and pending/approved Seerr requests), and `Just Added` views.\n- **Opt-In Muted Hero Trailer Previews**: Optional muted local trailer playback on the Home Hero Billboard (`EnableHeroTrailerPreview`, off by default, respecting per-profile Autoplay Previews, Reduced Motion, and Data Saver).\n- **Household & Admin Power Upgrades**: Per-profile Jellyfin library restrictions, Kids Bedtime schedules, custom brand accent color picker, per-tab profile isolation (`BroadcastChannel` sign-out sync), weekly Seerr request quotas + in-app Notification Bell, mobile Recommended Search detail modal fix, and 1-click Admin Health Check + JSON Config Export/Import.",
         "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.3/Jellyfin.Plugin.StreamFlix_0.9.3.0_10.11.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.3.0/Jellyfin.Plugin.StreamFlix_0.9.3.0_10.11.0.zip",
         "checksum": "d5cb527fa6f793c24d1bc042d060e0a6",
         "timestamp": "2026-11-21T06:54:45Z"
       },
@@ -436,7 +244,7 @@
         "version": "0.9.3.0",
         "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- **Single-Request Hub Bootstrap & Instant SWR Cache**: Consolidated 8 parallel Home startup requests into `/StreamFlix/Hub/Bootstrap` with stale-while-revalidate `sessionStorage` caching for near-instant startup and tab switches.\n- **Inline 3-Hour Live TV EPG Timeline Grid & 1-Click DVR Recording**: Added an interactive `TV Guide` sub-tab inside `Live TV` with a scrollable 3-hour dark timeline, sticky channel logos, live `NOW` playhead, `Earlier / Now / Later` navigation, `REC` timer badges, and 1-click DVR program scheduling/cancellation in the detail modal (opt-in via `Enable Live TV`).\n- **Customizable Home Row Order & Visibility**: Reorder or hide any Home screen row server-wide in Plugin Settings (`Home Page Row Order & Visibility`), plus per-profile row customization inside `Customize Navigation & Home Layout`.\n- **Upgraded 4-Tab \"New & Popular\" Hub**: Interactive `All`, `Trending`, `Coming Soon` (combining Jellyfin `/Shows/Upcoming` episodes and pending/approved Seerr requests), and `Just Added` views.\n- **Opt-In Muted Hero Trailer Previews**: Optional muted local trailer playback on the Home Hero Billboard (`EnableHeroTrailerPreview`, off by default, respecting per-profile Autoplay Previews, Reduced Motion, and Data Saver).\n- **Household & Admin Power Upgrades**: Per-profile Jellyfin library restrictions, Kids Bedtime schedules, custom brand accent color picker, per-tab profile isolation (`BroadcastChannel` sign-out sync), weekly Seerr request quotas + in-app Notification Bell, mobile Recommended Search detail modal fix, and 1-click Admin Health Check + JSON Config Export/Import.",
         "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.3/Jellyfin.Plugin.StreamFlix_0.9.3.0_10.9.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.3.0/Jellyfin.Plugin.StreamFlix_0.9.3.0_10.9.0.zip",
         "checksum": "75907cb6f9f523d2f3a2aae5eeb05fe9",
         "timestamp": "2026-11-21T06:54:45Z"
       },
@@ -540,7 +348,7 @@
         "version": "0.9.2.13",
         "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- v0.9.2.12.5 Search Visual Alignment & Hover Preview Clipping Fix: unify the dedicated Search Page header, filter pills, genre pills, and search bar with StreamFlix's native frosted-glass .streamflix-subnav / .streamflix-FilterPills / .streamflix-search-box design language; eliminate sticky-header clipping; and hide the underlying 2:3 poster card while its 16:9 hover preview card is expanded so posters never poke above or clip into hover cards",
         "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.2.12.5/Jellyfin.Plugin.StreamFlix_0.9.2.13_12.0.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.2.13/Jellyfin.Plugin.StreamFlix_0.9.2.13_12.0.0.zip",
         "checksum": "f3cbf72bae42f6a24006f9100267f431",
         "timestamp": "2026-11-18T00:03:04Z"
       },
@@ -548,7 +356,7 @@
         "version": "0.9.2.13",
         "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- v0.9.2.12.5 Search Visual Alignment & Hover Preview Clipping Fix: unify the dedicated Search Page header, filter pills, genre pills, and search bar with StreamFlix's native frosted-glass .streamflix-subnav / .streamflix-FilterPills / .streamflix-search-box design language; eliminate sticky-header clipping; and hide the underlying 2:3 poster card while its 16:9 hover preview card is expanded so posters never poke above or clip into hover cards",
         "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.2.12.5/Jellyfin.Plugin.StreamFlix_0.9.2.13_10.11.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.2.13/Jellyfin.Plugin.StreamFlix_0.9.2.13_10.11.0.zip",
         "checksum": "b24aaf845bf0e3428de12b7105730974",
         "timestamp": "2026-11-18T00:03:04Z"
       },
@@ -556,7 +364,7 @@
         "version": "0.9.2.13",
         "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- v0.9.2.12.5 Search Visual Alignment & Hover Preview Clipping Fix: unify the dedicated Search Page header, filter pills, genre pills, and search bar with StreamFlix's native frosted-glass .streamflix-subnav / .streamflix-FilterPills / .streamflix-search-box design language; eliminate sticky-header clipping; and hide the underlying 2:3 poster card while its 16:9 hover preview card is expanded so posters never poke above or clip into hover cards",
         "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.2.12.5/Jellyfin.Plugin.StreamFlix_0.9.2.13_10.9.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.2.13/Jellyfin.Plugin.StreamFlix_0.9.2.13_10.9.0.zip",
         "checksum": "9b51c2188f7b4d99c2894e1869ced786",
         "timestamp": "2026-11-18T00:03:04Z"
       },
@@ -852,7 +660,7 @@
         "version": "0.9.2.0",
         "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- Automatic Zero-Config WebGPU Player Support: composable IHttpResponseBodyFeature HTML injection middleware so WebGPU Player co-injects cleanly in any plugin load order, full ServerConnections ApiClient token sync for WebGPU Web Worker streams and module catalogs, automatic zero-settings selection on supported HTTPS desktop browsers, and seamless per-video/device fallback to Jellyfin's standard player on mobile, TV, HTTP, or incompatible streams",
         "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.2/Jellyfin.Plugin.StreamFlix_0.9.2.0_12.0.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.2.0/Jellyfin.Plugin.StreamFlix_0.9.2.0_12.0.0.zip",
         "checksum": "d9b5fb0aecc41c48eaad7dec32065158",
         "timestamp": "2026-11-16T01:39:36Z"
       },
@@ -860,7 +668,7 @@
         "version": "0.9.2.0",
         "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- Automatic Zero-Config WebGPU Player Support: composable IHttpResponseBodyFeature HTML injection middleware so WebGPU Player co-injects cleanly in any plugin load order, full ServerConnections ApiClient token sync for WebGPU Web Worker streams and module catalogs, automatic zero-settings selection on supported HTTPS desktop browsers, and seamless per-video/device fallback to Jellyfin's standard player on mobile, TV, HTTP, or incompatible streams",
         "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.2/Jellyfin.Plugin.StreamFlix_0.9.2.0_10.11.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.2.0/Jellyfin.Plugin.StreamFlix_0.9.2.0_10.11.0.zip",
         "checksum": "3c71260be0a444aa14251183d4ce1108",
         "timestamp": "2026-11-16T01:39:36Z"
       },
@@ -868,7 +676,7 @@
         "version": "0.9.2.0",
         "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- Automatic Zero-Config WebGPU Player Support: composable IHttpResponseBodyFeature HTML injection middleware so WebGPU Player co-injects cleanly in any plugin load order, full ServerConnections ApiClient token sync for WebGPU Web Worker streams and module catalogs, automatic zero-settings selection on supported HTTPS desktop browsers, and seamless per-video/device fallback to Jellyfin's standard player on mobile, TV, HTTP, or incompatible streams",
         "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.2/Jellyfin.Plugin.StreamFlix_0.9.2.0_10.9.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.9.2.0/Jellyfin.Plugin.StreamFlix_0.9.2.0_10.9.0.zip",
         "checksum": "87038b9a81006af7ba08b755e7953157",
         "timestamp": "2026-11-16T01:39:36Z"
       },
@@ -972,7 +780,7 @@
         "version": "0.7.9.0",
         "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- Dedicated Kids Profile Mode & Parental Exit Lock: launch a playful, child-safe Kids experience with a vibrant KIDS brand pill, interactive Kids World filter bubbles (Animation, Family, Adventure, Silly & Funny, Magic & Fantasy, Quick Watch), locked-down settings/admin routes, defense-in-depth maturity filtering, and a configurable Parental Exit Lock (server-verified adult profile PIN or a 4-word Grown-Up Check when no adult PINs exist)\n- Clean Watch Together (SyncPlay): bring back real-time synced watch parties cleanly via the Title Details modal, Account Menu, and Video Player OSD — keeping Jellyfin's stock header icon hidden with zero idle clutter, a live badge only while in a room, 1-click household invite links (?watchparty=), and optional 6-hour Guest Pass + Watch Party combo links",
         "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.7.9/Jellyfin.Plugin.StreamFlix_0.7.9.0_12.0.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.7.9.0/Jellyfin.Plugin.StreamFlix_0.7.9.0_12.0.0.zip",
         "checksum": "41d792d89fa4773411a16b82e4f5212d",
         "timestamp": "2026-11-15T01:56:38Z"
       },
@@ -980,7 +788,7 @@
         "version": "0.7.9.0",
         "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- Dedicated Kids Profile Mode & Parental Exit Lock: launch a playful, child-safe Kids experience with a vibrant KIDS brand pill, interactive Kids World filter bubbles (Animation, Family, Adventure, Silly & Funny, Magic & Fantasy, Quick Watch), locked-down settings/admin routes, defense-in-depth maturity filtering, and a configurable Parental Exit Lock (server-verified adult profile PIN or a 4-word Grown-Up Check when no adult PINs exist)\n- Clean Watch Together (SyncPlay): bring back real-time synced watch parties cleanly via the Title Details modal, Account Menu, and Video Player OSD — keeping Jellyfin's stock header icon hidden with zero idle clutter, a live badge only while in a room, 1-click household invite links (?watchparty=), and optional 6-hour Guest Pass + Watch Party combo links",
         "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.7.9/Jellyfin.Plugin.StreamFlix_0.7.9.0_10.11.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.7.9.0/Jellyfin.Plugin.StreamFlix_0.7.9.0_10.11.0.zip",
         "checksum": "a14fa85b8a13c3cf8fc0940e019ceff0",
         "timestamp": "2026-11-15T01:56:38Z"
       },
@@ -988,7 +796,7 @@
         "version": "0.7.9.0",
         "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- Dedicated Kids Profile Mode & Parental Exit Lock: launch a playful, child-safe Kids experience with a vibrant KIDS brand pill, interactive Kids World filter bubbles (Animation, Family, Adventure, Silly & Funny, Magic & Fantasy, Quick Watch), locked-down settings/admin routes, defense-in-depth maturity filtering, and a configurable Parental Exit Lock (server-verified adult profile PIN or a 4-word Grown-Up Check when no adult PINs exist)\n- Clean Watch Together (SyncPlay): bring back real-time synced watch parties cleanly via the Title Details modal, Account Menu, and Video Player OSD — keeping Jellyfin's stock header icon hidden with zero idle clutter, a live badge only while in a room, 1-click household invite links (?watchparty=), and optional 6-hour Guest Pass + Watch Party combo links",
         "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.7.9/Jellyfin.Plugin.StreamFlix_0.7.9.0_10.9.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.7.9.0/Jellyfin.Plugin.StreamFlix_0.7.9.0_10.9.0.zip",
         "checksum": "ddda55cc2a885d3ccb29591ef44839e5",
         "timestamp": "2026-11-15T01:56:38Z"
       },
@@ -1020,7 +828,7 @@
         "version": "0.7.8.0",
         "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- Mobile-Only Floating Capsule Dock: add a frosted-glass bottom pill dock on mobile phones (Home, New & Hot, Search, and My <Brand> with the active profile avatar) while leaving desktop, tablet, and Smart TV layouts untouched\n- Uncluttered Mobile Chrome & Bottom-Anchored Account Sheet: replace boxed mobile subnav controls with clean individual category pills (Shows, Movies, Collections, My List), remove duplicate top-right profile chrome on phones, and anchor the account switcher sheet directly above the dock with 2-column quick tiles (My List, Surprise Me, Cast, Quick Connect)\n- Redesigned User Settings, Active Devices Tab & Phone Guest Pass Share: cohesive dark-glass user settings, dedicated plugin Active Devices tab, and reliable phone-only native invite sharing",
         "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.7.8/Jellyfin.Plugin.StreamFlix_0.7.8.0_12.0.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.7.8.0/Jellyfin.Plugin.StreamFlix_0.7.8.0_12.0.0.zip",
         "checksum": "7e23bb9ee964e3d6f907c292375bccc2",
         "timestamp": "2026-11-15T00:34:10Z"
       },
@@ -1028,7 +836,7 @@
         "version": "0.7.8.0",
         "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- Mobile-Only Floating Capsule Dock: add a frosted-glass bottom pill dock on mobile phones (Home, New & Hot, Search, and My <Brand> with the active profile avatar) while leaving desktop, tablet, and Smart TV layouts untouched\n- Uncluttered Mobile Chrome & Bottom-Anchored Account Sheet: replace boxed mobile subnav controls with clean individual category pills (Shows, Movies, Collections, My List), remove duplicate top-right profile chrome on phones, and anchor the account switcher sheet directly above the dock with 2-column quick tiles (My List, Surprise Me, Cast, Quick Connect)\n- Redesigned User Settings, Active Devices Tab & Phone Guest Pass Share: cohesive dark-glass user settings, dedicated plugin Active Devices tab, and reliable phone-only native invite sharing",
         "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.7.8/Jellyfin.Plugin.StreamFlix_0.7.8.0_10.11.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.7.8.0/Jellyfin.Plugin.StreamFlix_0.7.8.0_10.11.0.zip",
         "checksum": "1acb181635c5a37b23861994be8a7f9a",
         "timestamp": "2026-11-15T00:34:10Z"
       },
@@ -1036,7 +844,7 @@
         "version": "0.7.8.0",
         "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- Mobile-Only Floating Capsule Dock: add a frosted-glass bottom pill dock on mobile phones (Home, New & Hot, Search, and My <Brand> with the active profile avatar) while leaving desktop, tablet, and Smart TV layouts untouched\n- Uncluttered Mobile Chrome & Bottom-Anchored Account Sheet: replace boxed mobile subnav controls with clean individual category pills (Shows, Movies, Collections, My List), remove duplicate top-right profile chrome on phones, and anchor the account switcher sheet directly above the dock with 2-column quick tiles (My List, Surprise Me, Cast, Quick Connect)\n- Redesigned User Settings, Active Devices Tab & Phone Guest Pass Share: cohesive dark-glass user settings, dedicated plugin Active Devices tab, and reliable phone-only native invite sharing",
         "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.7.8/Jellyfin.Plugin.StreamFlix_0.7.8.0_10.9.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.7.8.0/Jellyfin.Plugin.StreamFlix_0.7.8.0_10.9.0.zip",
         "checksum": "d5b8723969fccbc598ea47a2826732f9",
         "timestamp": "2026-11-15T00:34:10Z"
       },
@@ -1044,7 +852,7 @@
         "version": "0.7.7.0",
         "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- Redesigned User Settings & Preferences: transform Jellyfin user settings (#/mypreferences* and #/userprofile) with a Profile Hero Card, subpage pill navigation, glass section cards, non-overlapping form controls, top-left brand navigation, and the per-device StreamFlix Home experience toggle\n- Streamlined Account Menu & Dedicated Active Devices Tab: declutter the main hub profile dropdown and add a tabbed Dashboard plugin navigation bar with a dedicated Active Devices & Sessions tab (All / Online Now / Guest Passes filters and per-device sign-out)\n- Reliable Phone-Only Guest Pass Native Share: add one-tap phone-only native Share directly on active Guest Pass rows and QR spotlight cards with reverse-proxy HTTPS origin resolution and clipboard fallback",
         "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.7.7/Jellyfin.Plugin.StreamFlix_0.7.7.0_12.0.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.7.7.0/Jellyfin.Plugin.StreamFlix_0.7.7.0_12.0.0.zip",
         "checksum": "f9b4a5262f0040465a607c28e08066b5",
         "timestamp": "2026-11-14T22:58:58Z"
       },
@@ -1052,7 +860,7 @@
         "version": "0.7.7.0",
         "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- Redesigned User Settings & Preferences: transform Jellyfin user settings (#/mypreferences* and #/userprofile) with a Profile Hero Card, subpage pill navigation, glass section cards, non-overlapping form controls, top-left brand navigation, and the per-device StreamFlix Home experience toggle\n- Streamlined Account Menu & Dedicated Active Devices Tab: declutter the main hub profile dropdown and add a tabbed Dashboard plugin navigation bar with a dedicated Active Devices & Sessions tab (All / Online Now / Guest Passes filters and per-device sign-out)\n- Reliable Phone-Only Guest Pass Native Share: add one-tap phone-only native Share directly on active Guest Pass rows and QR spotlight cards with reverse-proxy HTTPS origin resolution and clipboard fallback",
         "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.7.7/Jellyfin.Plugin.StreamFlix_0.7.7.0_10.11.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.7.7.0/Jellyfin.Plugin.StreamFlix_0.7.7.0_10.11.0.zip",
         "checksum": "6fbdd0c45014122756154165166e3610",
         "timestamp": "2026-11-14T22:58:58Z"
       },
@@ -1060,7 +868,7 @@
         "version": "0.7.7.0",
         "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- Redesigned User Settings & Preferences: transform Jellyfin user settings (#/mypreferences* and #/userprofile) with a Profile Hero Card, subpage pill navigation, glass section cards, non-overlapping form controls, top-left brand navigation, and the per-device StreamFlix Home experience toggle\n- Streamlined Account Menu & Dedicated Active Devices Tab: declutter the main hub profile dropdown and add a tabbed Dashboard plugin navigation bar with a dedicated Active Devices & Sessions tab (All / Online Now / Guest Passes filters and per-device sign-out)\n- Reliable Phone-Only Guest Pass Native Share: add one-tap phone-only native Share directly on active Guest Pass rows and QR spotlight cards with reverse-proxy HTTPS origin resolution and clipboard fallback",
         "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.7.7/Jellyfin.Plugin.StreamFlix_0.7.7.0_10.9.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.7.7.0/Jellyfin.Plugin.StreamFlix_0.7.7.0_10.9.0.zip",
         "checksum": "be1007675ddc007555c1df2f8b099535",
         "timestamp": "2026-11-14T22:58:58Z"
       },
@@ -1140,7 +948,7 @@
         "version": "0.7.5.0",
         "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- Simplified Progressive-Disclosure Settings: clean, compact configuration cards that stay collapsed until each sign-in method or feature (Google OAuth, Jellyfin Password, Admin Fallback, LAN Bypass, Guest Passes, Hero Advanced Filters, Seerr, Custom OIDC) is enabled\n- Toggleable Guest Passes & Modal Fixes: add master EnableGuestPasses switch (hiding UI entry points and disconnecting active guest sessions when disabled) and fix sanitizeHexColor / expiry / unlimited-redemption rendering in the Guest Passes & Movie Night Matcher modals\n- First-Attempt OIDC Sign-In Reliability: eliminate cold-start double-navigation and shared-host cookie collisions (HTTP 400 on /Account/Login) via mutex-guarded POST /StreamFlix/Oidc/Begin, /StreamFlix/Oidc path-scoped per-attempt state cookies, background discovery pre-warming, and loopback host diagnostics",
         "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.7.5/Jellyfin.Plugin.StreamFlix_0.7.5.0_12.0.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.7.5.0/Jellyfin.Plugin.StreamFlix_0.7.5.0_12.0.0.zip",
         "checksum": "fccea566288af1c199c60bb560a4fd08",
         "timestamp": "2026-11-13T21:48:59Z"
       },
@@ -1148,7 +956,7 @@
         "version": "0.7.5.0",
         "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- Simplified Progressive-Disclosure Settings: clean, compact configuration cards that stay collapsed until each sign-in method or feature (Google OAuth, Jellyfin Password, Admin Fallback, LAN Bypass, Guest Passes, Hero Advanced Filters, Seerr, Custom OIDC) is enabled\n- Toggleable Guest Passes & Modal Fixes: add master EnableGuestPasses switch (hiding UI entry points and disconnecting active guest sessions when disabled) and fix sanitizeHexColor / expiry / unlimited-redemption rendering in the Guest Passes & Movie Night Matcher modals\n- First-Attempt OIDC Sign-In Reliability: eliminate cold-start double-navigation and shared-host cookie collisions (HTTP 400 on /Account/Login) via mutex-guarded POST /StreamFlix/Oidc/Begin, /StreamFlix/Oidc path-scoped per-attempt state cookies, background discovery pre-warming, and loopback host diagnostics",
         "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.7.5/Jellyfin.Plugin.StreamFlix_0.7.5.0_10.11.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.7.5.0/Jellyfin.Plugin.StreamFlix_0.7.5.0_10.11.0.zip",
         "checksum": "bfa17c189cf82193b8329d8e7d0cfac5",
         "timestamp": "2026-11-13T21:48:59Z"
       },
@@ -1156,7 +964,7 @@
         "version": "0.7.5.0",
         "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- Simplified Progressive-Disclosure Settings: clean, compact configuration cards that stay collapsed until each sign-in method or feature (Google OAuth, Jellyfin Password, Admin Fallback, LAN Bypass, Guest Passes, Hero Advanced Filters, Seerr, Custom OIDC) is enabled\n- Toggleable Guest Passes & Modal Fixes: add master EnableGuestPasses switch (hiding UI entry points and disconnecting active guest sessions when disabled) and fix sanitizeHexColor / expiry / unlimited-redemption rendering in the Guest Passes & Movie Night Matcher modals\n- First-Attempt OIDC Sign-In Reliability: eliminate cold-start double-navigation and shared-host cookie collisions (HTTP 400 on /Account/Login) via mutex-guarded POST /StreamFlix/Oidc/Begin, /StreamFlix/Oidc path-scoped per-attempt state cookies, background discovery pre-warming, and loopback host diagnostics",
         "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.7.5/Jellyfin.Plugin.StreamFlix_0.7.5.0_10.9.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.7.5.0/Jellyfin.Plugin.StreamFlix_0.7.5.0_10.9.0.zip",
         "checksum": "6572fe5ab7de032be51811b30d965f01",
         "timestamp": "2026-11-13T21:48:59Z"
       },
@@ -1164,7 +972,7 @@
         "version": "0.7.0.0",
         "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- Temporary Guest Passes: create expiring invite links & locally rendered QR codes locked to a single non-admin profile, with redemption caps and instant 1-click session revocation\n- Movie Night Matcher: pick 2+ household profiles to intersect unwatched titles (honoring strictest parental ratings & shared My Lists) and vote through a quick head-to-head tournament bracket\n- Seerr / Jellyseerr / Overseerr Integration: optional server-proxied media search & 1-click Movie / TV Season requests built seamlessly into StreamFlix Live Search\n- Major Security, Stability & Performance Overhaul: strict same-origin auth token guard, secret-masked AdminConfig API, Docker/reverse-proxy X-Forwarded-For rate-limit hardening, OIDC client_secret_basic + post fallback, strict-CSP artwork loading, race-free Live Search, video OSD track/pause fixes, and TV D-pad enhancements",
         "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.7.0/Jellyfin.Plugin.StreamFlix_0.7.0.0_12.0.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.7.0.0/Jellyfin.Plugin.StreamFlix_0.7.0.0_12.0.0.zip",
         "checksum": "2b90e0a40937c6b30a7ec7623c9b77d5",
         "timestamp": "2026-11-13T17:45:22Z"
       },
@@ -1172,7 +980,7 @@
         "version": "0.7.0.0",
         "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- Temporary Guest Passes: create expiring invite links & locally rendered QR codes locked to a single non-admin profile, with redemption caps and instant 1-click session revocation\n- Movie Night Matcher: pick 2+ household profiles to intersect unwatched titles (honoring strictest parental ratings & shared My Lists) and vote through a quick head-to-head tournament bracket\n- Seerr / Jellyseerr / Overseerr Integration: optional server-proxied media search & 1-click Movie / TV Season requests built seamlessly into StreamFlix Live Search\n- Major Security, Stability & Performance Overhaul: strict same-origin auth token guard, secret-masked AdminConfig API, Docker/reverse-proxy X-Forwarded-For rate-limit hardening, OIDC client_secret_basic + post fallback, strict-CSP artwork loading, race-free Live Search, video OSD track/pause fixes, and TV D-pad enhancements",
         "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.7.0/Jellyfin.Plugin.StreamFlix_0.7.0.0_10.11.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.7.0.0/Jellyfin.Plugin.StreamFlix_0.7.0.0_10.11.0.zip",
         "checksum": "d05442bd7adbedef58e8ba7e06b2a30d",
         "timestamp": "2026-11-13T17:45:22Z"
       },
@@ -1180,7 +988,7 @@
         "version": "0.7.0.0",
         "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- Temporary Guest Passes: create expiring invite links & locally rendered QR codes locked to a single non-admin profile, with redemption caps and instant 1-click session revocation\n- Movie Night Matcher: pick 2+ household profiles to intersect unwatched titles (honoring strictest parental ratings & shared My Lists) and vote through a quick head-to-head tournament bracket\n- Seerr / Jellyseerr / Overseerr Integration: optional server-proxied media search & 1-click Movie / TV Season requests built seamlessly into StreamFlix Live Search\n- Major Security, Stability & Performance Overhaul: strict same-origin auth token guard, secret-masked AdminConfig API, Docker/reverse-proxy X-Forwarded-For rate-limit hardening, OIDC client_secret_basic + post fallback, strict-CSP artwork loading, race-free Live Search, video OSD track/pause fixes, and TV D-pad enhancements",
         "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.7.0/Jellyfin.Plugin.StreamFlix_0.7.0.0_10.9.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.7.0.0/Jellyfin.Plugin.StreamFlix_0.7.0.0_10.9.0.zip",
         "checksum": "ad3a863cb56bd69c5275d32715351329",
         "timestamp": "2026-11-13T17:45:22Z"
       },
@@ -1188,7 +996,7 @@
         "version": "0.6.0.0",
         "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- Add Beta Test Custom OpenID Connect (OIDC) SSO section at the bottom of plugin settings (Authorization Code + PKCE S256, RSA/ECDSA JWKS id_token verification, optional allowlist, and one-click Test OIDC Discovery for Authentik, Authelia, Pocket ID, Keycloak, Kanidm, Zitadel & Okta)\n- Add \"Surprise Me\" random unwatched title picker in the Cinema Hub subnav with in-modal \"Shuffle Again\"\n- Upgrade \"More Info\" modal with ClearLogo artwork, movie/series taglines, resume progress bar, and interactive clickable Genre, Director & Cast discovery chips\n- UI polish: remove native browser tooltip over the top-right profile pill, honor custom brand initial across badges & mosaic tiles, and refine keyboard/TV Back filter clearing",
         "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.6.0/Jellyfin.Plugin.StreamFlix_0.6.0.0_12.0.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.6.0.0/Jellyfin.Plugin.StreamFlix_0.6.0.0_12.0.0.zip",
         "checksum": "c7e53370a5a09dffd49b44b248f3cb59",
         "timestamp": "2026-11-13T04:51:11Z"
       },
@@ -1196,7 +1004,7 @@
         "version": "0.6.0.0",
         "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- Add Beta Test Custom OpenID Connect (OIDC) SSO section at the bottom of plugin settings (Authorization Code + PKCE S256, RSA/ECDSA JWKS id_token verification, optional allowlist, and one-click Test OIDC Discovery for Authentik, Authelia, Pocket ID, Keycloak, Kanidm, Zitadel & Okta)\n- Add \"Surprise Me\" random unwatched title picker in the Cinema Hub subnav with in-modal \"Shuffle Again\"\n- Upgrade \"More Info\" modal with ClearLogo artwork, movie/series taglines, resume progress bar, and interactive clickable Genre, Director & Cast discovery chips\n- UI polish: remove native browser tooltip over the top-right profile pill, honor custom brand initial across badges & mosaic tiles, and refine keyboard/TV Back filter clearing",
         "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.6.0/Jellyfin.Plugin.StreamFlix_0.6.0.0_10.11.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.6.0.0/Jellyfin.Plugin.StreamFlix_0.6.0.0_10.11.0.zip",
         "checksum": "8a1bb3996339b31402a68ae4e90afee7",
         "timestamp": "2026-11-13T04:51:11Z"
       },
@@ -1204,7 +1012,7 @@
         "version": "0.6.0.0",
         "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- Add Beta Test Custom OpenID Connect (OIDC) SSO section at the bottom of plugin settings (Authorization Code + PKCE S256, RSA/ECDSA JWKS id_token verification, optional allowlist, and one-click Test OIDC Discovery for Authentik, Authelia, Pocket ID, Keycloak, Kanidm, Zitadel & Okta)\n- Add \"Surprise Me\" random unwatched title picker in the Cinema Hub subnav with in-modal \"Shuffle Again\"\n- Upgrade \"More Info\" modal with ClearLogo artwork, movie/series taglines, resume progress bar, and interactive clickable Genre, Director & Cast discovery chips\n- UI polish: remove native browser tooltip over the top-right profile pill, honor custom brand initial across badges & mosaic tiles, and refine keyboard/TV Back filter clearing",
         "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.6.0/Jellyfin.Plugin.StreamFlix_0.6.0.0_10.9.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.6.0.0/Jellyfin.Plugin.StreamFlix_0.6.0.0_10.9.0.zip",
         "checksum": "53e0b8b092f17daff420e581511459f8",
         "timestamp": "2026-11-13T04:51:11Z"
       },
@@ -1212,7 +1020,7 @@
         "version": "0.5.7.0",
         "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- Default Admin Sign-In fallback to off (opt-in via Dashboard → Plugins → StreamFlix) while preserving initial unconfigured Administrator setup\n- Security hardening: enforce configured Google Client ID & verified email in VerifyGoogle, RFC 7239 Forwarded / proxy header checks for LAN bypass, live disabled-account & admin re-validation, and DOM/CSS sanitization\n- Bug fixes: guard Cinema Hub against stale in-flight profile switches, enforce Google profile lock before PIN verification, and synchronize persistent config shadow backups on every save",
         "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.7/Jellyfin.Plugin.StreamFlix_0.5.7.0_12.0.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.7.0/Jellyfin.Plugin.StreamFlix_0.5.7.0_12.0.0.zip",
         "checksum": "7a4260b55f4379c2e1d3fc0810569f29",
         "timestamp": "2026-11-13T03:36:59Z"
       },
@@ -1220,7 +1028,7 @@
         "version": "0.5.7.0",
         "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- Default Admin Sign-In fallback to off (opt-in via Dashboard → Plugins → StreamFlix) while preserving initial unconfigured Administrator setup\n- Security hardening: enforce configured Google Client ID & verified email in VerifyGoogle, RFC 7239 Forwarded / proxy header checks for LAN bypass, live disabled-account & admin re-validation, and DOM/CSS sanitization\n- Bug fixes: guard Cinema Hub against stale in-flight profile switches, enforce Google profile lock before PIN verification, and synchronize persistent config shadow backups on every save",
         "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.7/Jellyfin.Plugin.StreamFlix_0.5.7.0_10.11.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.7.0/Jellyfin.Plugin.StreamFlix_0.5.7.0_10.11.0.zip",
         "checksum": "e1aeed6635818a5ffcae34bed981c383",
         "timestamp": "2026-11-13T03:36:59Z"
       },
@@ -1228,7 +1036,7 @@
         "version": "0.5.7.0",
         "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- Default Admin Sign-In fallback to off (opt-in via Dashboard → Plugins → StreamFlix) while preserving initial unconfigured Administrator setup\n- Security hardening: enforce configured Google Client ID & verified email in VerifyGoogle, RFC 7239 Forwarded / proxy header checks for LAN bypass, live disabled-account & admin re-validation, and DOM/CSS sanitization\n- Bug fixes: guard Cinema Hub against stale in-flight profile switches, enforce Google profile lock before PIN verification, and synchronize persistent config shadow backups on every save",
         "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.7/Jellyfin.Plugin.StreamFlix_0.5.7.0_10.9.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.7.0/Jellyfin.Plugin.StreamFlix_0.5.7.0_10.9.0.zip",
         "checksum": "f6e335bc7487270e43eb36ab854ad1a1",
         "timestamp": "2026-11-13T03:36:59Z"
       },
@@ -1236,7 +1044,7 @@
         "version": "0.5.6.0",
         "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- Flexible authentication: Standard Jellyfin Login, Hybrid Mode, strict IsAdministrator Admin Sign-In fallback & Local LAN bypass\n- Admin safety & config persistence: automatic persistent config backup/restore across plugin updates, Sign-out confirmation modal, one-click Test OAuth Config & versioned asset cache-busting\n- Home, Top 10 & TV navigation: configurable Top 10 ranking modes with bold #1–#10 badges, configurable Hero Billboard rotation/library filtering, full keyboard & D-pad navigation, and top-right header profile pill clipping fix",
         "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.6/Jellyfin.Plugin.StreamFlix_0.5.6.0_12.0.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.6.0/Jellyfin.Plugin.StreamFlix_0.5.6.0_12.0.0.zip",
         "checksum": "f32640e697ce680b86059b77305d8b9b",
         "timestamp": "2026-11-13T03:02:53Z"
       },
@@ -1244,7 +1052,7 @@
         "version": "0.5.6.0",
         "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- Flexible authentication: Standard Jellyfin Login, Hybrid Mode, strict IsAdministrator Admin Sign-In fallback & Local LAN bypass\n- Admin safety & config persistence: automatic persistent config backup/restore across plugin updates, Sign-out confirmation modal, one-click Test OAuth Config & versioned asset cache-busting\n- Home, Top 10 & TV navigation: configurable Top 10 ranking modes with bold #1–#10 badges, configurable Hero Billboard rotation/library filtering, full keyboard & D-pad navigation, and top-right header profile pill clipping fix",
         "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.6/Jellyfin.Plugin.StreamFlix_0.5.6.0_10.11.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.6.0/Jellyfin.Plugin.StreamFlix_0.5.6.0_10.11.0.zip",
         "checksum": "775284cac94fc0f3e560fad1caef35ae",
         "timestamp": "2026-11-13T03:02:53Z"
       },
@@ -1252,7 +1060,7 @@
         "version": "0.5.6.0",
         "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- Flexible authentication: Standard Jellyfin Login, Hybrid Mode, strict IsAdministrator Admin Sign-In fallback & Local LAN bypass\n- Admin safety & config persistence: automatic persistent config backup/restore across plugin updates, Sign-out confirmation modal, one-click Test OAuth Config & versioned asset cache-busting\n- Home, Top 10 & TV navigation: configurable Top 10 ranking modes with bold #1–#10 badges, configurable Hero Billboard rotation/library filtering, full keyboard & D-pad navigation, and top-right header profile pill clipping fix",
         "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.6/Jellyfin.Plugin.StreamFlix_0.5.6.0_10.9.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.6.0/Jellyfin.Plugin.StreamFlix_0.5.6.0_10.9.0.zip",
         "checksum": "18774e0654826a192f8ef8c04990e38b",
         "timestamp": "2026-11-13T03:02:53Z"
       },
@@ -1260,7 +1068,7 @@
         "version": "0.5.5.0",
         "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- Add custom logo / brand name setting in plugin configuration for the upper-left corner wordmark and UI labels",
         "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.5/Jellyfin.Plugin.StreamFlix_0.5.5.0_12.0.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.5.0/Jellyfin.Plugin.StreamFlix_0.5.5.0_12.0.0.zip",
         "checksum": "ee2f770c818cb9f8bfb61c7201f62260",
         "timestamp": "2026-11-13T00:48:03Z"
       },
@@ -1268,7 +1076,7 @@
         "version": "0.5.5.0",
         "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- Add custom logo / brand name setting in plugin configuration for the upper-left corner wordmark and UI labels",
         "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.5/Jellyfin.Plugin.StreamFlix_0.5.5.0_10.11.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.5.0/Jellyfin.Plugin.StreamFlix_0.5.5.0_10.11.0.zip",
         "checksum": "ccff922f6c1683855a60bcca0ee7e292",
         "timestamp": "2026-11-13T00:48:03Z"
       },
@@ -1276,7 +1084,7 @@
         "version": "0.5.5.0",
         "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- Add custom logo / brand name setting in plugin configuration for the upper-left corner wordmark and UI labels",
         "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.5/Jellyfin.Plugin.StreamFlix_0.5.5.0_10.9.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.5.0/Jellyfin.Plugin.StreamFlix_0.5.5.0_10.9.0.zip",
         "checksum": "be132b844dc31af67125c20e310503f2",
         "timestamp": "2026-11-13T00:48:03Z"
       },
@@ -1284,7 +1092,7 @@
         "version": "0.5.4.0",
         "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- Remove non-working Auto-skip intros toggle from the account menu and video player check loop",
         "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.4/Jellyfin.Plugin.StreamFlix_0.5.4.0_12.0.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.4.0/Jellyfin.Plugin.StreamFlix_0.5.4.0_12.0.0.zip",
         "checksum": "edcbc8eca76aa7c16a0b598fb60c6f81",
         "timestamp": "2026-11-13T00:12:37Z"
       },
@@ -1292,7 +1100,7 @@
         "version": "0.5.4.0",
         "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- Remove non-working Auto-skip intros toggle from the account menu and video player check loop",
         "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.4/Jellyfin.Plugin.StreamFlix_0.5.4.0_10.11.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.4.0/Jellyfin.Plugin.StreamFlix_0.5.4.0_10.11.0.zip",
         "checksum": "7822c15d61ec9951c1bcb933df4a7915",
         "timestamp": "2026-11-13T00:12:37Z"
       },
@@ -1300,7 +1108,7 @@
         "version": "0.5.4.0",
         "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- Remove non-working Auto-skip intros toggle from the account menu and video player check loop",
         "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.4/Jellyfin.Plugin.StreamFlix_0.5.4.0_10.9.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.4.0/Jellyfin.Plugin.StreamFlix_0.5.4.0_10.9.0.zip",
         "checksum": "c4e1c21e3c1ef60433bd50f36b084af3",
         "timestamp": "2026-11-13T00:12:37Z"
       },
@@ -1308,7 +1116,7 @@
         "version": "0.5.3.0",
         "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- Add official StreamFlix plugin card logo (thumb.png) for Dashboard & Catalog",
         "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.3/Jellyfin.Plugin.StreamFlix_0.5.3.0_12.0.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.3.0/Jellyfin.Plugin.StreamFlix_0.5.3.0_12.0.0.zip",
         "checksum": "c632fba92805b5268821a85a7a4d472e",
         "timestamp": "2026-11-13T00:06:06Z"
       },
@@ -1316,7 +1124,7 @@
         "version": "0.5.3.0",
         "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- Add official StreamFlix plugin card logo (thumb.png) for Dashboard & Catalog",
         "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.3/Jellyfin.Plugin.StreamFlix_0.5.3.0_10.11.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.3.0/Jellyfin.Plugin.StreamFlix_0.5.3.0_10.11.0.zip",
         "checksum": "1511d06423b36d670b4df7333952a8f3",
         "timestamp": "2026-11-13T00:06:06Z"
       },
@@ -1324,7 +1132,7 @@
         "version": "0.5.3.0",
         "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- Add official StreamFlix plugin card logo (thumb.png) for Dashboard & Catalog",
         "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.3/Jellyfin.Plugin.StreamFlix_0.5.3.0_10.9.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.3.0/Jellyfin.Plugin.StreamFlix_0.5.3.0_10.9.0.zip",
         "checksum": "d2d83b5f7bc9f4c84649dfca902a517c",
         "timestamp": "2026-11-13T00:06:06Z"
       },
@@ -1332,7 +1140,7 @@
         "version": "0.5.2.0",
         "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- Add thread-safe lock around on-disk index.html and branding.xml injection\n- Support both aud and issued_to audience fields during Google OAuth token verification\n- Return clean HTTP 403 responses on direct session authentication errors\n- Handle trailing slashes on /Branding/Css and cache reflected SetPermission lookup",
         "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.2/Jellyfin.Plugin.StreamFlix_0.5.2.0_12.0.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.2.0/Jellyfin.Plugin.StreamFlix_0.5.2.0_12.0.0.zip",
         "checksum": "4ebdc7eb25b0eeef9e0a51ff80204b8d",
         "timestamp": "2026-11-12T23:53:24Z"
       },
@@ -1340,7 +1148,7 @@
         "version": "0.5.2.0",
         "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- Add thread-safe lock around on-disk index.html and branding.xml injection\n- Support both aud and issued_to audience fields during Google OAuth token verification\n- Return clean HTTP 403 responses on direct session authentication errors\n- Handle trailing slashes on /Branding/Css and cache reflected SetPermission lookup",
         "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.2/Jellyfin.Plugin.StreamFlix_0.5.2.0_10.11.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.2.0/Jellyfin.Plugin.StreamFlix_0.5.2.0_10.11.0.zip",
         "checksum": "da44225b5a51d53cb6ef6fde4d0dbbce",
         "timestamp": "2026-11-12T23:53:24Z"
       },
@@ -1348,7 +1156,7 @@
         "version": "0.5.2.0",
         "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- Add thread-safe lock around on-disk index.html and branding.xml injection\n- Support both aud and issued_to audience fields during Google OAuth token verification\n- Return clean HTTP 403 responses on direct session authentication errors\n- Handle trailing slashes on /Branding/Css and cache reflected SetPermission lookup",
         "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.2/Jellyfin.Plugin.StreamFlix_0.5.2.0_10.9.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.2.0/Jellyfin.Plugin.StreamFlix_0.5.2.0_10.9.0.zip",
         "checksum": "6e81ea986c2fdeed925dbaea53b6d349",
         "timestamp": "2026-11-12T23:53:24Z"
       },
@@ -1356,7 +1164,7 @@
         "version": "0.5.1.0",
         "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- Add thread-safe profile synchronization lock across concurrent household requests\n- Use constant-time PIN comparison with bounded brute-force lockout pruning\n- Add ETag caching (304 Not Modified) on /Branding/Css\n- Sanitize symbol and emoji profile names for Jellyfin 12 case-insensitive usernames",
         "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.1/Jellyfin.Plugin.StreamFlix_0.5.1.0_12.0.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.1.0/Jellyfin.Plugin.StreamFlix_0.5.1.0_12.0.0.zip",
         "checksum": "6d9c958fb078d60a5a1ae8ec7351d6fd",
         "timestamp": "2026-11-12T23:23:02Z"
       },
@@ -1364,7 +1172,7 @@
         "version": "0.5.1.0",
         "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- Add thread-safe profile synchronization lock across concurrent household requests\n- Use constant-time PIN comparison with bounded brute-force lockout pruning\n- Add ETag caching (304 Not Modified) on /Branding/Css\n- Sanitize symbol and emoji profile names for Jellyfin 12 case-insensitive usernames",
         "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.1/Jellyfin.Plugin.StreamFlix_0.5.1.0_10.11.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.1.0/Jellyfin.Plugin.StreamFlix_0.5.1.0_10.11.0.zip",
         "checksum": "ee535368e7b210462149a66fe345bd9b",
         "timestamp": "2026-11-12T23:23:02Z"
       },
@@ -1372,7 +1180,7 @@
         "version": "0.5.1.0",
         "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- Add thread-safe profile synchronization lock across concurrent household requests\n- Use constant-time PIN comparison with bounded brute-force lockout pruning\n- Add ETag caching (304 Not Modified) on /Branding/Css\n- Sanitize symbol and emoji profile names for Jellyfin 12 case-insensitive usernames",
         "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.1/Jellyfin.Plugin.StreamFlix_0.5.1.0_10.9.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.1.0/Jellyfin.Plugin.StreamFlix_0.5.1.0_10.9.0.zip",
         "checksum": "9ea0500a0cd182ac0aac05951621f4a4",
         "timestamp": "2026-11-12T23:23:02Z"
       },
@@ -1380,7 +1188,7 @@
         "version": "0.5.0.0",
         "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- Initial public beta release\n- Netflix-style home screen with living hero billboard, hover previews, and smart collections\n- Server-verified Google Sign-In gate with HMAC-signed household sessions\n- Real multi-user \"Who's watching?\" profiles backed by Jellyfin Server Users with PIN & Google locks\n- Redesigned video player with Episodes & Seasons drawer, Audio & Subtitles popover, and Next Episode countdown\n- Desktop, mobile, and 10-foot Smart TV layouts with built-in Quick Connect & Cast",
         "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.0/Jellyfin.Plugin.StreamFlix_0.5.0.0_12.0.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.0.0/Jellyfin.Plugin.StreamFlix_0.5.0.0_12.0.0.zip",
         "checksum": "b90b2dea6430f1bba96d5d13b13131f0",
         "timestamp": "2026-11-12T21:55:29Z"
       },
@@ -1388,7 +1196,7 @@
         "version": "0.5.0.0",
         "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- Initial public beta release\n- Netflix-style home screen with living hero billboard, hover previews, and smart collections\n- Server-verified Google Sign-In gate with HMAC-signed household sessions\n- Real multi-user \"Who's watching?\" profiles backed by Jellyfin Server Users with PIN & Google locks\n- Redesigned video player with Episodes & Seasons drawer, Audio & Subtitles popover, and Next Episode countdown\n- Desktop, mobile, and 10-foot Smart TV layouts with built-in Quick Connect & Cast",
         "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.0/Jellyfin.Plugin.StreamFlix_0.5.0.0_10.11.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.0.0/Jellyfin.Plugin.StreamFlix_0.5.0.0_10.11.0.zip",
         "checksum": "766b1aef5b739584570ea3ed7bf45a8a",
         "timestamp": "2026-11-12T21:55:29Z"
       },
@@ -1396,7 +1204,7 @@
         "version": "0.5.0.0",
         "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- Initial public beta release\n- Netflix-style home screen with living hero billboard, hover previews, and smart collections\n- Server-verified Google Sign-In gate with HMAC-signed household sessions\n- Real multi-user \"Who's watching?\" profiles backed by Jellyfin Server Users with PIN & Google locks\n- Redesigned video player with Episodes & Seasons drawer, Audio & Subtitles popover, and Next Episode countdown\n- Desktop, mobile, and 10-foot Smart TV layouts with built-in Quick Connect & Cast",
         "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.0/Jellyfin.Plugin.StreamFlix_0.5.0.0_10.9.0.zip",
+        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v0.5.0.0/Jellyfin.Plugin.StreamFlix_0.5.0.0_10.9.0.zip",
         "checksum": "d5d02643cbf935665143c7bbf460e71d",
         "timestamp": "2026-11-12T21:55:29Z"
       }

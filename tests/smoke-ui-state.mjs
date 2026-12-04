@@ -1970,7 +1970,10 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
         const wfVer = (buildPluginYml.match(/PLUGIN_VERSION:\s*"([^"]+)"/) || [])[1];
         assert.ok(csprojVer && csprojVer === jsVer && csprojVer === yamlVer && csprojVer === wfVer,
             `Version mismatch across .csproj (${csprojVer}), JS (${jsVer}), build.yaml (${yamlVer}), and build-plugin.yml (${wfVer})`);
-        console.log('[PASS] 1.0 hardening audit (palette, Kids caches, #46 hover order, Admin portals, Error-Codes 1:1, wiki drift, security headers, icons & version parity) verified');
+        assert.match(css07, /\.bfx-seerr-card-cta\s*\{[^}]*flex:\s*1 1 0%?;[^}]*height:\s*28px;[^}]*border-radius:\s*8px;/, 'Seerr card CTA must use matched 28px height, 8px radius, and flex: 1 1 0 to prevent clipping on narrow cards');
+        assert.match(css07, /\.bfx-seerr-card-cta\s*>\s*span:not\(\.bfx-qbtn-mini-spin\)\s*\{[^}]*min-width:\s*0;[^}]*text-overflow:\s*ellipsis;/, 'Seerr card CTA text span must truncate cleanly without clipping its leading icon');
+        assert.match(css07, /\.bfx-seerr-quick-btns\s+\.streamflix-qbtn\s*\{[^}]*width:\s*28px;[^}]*height:\s*28px;[^}]*border-radius:\s*8px;/, 'Seerr card details button must match the 28px height and 8px radius of the CTA');
+        console.log('[PASS] 1.0 hardening audit (palette, Kids caches, #46 hover order, Admin portals, Error-Codes 1:1, wiki drift, security headers, icons, Seerr cards & version parity) verified');
     }
 }
 

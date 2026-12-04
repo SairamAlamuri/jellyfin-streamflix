@@ -56,6 +56,13 @@ Open **Jellyfin Dashboard → Plugins → Repositories → `+`**, paste your pre
 <table>
   <tr>
     <td colspan="2" align="center">
+      <img src="docs/screenshots/v09-oidc-login.gif" alt="StreamFlix 1.0 End-to-End OIDC Sign-In Walkthrough" />
+      <br />
+      <sub><b>Live Walkthrough: End-to-End OIDC Sign-In Flow</b> — Household Sign-In Gate &rarr; OpenID Connect provider &rarr; Who's Watching? &rarr; StreamFlix 1.0 Cinema Hub</sub>
+    </td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center">
       <img src="docs/screenshots/home-hero.jpg" alt="StreamFlix 1.0 Home and Hero Billboard" />
       <br />
       <sub><b>1. StreamFlix 1.0 Cinema Hub &amp; Hero Billboard</b> — Full-bleed featured billboard with live story progress, frosted navigation, Continue Watching management &amp; Top 10 Today</sub>
@@ -98,13 +105,6 @@ Open **Jellyfin Dashboard → Plugins → Repositories → `+`**, paste your pre
 <summary><b>Expand Full 21-Screenshot Interactive Tour (Mobile Dock, Custom Client API, Franchise Timelines, SSO, Kids Mode &amp; More)</b></summary>
 <br />
 <table>
-  <tr>
-    <td colspan="2" align="center">
-      <img src="docs/screenshots/v09-oidc-login.gif" alt="StreamFlix OIDC Sign-In to Profile Picker to Home Flow" />
-      <br />
-      <sub><b>End-to-End OIDC Sign-In Flow</b> — Household Sign-In Gate &rarr; OpenID Connect provider &rarr; Who's Watching? &rarr; Cinema Hub</sub>
-    </td>
-  </tr>
   <tr>
     <td width="50%" align="center" valign="top">
       <img src="docs/screenshots/v10-phone-qr-signin.jpg" alt="StreamFlix Scan with Phone Instant QR Sign-In" />

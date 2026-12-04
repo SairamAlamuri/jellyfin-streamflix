@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <JellyfinTarget Condition="'$(JellyfinTarget)' == ''">jf109</JellyfinTarget>
-    <StreamFlixVersion Condition="'$(StreamFlixVersion)' == ''">1.0.1.0</StreamFlixVersion>
+    <StreamFlixVersion Condition="'$(StreamFlixVersion)' == ''">1.0.1.1</StreamFlixVersion>
     <RootNamespace>Jellyfin.Plugin.StreamFlix</RootNamespace>
     <AssemblyName>Jellyfin.Plugin.StreamFlix</AssemblyName>
     <Version>$(StreamFlixVersion)</Version>
@@ -66,19 +66,66 @@
     <EmbeddedResource Include="thumb.png" />
   </ItemGroup>
 
-  <Target Name="AssembleStreamFlixConfigPage" BeforeTargets="BeforeBuild;AssignTargetPaths" Inputs="Configuration\configPage.html;Configuration\configPage.css;Configuration\configPage.js" Outputs="$(IntermediateOutputPath)configPage.assembled.html">
-    <MakeDir Directories="$(IntermediateOutputPath)" />
-    <PropertyGroup>
-      <_SfCfgHtml>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\Configuration\configPage.html'))</_SfCfgHtml>
-      <_SfCfgCss>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\Configuration\configPage.css'))</_SfCfgCss>
-      <_SfCfgJs>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\Configuration\configPage.js'))</_SfCfgJs>
-      <_SfCfgMerged>$(_SfCfgHtml.Replace('/*__STREAMFLIX_CONFIG_CSS__*/', $(_SfCfgCss)).Replace('/*__STREAMFLIX_CONFIG_JS__*/', $(_SfCfgJs)))</_SfCfgMerged>
-    </PropertyGroup>
-    <WriteLinesToFile File="$(IntermediateOutputPath)configPage.assembled.html" Lines="$(_SfCfgMerged)" Overwrite="true" WriteOnlyWhenDifferent="true" Encoding="UTF-8" />
+  <UsingTask
+    TaskName="AssembleStreamFlixConfigPageTask"
+    TaskFactory="RoslynCodeTaskFactory"
+    AssemblyFile="$(MSBuildToolsPath)/Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <HtmlPath ParameterType="System.String" Required="true" />
+      <CssPath ParameterType="System.String" Required="true" />
+      <JsPath ParameterType="System.String" Required="true" />
+      <OutputPath ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Using Namespace="System" />
+      <Using Namespace="System.IO" />
+      <Using Namespace="System.Text" />
+      <Code Type="Fragment" Language="cs">
+        <![CDATA[
+          var utf8NoBom = new UTF8Encoding(false);
+          var html = File.ReadAllText(HtmlPath, Encoding.UTF8);
+          var css = File.ReadAllText(CssPath, Encoding.UTF8);
+          var js = File.ReadAllText(JsPath, Encoding.UTF8);
+          foreach (var placeholder in new[] { "/*__STREAMFLIX_CONFIG_CSS__*/", "/*__STREAMFLIX_CONFIG_JS__*/" })
+          {
+              if (html.IndexOf(placeholder, StringComparison.Ordinal) < 0)
+              {
+                  Log.LogError("configPage.html is missing the " + placeholder + " assembly placeholder.");
+                  return false;
+              }
+          }
+          var merged = html
+              .Replace("/*__STREAMFLIX_CONFIG_CSS__*/", css)
+              .Replace("/*__STREAMFLIX_CONFIG_JS__*/", js);
+          var dir = Path.GetDirectoryName(OutputPath);
+          if (!string.IsNullOrEmpty(dir))
+          {
+              Directory.CreateDirectory(dir);
+          }
+          if (!File.Exists(OutputPath) || !string.Equals(File.ReadAllText(OutputPath, Encoding.UTF8), merged, StringComparison.Ordinal))
+          {
+              File.WriteAllText(OutputPath, merged, utf8NoBom);
+          }
+        ]]>
+      </Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="AssembleStreamFlixConfigPage" BeforeTargets="IncludeStreamFlixConfigPageResource" Inputs="Configuration/configPage.html;Configuration/configPage.css;Configuration/configPage.js" Outputs="$(IntermediateOutputPath)configPage.assembled.html">
+    <AssembleStreamFlixConfigPageTask
+      HtmlPath="$(MSBuildProjectDirectory)/Configuration/configPage.html"
+      CssPath="$(MSBuildProjectDirectory)/Configuration/configPage.css"
+      JsPath="$(MSBuildProjectDirectory)/Configuration/configPage.js"
+      OutputPath="$(IntermediateOutputPath)configPage.assembled.html" />
+  </Target>
+
+  <Target Name="IncludeStreamFlixConfigPageResource" BeforeTargets="BeforeBuild;AssignTargetPaths">
     <ItemGroup>
+      <EmbeddedResource Remove="$(IntermediateOutputPath)configPage.assembled.html" />
       <EmbeddedResource Include="$(IntermediateOutputPath)configPage.assembled.html">
         <LogicalName>Jellyfin.Plugin.StreamFlix.Configuration.configPage.html</LogicalName>
       </EmbeddedResource>
+      <FileWrites Include="$(IntermediateOutputPath)configPage.assembled.html" />
     </ItemGroup>
   </Target>
 

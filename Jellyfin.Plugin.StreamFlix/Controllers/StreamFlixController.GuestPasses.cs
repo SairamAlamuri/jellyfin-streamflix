@@ -314,14 +314,14 @@ public partial class StreamFlixController
 
         if (!config.EnableGuestPasses)
         {
-            return Redirect(BuildGuestReturnUrl(safeWebBase, "Temporary Guest Passes are turned off on this server."));
+            return LocalRedirect(BuildGuestReturnUrl(safeWebBase, "Temporary Guest Passes are turned off on this server."));
         }
 
         var lockKey = "guest|" + StreamFlixSessionService.GetRateLimitClientKey(HttpContext);
         if (StreamFlixSessionService.IsGuestLockedOut(lockKey, out var retryAfter))
         {
             var mins = Math.Max(1, ((int)Math.Ceiling(retryAfter.TotalSeconds) + 59) / 60);
-            return Redirect(BuildGuestReturnUrl(safeWebBase, $"Too many Guest Pass attempts. Please wait {mins} min and try again."));
+            return LocalRedirect(BuildGuestReturnUrl(safeWebBase, $"Too many Guest Pass attempts. Please wait {mins} min and try again."));
         }
 
         if (!StreamFlixSessionService.TryVerifyGuestPassForRedemption(config, code, out var pass, out var failureReason)
@@ -329,13 +329,13 @@ public partial class StreamFlixController
         {
             StreamFlixSessionService.RegisterGuestFailure(lockKey);
             LogFail2BanAuthDenied("guest-pass", config);
-            return Redirect(BuildGuestReturnUrl(safeWebBase, failureReason));
+            return LocalRedirect(BuildGuestReturnUrl(safeWebBase, failureReason));
         }
 
         var profile = FindProfile(config, pass.ProfileId);
         if (profile == null || IsProfileLinkedToAdmin(profile))
         {
-            return Redirect(BuildGuestReturnUrl(safeWebBase, "This Guest Pass is no longer linked to an eligible profile."));
+            return LocalRedirect(BuildGuestReturnUrl(safeWebBase, "This Guest Pass is no longer linked to an eligible profile."));
         }
 
         // Issue a 90-second HttpOnly handoff cookie; RedemptionCount is only incremented when the real browser
@@ -356,7 +356,7 @@ public partial class StreamFlixController
             "/StreamFlix/Guest",
             TimeSpan.FromSeconds(90));
 
-        return Redirect(BuildGuestReturnUrl(safeWebBase, errorMessage: null, validWpCode, validWpItem));
+        return LocalRedirect(BuildGuestReturnUrl(safeWebBase, errorMessage: null, validWpCode, validWpItem));
     }
 
     [HttpPost("Guest/Complete")]

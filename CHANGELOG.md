@@ -6,6 +6,11 @@ All notable changes to **StreamFlix for Jellyfin** are documented in this file a
 
 ## Stable Channel (`main`)
 
+### `v1.0.1` (`1.0.1.1`) — Admin Console Assembly Fix & Same-Screen Co-Watching
+- **Admin Console Loading Fix:** Replaced MSBuild `WriteLinesToFile` assembly with a cross-platform C# build task (`RoslynCodeTaskFactory`) so regex backslashes in `Configuration/configPage.html` are preserved byte-for-byte on Linux release builds across Jellyfin `10.9`, `10.10`, `10.11`, and `12.x`, with automated build-time validation of the embedded config page script.
+- **Same-Screen Co-Watching ("Watching on This Screen"):** Added household profile tagging inside Watch Together (`POST /StreamFlix/WatchParty/CoWatchProgress`) to mirror live playback progress and watched completion to tagged household profiles while enforcing per-profile library visibility, Kids rating rules, rate limiting, and idempotent play counts.
+- **UI & Security Hardening:** Fixed narrow/compact Seerr search card hover CTA alignment and truncation, switched OIDC and Guest Pass return redirects to `LocalRedirect`, sanitized control characters in log arguments, masked first-claim email logging, and updated test runner dependencies.
+
 ### `v1.0.0` (`1.0.1.0`) — StreamFlix 1.0 Stable Release
 - **Cinema UI & Discovery:**
   - Zero-flash `IStartupFilter` boot curtain with Jellyfin `BaseUrl` subpath support and Brotli/Gzip pre-compressed embedded assets.

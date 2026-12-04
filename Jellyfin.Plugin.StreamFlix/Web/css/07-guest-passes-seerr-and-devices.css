@@ -493,6 +493,7 @@
     animation: streamflix-spin 0.72s linear infinite;
     display: inline-block;
     box-sizing: border-box;
+    flex-shrink: 0;
 }
 .bfx-seerr-empty-reqs-wrap {
     display: flex;
@@ -503,27 +504,79 @@
 /* Special corner Seerr icon badge on native poster cards */
 .bfx-seerr-card .bfx-seerr-icon-badge {
     position: absolute;
-    top: 8px;
-    right: 8px;
+    top: 7px;
+    right: 7px;
     z-index: 4;
-    width: 30px;
-    height: 30px;
-    border-radius: 9px;
+    width: 26px;
+    height: 26px;
+    border-radius: 7px;
     display: inline-flex;
     align-items: center;
     justify-content: center;
     backdrop-filter: blur(8px);
     -webkit-backdrop-filter: blur(8px);
-    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.22);
-    transition: transform 0.18s ease, box-shadow 0.18s ease;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    transition: opacity 0.18s ease, transform 0.18s ease;
 }
-.bfx-seerr-card:hover .bfx-seerr-icon-badge {
-    transform: scale(1.06);
+.bfx-seerr-card:hover .bfx-seerr-icon-badge,
+body.bfx-tv-mode .bfx-seerr-card:focus .bfx-seerr-icon-badge,
+body.bfx-dpad-nav .bfx-seerr-card:focus .bfx-seerr-icon-badge {
+    opacity: 0;
+    pointer-events: none;
+}
+/* Kept separate: engines without :focus-visible drop the whole selector list */
+.bfx-seerr-card:focus-visible .bfx-seerr-icon-badge {
+    opacity: 0;
+    pointer-events: none;
+}
+body.bfx-tv-mode .bfx-seerr-card:focus .streamflix-card-hover-overlay,
+body.bfx-dpad-nav .bfx-seerr-card:focus .streamflix-card-hover-overlay {
+    opacity: 1;
+    visibility: visible;
+    pointer-events: auto;
+}
+body.bfx-tv-mode .bfx-seerr-card:focus .streamflix-card-info,
+body.bfx-dpad-nav .bfx-seerr-card:focus .streamflix-card-info {
+    transform: none;
+}
+.bfx-seerr-card:focus-visible .streamflix-card-info {
+    transform: none;
 }
 .bfx-seerr-card .bfx-seerr-icon-badge svg {
-    width: 16px;
-    height: 16px;
+    width: 14px;
+    height: 14px;
     stroke-width: 2.2;
+}
+.bfx-seerr-card .streamflix-card-hover-overlay {
+    padding: 8px;
+    gap: 6px;
+    overflow: hidden;
+    box-sizing: border-box;
+    background: linear-gradient(180deg, rgba(10, 10, 14, 0.08) 0%, rgba(10, 10, 14, 0.62) 48%, rgba(10, 10, 14, 0.96) 100%);
+}
+.bfx-seerr-card .streamflix-card-info {
+    width: 100%;
+    min-width: 0;
+    overflow: hidden;
+}
+.bfx-seerr-card .streamflix-card-title {
+    font-size: 13px;
+    line-height: 1.22;
+    overflow-wrap: break-word;
+}
+.bfx-seerr-card .streamflix-card-meta {
+    gap: 5px;
+    margin-top: 3px;
+    font-size: 11px;
+    flex-wrap: nowrap;
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+.bfx-seerr-card .streamflix-card-meta > span:last-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 .bfx-seerr-icon-badge.is-requestable {
     background: linear-gradient(135deg, rgba(99, 102, 241, 0.95) 0%, rgba(139, 92, 246, 0.95) 100%);
@@ -546,45 +599,71 @@
     border: 1px solid rgba(253, 230, 138, 0.55);
     color: #111111;
 }
-/* Native pill CTA + details quick-action bar inside Seerr card hover overlay */
+/* Proportional rounded CTA + matched details button inside Seerr card hover overlay */
 .bfx-seerr-quick-btns {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 5px;
     width: 100%;
+    min-width: 0;
+    box-sizing: border-box;
 }
 .bfx-seerr-card-cta {
-    flex: 1 1 auto;
+    flex: 1 1 0;
     min-width: 0;
-    height: 34px;
-    padding: 0 12px;
-    border-radius: 999px;
-    border: 1px solid rgba(199, 210, 254, 0.48);
+    height: 28px;
+    margin: 0;
+    padding: 0 7px;
+    border-radius: 8px;
+    box-sizing: border-box;
+    -webkit-appearance: none;
+    appearance: none;
+    border: 1px solid rgba(199, 210, 254, 0.45);
     background: linear-gradient(135deg, #6366f1 0%, #8b5cf6 100%);
     color: #ffffff;
-    font-size: 12px;
-    font-weight: 800;
-    letter-spacing: 0.2px;
+    font-family: inherit;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1;
+    letter-spacing: 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 4px;
     cursor: pointer;
-    box-shadow: 0 4px 12px rgba(79, 70, 229, 0.42);
+    box-shadow: 0 4px 12px rgba(79, 70, 229, 0.36);
     transition: transform 0.16s ease, filter 0.16s ease, box-shadow 0.16s ease;
     white-space: nowrap;
     overflow: hidden;
+}
+.bfx-seerr-card-cta > span:not(.bfx-qbtn-mini-spin) {
+    min-width: 0;
+    overflow: hidden;
     text-overflow: ellipsis;
+    white-space: nowrap;
 }
 .bfx-seerr-card-cta svg {
-    width: 14px;
-    height: 14px;
+    width: 13px;
+    height: 13px;
     flex-shrink: 0;
+}
+.bfx-seerr-quick-btns .streamflix-qbtn {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    margin-left: 0;
+    flex: 0 0 28px;
+}
+html.bfx-no-flex-gap .bfx-seerr-card-cta > * + * {
+    margin-left: 4px;
+}
+html.bfx-no-flex-gap .bfx-seerr-quick-btns > * + * {
+    margin-left: 5px;
 }
 .bfx-seerr-card-cta:hover:not(:disabled) {
     transform: translateY(-1px);
     filter: brightness(1.08);
-    box-shadow: 0 6px 16px rgba(99, 102, 241, 0.55);
+    box-shadow: 0 6px 16px rgba(99, 102, 241, 0.5);
 }
 .bfx-seerr-card-cta.is-partial {
     background: linear-gradient(135deg, #0ea5e9 0%, #6366f1 100%);
@@ -592,14 +671,18 @@
 }
 .bfx-seerr-card-cta.is-pending,
 .bfx-seerr-card-cta.is-processing {
-    background: rgba(245, 158, 11, 0.24);
-    border-color: rgba(251, 191, 36, 0.55);
-    color: #fde68a;
+    background: rgba(245, 158, 11, 0.22);
+    border-color: rgba(251, 191, 36, 0.52);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    color: #fef08a;
     box-shadow: none;
 }
 .bfx-seerr-card-cta.is-downloading {
     background: rgba(37, 99, 235, 0.28);
     border-color: rgba(96, 165, 250, 0.6);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
     color: #dbeafe;
     box-shadow: none;
 }
@@ -607,7 +690,22 @@
     opacity: 0.85;
     cursor: wait;
 }
+.bfx-seerr-card .streamflix-poster-sub {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 6px;
+    min-width: 0;
+}
+.bfx-seerr-card .streamflix-poster-sub > span:first-child {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+}
 .bfx-seerr-sub-tag {
+    flex: 0 0 auto;
+    white-space: nowrap;
     display: inline-flex;
     align-items: center;
     padding: 1px 6px;
@@ -730,14 +828,25 @@
     font-weight: 600;
 }
 .bfx-seerr-overview {
+    width: 100%;
+    max-width: 100%;
     margin-top: 4px;
-    font-size: 11px;
+    font-size: 10.5px;
     line-height: 1.35;
-    color: #cfcfcf;
+    color: rgba(229, 231, 235, 0.82);
     display: -webkit-box;
     -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
+    overflow-wrap: break-word;
+}
+body:not(.bfx-tv-mode)[data-bfx-density="compact"] .bfx-seerr-card .bfx-seerr-overview {
+    display: none;
+}
+@media (max-width: 640px) {
+    .bfx-seerr-card .bfx-seerr-overview {
+        display: none;
+    }
 }
 .streamflix-modal.bfx-seerr-modal {
     padding: 0;

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Net.Mime;
 using System.Threading.Tasks;
@@ -423,6 +424,171 @@ public partial class StreamFlixController
         });
     }
 
+    [HttpPost("WatchParty/CoWatchProgress")]
+    [AllowAnonymous]
+    [Produces(MediaTypeNames.Application.Json)]
+    public async Task<ActionResult<object>> SyncCoWatchProgress([FromBody] SyncCoWatchProgressRequest? request)
+    {
+        SetNoStoreSecurityHeaders();
+        var config = Config;
+        var caller = await GetCallerAsync(config).ConfigureAwait(false);
+        var authError = ValidateWatchPartyAccess(config, caller, request?.SourceProfileId, out var sourceProfile);
+        if (authError != null)
+        {
+            return authError;
+        }
+
+        if (IsGuestSession(caller))
+        {
+            return StatusCode(403, new { code = "guest_forbidden", message = "Co-watching progress sync is not available for Guest Pass sessions." });
+        }
+
+        var effectiveAdmin = IsEffectiveActiveAdmin(caller);
+        if (sourceProfile == null ? !effectiveAdmin : IsExternalUserProfile(sourceProfile))
+        {
+            return StatusCode(403, new { code = "external_profile_forbidden", message = "Co-watching progress sync is only available for household profiles." });
+        }
+
+        if (caller.JellyfinUser == null)
+        {
+            return StatusCode(401, new { code = "jellyfin_auth_required", message = "Active Jellyfin user session is required." });
+        }
+
+        var rateKey = "cowatch_sync|" + StreamFlixSessionService.GetRateLimitClientKey(HttpContext) + "|" + caller.JellyfinUser.Id.ToString("N");
+        if (!StreamFlixSessionService.TryConsumeRateWindow(rateKey, 60, TimeSpan.FromMinutes(5), out var retryAfter))
+        {
+            var secs = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
+            Response.Headers["Retry-After"] = secs.ToString(CultureInfo.InvariantCulture);
+            return StatusCode(429, new
+            {
+                code = "rate_limited",
+                errorCode = StreamFlixErrorCodes.RateLimitedGeneric,
+                retryAfterSeconds = secs,
+                message = "Too many co-watch progress updates. Please wait a moment.",
+            });
+        }
+
+        if (request == null
+            || string.IsNullOrWhiteSpace(request.ItemId)
+            || !Guid.TryParse(request.ItemId.Trim(), out var parsedItemId)
+            || parsedItemId == Guid.Empty)
+        {
+            return BadRequest(new { code = "invalid_item_id", message = "A valid media item identifier is required." });
+        }
+
+        if (request.PositionTicks < 0)
+        {
+            return BadRequest(new { code = "invalid_position", message = "Playback position must be non-negative." });
+        }
+
+        var targetIds = (request.TargetProfileIds ?? new List<string>())
+            .Where(id => !string.IsNullOrWhiteSpace(id))
+            .Select(id => id.Trim())
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(8)
+            .ToList();
+        if (targetIds.Count == 0)
+        {
+            return BadRequest(new { code = "invalid_targets", message = "Select at least one household profile to mirror progress to." });
+        }
+
+        var libItem = _libraryManager.GetItemById(parsedItemId);
+        if (libItem == null || !JellyfinCompat.IsCoWatchPlayableItem(libItem))
+        {
+            return NotFound(new { code = "item_not_found", message = "Playable media item was not found." });
+        }
+
+        if (!effectiveAdmin
+            && (!libItem.IsVisible(caller.JellyfinUser)
+                || !JellyfinCompat.IsItemInAllowedLibraries(_libraryManager, caller.JellyfinUser, libItem, sourceProfile?.AllowedLibraryIds)))
+        {
+            return NotFound(new { code = "item_not_found", message = "Playable media item was not found." });
+        }
+
+        // Only trust server-side runtime metadata for 90% completion detection so a client cannot spoof tiny runTimeTicks
+        var authoritativeRunTimeTicks = libItem.RunTimeTicks is > 0 ? libItem.RunTimeTicks : null;
+        var parentSeriesRating = libItem is Episode epItem && epItem.SeriesId != Guid.Empty
+            ? _libraryManager.GetItemById(epItem.SeriesId)?.OfficialRating
+            : null;
+        var itemKidsSafe = JellyfinCompat.IsKidsSafeOfficialRating(libItem.OfficialRating)
+            && JellyfinCompat.IsKidsSafeOfficialRating(parentSeriesRating);
+
+        var nowUtc = DateTime.UtcNow;
+        var processedUserIds = new HashSet<Guid> { caller.JellyfinUser.Id };
+        var syncedCount = 0;
+        var updatedCount = 0;
+
+        foreach (var targetProfileId in targetIds)
+        {
+            var targetProfile = FindProfile(config, targetProfileId);
+            if (targetProfile == null
+                || IsExternalUserProfile(targetProfile)
+                || string.IsNullOrWhiteSpace(targetProfile.JellyfinUserId)
+                || !Guid.TryParse(targetProfile.JellyfinUserId.Trim(), out var targetUserId)
+                || targetUserId == Guid.Empty
+                || !processedUserIds.Add(targetUserId))
+            {
+                continue;
+            }
+
+            var targetUser = _userManager.GetUserById(targetUserId);
+            if (targetUser == null || StreamFlixStartupTask.IsUserDisabledCompat(targetUser))
+            {
+                continue;
+            }
+
+            if (!libItem.IsVisible(targetUser)
+                || !JellyfinCompat.IsItemInAllowedLibraries(_libraryManager, targetUser, libItem, targetProfile.AllowedLibraryIds))
+            {
+                continue;
+            }
+
+            if (targetProfile.IsKids && !itemKidsSafe)
+            {
+                continue;
+            }
+
+            try
+            {
+                var userData = _userDataManager.GetUserData(targetUser, libItem);
+                if (userData == null)
+                {
+                    continue;
+                }
+
+                var (changed, saveReason) = JellyfinCompat.ApplyCoWatchProgressToUserData(
+                    userData,
+                    request.PositionTicks,
+                    authoritativeRunTimeTicks,
+                    request.Completed,
+                    nowUtc);
+                syncedCount++;
+                if (changed)
+                {
+                    JellyfinCompat.SaveUserDataCompat(_userDataManager, targetUser, libItem, userData, saveReason, HttpContext.RequestAborted);
+                    updatedCount++;
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "StreamFlix: skipped co-watch progress mirror for item {ItemId}.", parsedItemId.ToString("N"));
+            }
+        }
+
+        var clampedPos = authoritativeRunTimeTicks is > 0
+            ? Math.Min(request.PositionTicks, authoritativeRunTimeTicks.Value)
+            : request.PositionTicks;
+        var effectiveCompleted = request.Completed
+            || (authoritativeRunTimeTicks is > 0 && clampedPos >= (long)(authoritativeRunTimeTicks.Value * 0.90));
+
+        return Ok(new
+        {
+            syncedCount,
+            updatedCount,
+            completed = effectiveCompleted,
+        });
+    }
+
     private ActionResult? ValidateWatchPartyAccess(
         PluginConfiguration config,
         CallerContext caller,
@@ -607,7 +773,7 @@ public partial class StreamFlixController
         }
         catch (Exception ex)
         {
-            _logger.LogDebug(ex, "StreamFlix: non-fatal lookup skipped for Watch Party item {ItemId}.", itemId);
+            _logger.LogDebug(ex, "StreamFlix: non-fatal lookup skipped for Watch Party item {ItemId}.", parsedId.ToString("N"));
             if (!effectiveAdmin)
             {
                 return (NotFound(new { code = "item_not_found", message = "Media item was not found." }), null, null, null, null, null, null, null);

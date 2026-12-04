@@ -18,18 +18,16 @@ permissions:
 
 env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
-  PLUGIN_VERSION: "1.0.1.0"
-  RELEASE_TAG: "v1.0.0"
+  PLUGIN_VERSION: "1.0.1.1"
+  RELEASE_TAG: "v1.0.1"
   PLUGIN_GUID: "7cc1a505-91f6-4661-b4f9-7eee8be33b19"
   PLUGIN_NAME: "StreamFlix"
   PLUGIN_OVERVIEW: "Netflix-style UI, Household Profiles, Guest Passes & Seerr Requests for Jellyfin"
   PLUGIN_DESCRIPTION: "Transforms Jellyfin Web into StreamFlix: a zero-flash cinema UI with Google/OIDC/QR sign-in, real Jellyfin user profiles with custom photo avatars, Kids Mode with bedtime enforcement, synchronized Watch Together, temporary QR Guest Passes, Skip Intro & Credits, keyless Seerr requests, and a toggleable Custom Client REST API (/StreamFlix/Api/v1)."
   PLUGIN_CHANGELOG: |
-    - **Zero-Flash Cinema UI & Discovery:** In-memory `IStartupFilter` boot curtain with Jellyfin `BaseUrl` subpath support, Brotli/Gzip pre-compressed assets, Billboard Hero with muted trailer previews, Hover Video Previews, `Ctrl+K` Command Palette, Franchise Collection timelines, 4 visual presets, `Standard`/`Large` UI sizes, and 14 UI languages.
-    - **Household Profiles, Custom Photo Avatars & Kids Mode:** Real Jellyfin user mapping with `EnabledFolders` library restriction syncing, magic-byte validated binary avatar storage, PBKDF2-SHA256 (`210k`) profile PINs, server-enforced Kids Bedtime (including Guest Passes), and signed Kids exit tokens.
-    - **Authentication, SSO & Security Hardening:** Server-verified Custom OIDC (`PKCE`), Google OAuth 2.0, Scan-with-Phone QR pairing with explicit confirmation modal, `__Host-` HTTPS handoff cookies, `Cache-Control: no-store` on sensitive endpoints, origin-bound secret protection on OIDC/Seerr saves and backup imports, SSRF socket guards, eviction-proof per-action rate limiters, and SHA-256 + Sigstore release provenance attestations.
-    - **Custom Client REST API (`/StreamFlix/Api/v1`) & Admin Console:** Toggleable 24-endpoint REST API across 6 scopes with opt-in CORS allowlisting, 60-second Guided Setup Wizard, 7-tab Admin Console, 10-Point Health Doctor, Reverse Proxy & `fail2ban` generator, JSON backup/restore, and `SF-*` diagnostics.
-    - **Compatibility & Bug Fixes:** Multi-ABI support for Jellyfin `10.9.x`, `10.10.x`, `10.11.x`, and `12.x` (including native `MediaSegments` across all ABIs), surgical `branding.xml` Custom CSS preservation, Photos hero/runtime handling, and modal/admin/settings alignment fixes.
+    - **Admin Console Loading Fix (All Jellyfin ABIs):** Replaced MSBuild `WriteLinesToFile` assembly with a cross-platform C# build task (`RoslynCodeTaskFactory`) so regex backslashes and scripts in `Configuration/configPage.html` are preserved byte-for-byte on Linux release builds, and added automated build-time verification of the embedded Admin Console script.
+    - **Same-Screen Co-Watching ("Watching on This Screen"):** Added household profile tagging inside Watch Together so viewers sharing one screen can mirror live playback progress and watched completion to tagged household profiles while enforcing per-profile library visibility, Kids rating rules, and idempotent play counts across Jellyfin `10.9`, `10.10`, `10.11`, and `12.x`.
+    - **Seerr Search Card & Security Hardening:** Fixed narrow/compact Seerr search card hover CTA alignment and text truncation, switched OIDC and Guest Pass return redirects to `LocalRedirect`, sanitized control characters in log arguments, and masked first-claim email logging.
 
 jobs:
   build-and-publish:
@@ -47,6 +45,11 @@ jobs:
             8.0.x
             9.0.x
             10.0.x
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
+        with:
+          node-version: '24'
 
       - name: Build & Package Plugin (Jellyfin 10.9/10.10, 10.11, 12.x)
         run: |
@@ -84,6 +87,9 @@ jobs:
           build_target jf12   "12.0.0.0"  "12.0.0"
           build_target jf1011 "10.11.0.0" "10.11.0"
           build_target jf109  "10.9.0.0"  "10.9.0"
+
+          dotnet test Jellyfin.Plugin.StreamFlix.Tests/Jellyfin.Plugin.StreamFlix.Tests.csproj -c Release -p:JellyfinTarget=jf12
+          node tests/smoke-ui-state.mjs
 
           (cd dist && sha256sum \
             "Jellyfin.Plugin.StreamFlix_${PLUGIN_VERSION}_12.0.0.zip" \

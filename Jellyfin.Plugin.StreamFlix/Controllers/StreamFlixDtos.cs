@@ -799,3 +799,24 @@ public class DeleteWatchPartyRoomRequest
     [JsonPropertyName("profileId")]
     public string? ProfileId { get; set; }
 }
+
+public class SyncCoWatchProgressRequest
+{
+    [JsonPropertyName("itemId")]
+    public string ItemId { get; set; } = string.Empty;
+
+    [JsonPropertyName("sourceProfileId")]
+    public string? SourceProfileId { get; set; }
+
+    [JsonPropertyName("targetProfileIds")]
+    public List<string>? TargetProfileIds { get; set; }
+
+    [JsonPropertyName("positionTicks")]
+    public long PositionTicks { get; set; }
+
+    [JsonPropertyName("runTimeTicks")]
+    public long? RunTimeTicks { get; set; }
+
+    [JsonPropertyName("completed")]
+    public bool Completed { get; set; }
+}

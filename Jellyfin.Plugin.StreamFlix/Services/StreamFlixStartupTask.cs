@@ -289,12 +289,12 @@ public class StreamFlixStartupTask : IScheduledTask
         }
         catch (TargetInvocationException tie)
         {
-            logger?.LogDebug(tie.InnerException ?? tie, "StreamFlix: Jellyfin credential verification failed for '{Username}'.", username);
+            logger?.LogDebug(tie.InnerException ?? tie, "StreamFlix: Jellyfin credential verification failed for '{Username}'.", StreamFlixSessionService.SanitizeForLog(username));
             return null;
         }
         catch (Exception ex)
         {
-            logger?.LogDebug(ex, "StreamFlix: Jellyfin credential verification failed for '{Username}'.", username);
+            logger?.LogDebug(ex, "StreamFlix: Jellyfin credential verification failed for '{Username}'.", StreamFlixSessionService.SanitizeForLog(username));
             return null;
         }
     }

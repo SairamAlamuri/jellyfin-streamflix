@@ -1535,6 +1535,9 @@
             if (activated.isKids && typeof leaveWatchPartyRoom === 'function' && typeof watchPartyState !== 'undefined' && watchPartyState.activeGroup) {
                 leaveWatchPartyRoom();
             }
+            if (typeof sanitizeCoWatchForActiveProfile === 'function') {
+                sanitizeCoWatchForActiveProfile();
+            }
             state.kidsWorld = 'all';
             ensureHeaderWidgets();
             if (typeof applyVisualPresetAndDensity === 'function') {

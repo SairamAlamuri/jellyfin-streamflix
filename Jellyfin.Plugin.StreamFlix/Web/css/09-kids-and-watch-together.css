@@ -287,6 +287,16 @@ button.headerSyncButton {
     font-weight: 800;
     line-height: 1;
 }
+.streamflix-header-watchparty.is-cowatch {
+    background: rgba(56, 189, 248, 0.18);
+    border-color: rgba(56, 189, 248, 0.48);
+    color: #bae6fd;
+}
+.streamflix-header-watchparty.is-cowatch svg {
+    width: 12px;
+    height: 12px;
+    flex-shrink: 0;
+}
 .bfx-wp-pulse-dot {
     width: 7px;
     height: 7px;
@@ -316,6 +326,10 @@ button.headerSyncButton {
     background: #34d399;
     border: 1.5px solid #121216;
     box-shadow: 0 0 8px rgba(52, 211, 153, 0.8);
+}
+.bfx-dock-wp-dot.is-cowatch {
+    background: #38bdf8;
+    box-shadow: 0 0 8px rgba(56, 189, 248, 0.8);
 }
 
 /* Account Menu Non-Truncating Layout, Watch Together Row & Media Detail Modal Button */
@@ -357,6 +371,11 @@ button.headerSyncButton {
     line-height: 1;
     flex-shrink: 0;
 }
+.bfx-dd-wp-live-pill.is-cowatch {
+    background: rgba(56, 189, 248, 0.18);
+    border-color: rgba(56, 189, 248, 0.44);
+    color: #bae6fd;
+}
 #streamflix-modal-watchparty-btn.is-live {
     background: rgba(16, 185, 129, 0.24) !important;
     border-color: rgba(52, 211, 153, 0.6) !important;
@@ -369,6 +388,9 @@ button.headerSyncButton {
 }
 .streamflix-osd-watchparty-btn.is-live {
     color: #34d399 !important;
+}
+.streamflix-osd-watchparty-btn.is-live.is-cowatch {
+    color: #38bdf8 !important;
 }
 .bfx-osd-wp-badge {
     position: absolute;
@@ -385,6 +407,10 @@ button.headerSyncButton {
     line-height: 15px;
     text-align: center;
     box-sizing: border-box;
+}
+.streamflix-osd-watchparty-btn.is-cowatch .bfx-osd-wp-badge {
+    background: #38bdf8;
+    color: #082f49;
 }
 
 /* Watch Together Modal — Elevated Cinema Lounge & Live Room Deck */
@@ -494,6 +520,9 @@ button.headerSyncButton {
 }
 .bfx-wp-head-kicker.is-live {
     color: #6ee7b7;
+}
+.bfx-wp-head-kicker.is-cowatch {
+    color: #7dd3fc;
 }
 .bfx-wp-main-title {
     margin: 0;
@@ -1309,6 +1338,218 @@ button.headerSyncButton {
     .bfx-wp-lobby-ready > button {
         flex: 1 1 auto;
         width: 100%;
+    }
+}
+
+/* Same-Screen Co-Watching ("Watching on This Screen") Profile Tagging Card */
+.bfx-cowatch-card {
+    padding: 14px 16px;
+    border-radius: 16px;
+    background: rgba(255, 255, 255, 0.032);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    margin-bottom: 12px;
+    transition: border-color 0.16s ease, background 0.16s ease;
+}
+.bfx-wp-active-card + .bfx-cowatch-card {
+    margin-top: 12px;
+    margin-bottom: 0;
+}
+.bfx-cowatch-card.is-active {
+    background: linear-gradient(180deg, rgba(56, 189, 248, 0.09) 0%, rgba(255, 255, 255, 0.028) 100%);
+    border-color: rgba(56, 189, 248, 0.36);
+}
+.bfx-cowatch-head {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 11px;
+}
+.bfx-cowatch-head-copy {
+    min-width: 0;
+    flex: 1 1 auto;
+}
+.bfx-cowatch-title-row {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    font-size: 13.5px;
+    font-weight: 800;
+    color: #f8fafc;
+}
+.bfx-cowatch-title-row svg {
+    width: 15px;
+    height: 15px;
+    color: #38bdf8;
+    flex-shrink: 0;
+}
+.bfx-cowatch-sub {
+    margin-top: 3px;
+    font-size: 12px;
+    line-height: 1.38;
+    color: #94a3b8;
+}
+.bfx-cowatch-actions {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    flex-shrink: 0;
+}
+.bfx-cowatch-count-pill {
+    display: inline-flex;
+    align-items: center;
+    height: 26px;
+    padding: 0 9px;
+    border-radius: 999px;
+    background: rgba(56, 189, 248, 0.18);
+    border: 1px solid rgba(56, 189, 248, 0.42);
+    color: #bae6fd;
+    font-size: 11px;
+    font-weight: 800;
+    white-space: nowrap;
+}
+.bfx-cowatch-clear-btn {
+    height: 26px !important;
+    padding: 0 10px !important;
+    border-radius: 8px !important;
+    font-size: 11.5px !important;
+    font-weight: 700 !important;
+}
+.bfx-cowatch-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+}
+.bfx-cowatch-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-height: 38px;
+    padding: 5px 12px 5px 6px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.05);
+    color: #e2e8f0;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    max-width: 100%;
+    transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+    box-sizing: border-box;
+    -webkit-appearance: none;
+    appearance: none;
+    margin: 0;
+}
+.bfx-cowatch-chip:hover {
+    background: rgba(255, 255, 255, 0.11);
+    border-color: rgba(255, 255, 255, 0.28);
+    color: #ffffff;
+}
+.bfx-cowatch-chip:focus-visible {
+    outline: 2px solid #38bdf8;
+    outline-offset: 2px;
+}
+.bfx-cowatch-chip.is-selected {
+    background: rgba(56, 189, 248, 0.18);
+    border-color: rgba(56, 189, 248, 0.62);
+    color: #ffffff;
+    box-shadow: 0 4px 14px rgba(14, 165, 233, 0.22);
+}
+.bfx-cowatch-av {
+    position: relative;
+    overflow: hidden;
+    width: 24px;
+    height: 24px;
+    border-radius: 50%;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    color: #ffffff;
+    flex-shrink: 0;
+}
+.bfx-cowatch-name {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    max-width: 140px;
+}
+.bfx-cowatch-kids-tag {
+    padding: 1px 6px;
+    border-radius: 999px;
+    background: rgba(251, 191, 36, 0.18);
+    border: 1px solid rgba(251, 191, 36, 0.36);
+    color: #fde68a;
+    font-size: 10px;
+    font-weight: 800;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    flex-shrink: 0;
+}
+.bfx-cowatch-check {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #38bdf8;
+    color: #082f49;
+    flex-shrink: 0;
+}
+.bfx-cowatch-check svg {
+    width: 11px;
+    height: 11px;
+    stroke-width: 3;
+}
+.bfx-cowatch-note {
+    margin-top: 10px;
+    padding-top: 9px;
+    border-top: 1px solid rgba(56, 189, 248, 0.2);
+    font-size: 12px;
+    line-height: 1.4;
+    color: #bae6fd;
+}
+.bfx-cowatch-note strong {
+    color: #ffffff;
+}
+html.bfx-no-flex-gap .bfx-cowatch-chips > .bfx-cowatch-chip {
+    margin: 0 8px 8px 0;
+}
+html.bfx-no-flex-gap .bfx-cowatch-chip > * + * {
+    margin-left: 7px;
+}
+html.bfx-no-flex-gap .bfx-cowatch-head > * + * {
+    margin-left: 10px;
+}
+html.bfx-no-flex-gap .bfx-cowatch-title-row > * + *,
+html.bfx-no-flex-gap .bfx-cowatch-actions > * + * {
+    margin-left: 7px;
+}
+body.bfx-tv-mode .bfx-cowatch-chip {
+    min-height: 44px;
+    padding: 6px 15px 6px 8px;
+    font-size: 14.5px;
+}
+body.bfx-tv-mode .bfx-cowatch-chip:focus,
+body.bfx-dpad-nav .bfx-cowatch-chip:focus {
+    outline: 3px solid #38bdf8;
+    outline-offset: 2px;
+}
+@media (max-width: 640px) {
+    .bfx-cowatch-head {
+        flex-direction: column;
+        align-items: flex-start;
+    }
+    .bfx-cowatch-actions {
+        width: 100%;
+        justify-content: space-between;
+    }
+    html.bfx-no-flex-gap .bfx-cowatch-head > * + * {
+        margin-left: 0;
+        margin-top: 10px;
     }
 }
 

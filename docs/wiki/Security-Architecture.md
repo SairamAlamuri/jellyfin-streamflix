@@ -35,7 +35,7 @@ StreamFlix is engineered around a **defense-in-depth, zero-trust security model*
 
 - **Dual-Key Rate Limiters:** Login, PIN verification, Guest Pass redemption, OIDC/QR polling, and Custom Client API routes enforce independent sliding-window counters per **client IP** and per **target profile ID** (preventing both single-IP credential stuffing and distributed botnet PIN guessing against one profile).
 - **One-Time Cryptographic Relay Secrets:** Scan-with-Phone QR pairing (`/Auth/DeviceCode/*`) and Native OIDC PKCE relays (`/Auth/Oidc/*`) require a 256-bit `pollSecret` known only to the initiating device, expire automatically in minutes, and wipe the secret from memory on first claim.
-- **Nginx-Safe `fail2ban` Audit Logging:** Failed logins, invalid PINs, and rejected Guest Passes emit structured warning lines (`StreamFlix AuthFailure: reason=... ip=<realClientIp>`) so `fail2ban` jails can ban offending WAN IPs cleanly behind Nginx, Caddy, or Traefik.
+- **Nginx-Safe `fail2ban` Audit Logging:** Failed logins, invalid PINs, and rejected Guest Passes emit Jellyfin-native denial lines (`Authentication request for "<name>" has been denied (IP: "<realClientIp>").`) so `fail2ban` jails can ban offending WAN IPs cleanly behind Nginx, Caddy, or Traefik.
 
 ---
 

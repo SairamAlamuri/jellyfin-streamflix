@@ -727,47 +727,9 @@ public partial class StreamFlixController
             }
         }
 
-        // On Jellyfin 10.11+ / 12.x, also invoke IDeviceManager.DeleteDevice(entity) if available
-        if (entitiesToDelete.Count > 0)
+        if (await TryDeleteDeviceEntitiesAsync(entitiesToDelete, "single-device revoke").ConfigureAwait(false))
         {
-            try
-            {
-                var dm = HttpContext.RequestServices.GetService(typeof(MediaBrowser.Controller.Devices.IDeviceManager));
-                if (dm != null)
-                {
-                    var deleteMethod = dm.GetType().GetMethods()
-                        .FirstOrDefault(m => string.Equals(m.Name, "DeleteDevice", StringComparison.Ordinal) && m.GetParameters().Length == 1);
-                    if (deleteMethod != null)
-                    {
-                        var expectedType = deleteMethod.GetParameters()[0].ParameterType;
-                        foreach (var entity in entitiesToDelete)
-                        {
-                            if (!expectedType.IsInstanceOfType(entity))
-                            {
-                                continue;
-                            }
-
-                            try
-                            {
-                                var delRes = deleteMethod.Invoke(dm, new[] { entity });
-                                if (delRes is Task delTask)
-                                {
-                                    await delTask.ConfigureAwait(false);
-                                }
-
-                                revokedCount = Math.Max(1, revokedCount);
-                            }
-                            catch
-                            {
-                            }
-                        }
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogDebug(ex, "StreamFlix: non-fatal error invoking DeleteDevice during single-device revoke.");
-            }
+            revokedCount = Math.Max(1, revokedCount);
         }
 
         if (targetDeviceId.StartsWith("streamflix-guest-", StringComparison.OrdinalIgnoreCase) && tokensToRevoke.Count > 0)
@@ -787,6 +749,53 @@ public partial class StreamFlixController
         }
 
         return (revokedCount, wasCurrent);
+    }
+
+    /// <summary>
+    /// On Jellyfin 10.11+ / 12.x, deletes persisted device rows via <c>IDeviceManager.DeleteDevice(entity)</c> when
+    /// available (reflection keeps all 3 ABIs compatible). Returns true when at least one row was deleted.
+    /// </summary>
+    private async Task<bool> TryDeleteDeviceEntitiesAsync(IReadOnlyCollection<object> entities, string context)
+    {
+        if (entities.Count == 0 || HttpContext?.RequestServices == null)
+        {
+            return false;
+        }
+
+        var deleted = false;
+        try
+        {
+            var dm = HttpContext.RequestServices.GetService(typeof(MediaBrowser.Controller.Devices.IDeviceManager));
+            var deleteMethod = dm?.GetType().GetMethods()
+                .FirstOrDefault(m => string.Equals(m.Name, "DeleteDevice", StringComparison.Ordinal) && m.GetParameters().Length == 1);
+            if (dm == null || deleteMethod == null)
+            {
+                return false;
+            }
+
+            var expectedType = deleteMethod.GetParameters()[0].ParameterType;
+            foreach (var entity in entities.Where(expectedType.IsInstanceOfType))
+            {
+                try
+                {
+                    if (deleteMethod.Invoke(dm, new[] { entity }) is Task delTask)
+                    {
+                        await delTask.ConfigureAwait(false);
+                    }
+
+                    deleted = true;
+                }
+                catch
+                {
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "StreamFlix: non-fatal error invoking DeleteDevice during {Context}.", context);
+        }
+
+        return deleted;
     }
 
     private async Task<List<object>> GetPersistedJellyfinDevicesAsync()

@@ -35,17 +35,19 @@ You can enable any combination of sign-in methods in **Dashboard → StreamFlix 
 
 1. Open [Google Cloud Console → Credentials](https://console.cloud.google.com/apis/credentials) and create an **OAuth 2.0 Web Application** client.
 2. Add your exact HTTPS server origin (e.g. `https://cinema.example.com`) under **Authorized JavaScript origins**.
-3. Add the exact callback URL shown in StreamFlix Admin Settings under **Authorized redirect URIs**:
+3. Add both redirect URIs shown in StreamFlix Admin Settings under **Authorized redirect URIs**:
    ```text
-   https://cinema.example.com/StreamFlix/Google/Callback
+   https://cinema.example.com/web/
+   https://cinema.example.com/web/index.html
    ```
+   *(Under a subpath such as `/jellyfin`, copy `https://cinema.example.com/jellyfin/web/` and `https://cinema.example.com/jellyfin/web/index.html` exactly as displayed.)*
 4. Paste the **Client ID** (and optional **Client Secret** for TV/Desktop redirect flows) into **Sign-In & SSO**, add your family's Gmail addresses to **Approved Google Accounts**, and save.
 
 ---
 
 ## 4. Household vs. External Profiles & Account Locks
 
-Each StreamFlix profile can be configured in **Manage Profiles** (`Access & Kids` tab):
+Each StreamFlix profile can be configured in **Manage Profiles** (`Access & Parental` and `Account & Playback` tabs):
 
 - **Household Profile (Default):** Appears on the shared living-room **Who's Watching?** picker. Can optionally be protected with a **4–8 digit PIN** and/or **Account Lock** (`Google`, `OIDC`, or `Jellyfin`).
 - **External-Only Profile:** Hidden from shared household pickers; appears **only** when that exact external friend/family member signs in with their locked SSO/Jellyfin identity.

@@ -9,6 +9,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 using System.Threading;
+using System.Xml;
 using System.Xml.Linq;
 using Jellyfin.Plugin.StreamFlix.Configuration;
 using MediaBrowser.Common.Configuration;
@@ -29,8 +30,6 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     public const string EndComment = "<!-- END StreamFlix Plugin -->";
     public const string HeadStartComment = "<!-- BEGIN StreamFlix Boot Cloak -->";
     public const string HeadEndComment = "<!-- END StreamFlix Boot Cloak -->";
-    public const string BrandingCssStartMarker = "/* STREAMFLIX-BEGIN */";
-    public const string BrandingCssEndMarker = "/* STREAMFLIX-END */";
 
     public sealed record EmbeddedAssetBundle(
         string Text,
@@ -119,6 +118,23 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 
     private static readonly Regex SafeProfileIdFileRegex = new(@"^[a-zA-Z0-9_\-]{1,64}$", RegexOptions.Compiled, TimeSpan.FromMilliseconds(100));
     private static readonly Regex SafeSubpathPrefixRegex = new(@"^/[A-Za-z0-9._/\-]+$", RegexOptions.Compiled, TimeSpan.FromMilliseconds(100));
+    private static readonly Regex DelimitedBrandingCssRegex = new(
+        @"(?:/\*\s*STREAMFLIX-BEGIN\s*\*/[\s\S]*?/\*\s*STREAMFLIX-END\s*\*/|/\*\s*STREAMFLIX_CUSTOM_CSS_START\s*\*/[\s\S]*?/\*\s*STREAMFLIX_CUSTOM_CSS_END\s*\*/|/\*\s*BEGIN\s+StreamFlix\b[^*]*\*/[\s\S]*?/\*\s*END\s+StreamFlix\b[^*]*\*/)\s*",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Compiled,
+        TimeSpan.FromMilliseconds(250));
+    private static readonly XmlReaderSettings SafeXmlReaderSettings = new()
+    {
+        DtdProcessing = DtdProcessing.Prohibit,
+        XmlResolver = null,
+    };
+    private static readonly Regex LegacyIndexBodyCleanupRegex = new(
+        $"{Regex.Escape(StartComment)}[\\s\\S]*?{Regex.Escape(EndComment)}\\s*",
+        RegexOptions.Multiline | RegexOptions.Compiled,
+        TimeSpan.FromMilliseconds(250));
+    private static readonly Regex LegacyIndexHeadCleanupRegex = new(
+        $"{Regex.Escape(HeadStartComment)}[\\s\\S]*?{Regex.Escape(HeadEndComment)}\\s*",
+        RegexOptions.Multiline | RegexOptions.Compiled,
+        TimeSpan.FromMilliseconds(250));
 
     public static bool IsSafeProfileId(string? rawId)
     {
@@ -640,7 +656,13 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
                 // Fall through to tolerant XDocument element-by-element recovery
             }
 
-            var doc = XDocument.Load(bakPath);
+            XDocument doc;
+            using (var stream = File.OpenRead(bakPath))
+            using (var reader = XmlReader.Create(stream, SafeXmlReaderSettings))
+            {
+                doc = XDocument.Load(reader);
+            }
+
             var root = doc.Root;
             if (root == null)
             {
@@ -1189,11 +1211,6 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
 
     public static EmbeddedAssetBundle GetEmbeddedStylesheetBundle() => EmbeddedStylesheet.Value;
 
-    public static (byte[] Bytes, string ETag) GetEmbeddedStylesheetAsset() =>
-        (EmbeddedStylesheet.Value.Bytes, EmbeddedStylesheet.Value.ETag);
-
-    public static string GetEmbeddedScriptContent() => EmbeddedScript.Value.Text;
-
     public static EmbeddedAssetBundle GetEmbeddedScriptBundle() => EmbeddedScript.Value;
 
     public static EmbeddedAssetBundle GetEmbeddedConfigPageBundle() => EmbeddedConfigPage.Value;
@@ -1296,6 +1313,96 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         }
     }
 
+    // A selector from the FINAL rule of every legacy bundle StreamFlix ever injected into CustomCss (v0.5 – v0.9.2.6),
+    // so the max LastIndexOf always lands in the bundle's last rule. Several also repeat throughout the bundle,
+    // which is why anchoring on the first hit used to leave most of it behind (#43).
+    private static readonly string[] LegacyStylesheetEndAnchors =
+    {
+        ".bfx-bedtime-actions",
+        ".bfx-kids-world-chip",
+        "#streamflix-toast-host",
+        "#streamflix-osd-upnext",
+        ".bfx-prefs-feature-card",
+        ".bfx-gp-code-label",
+        ".bfx-gp-spot-meta",
+        ".bfx-mn-key-hint",
+        ".streamflix-surprise-btn",
+        ".streamflix-hero-arrow .bfx-icon",
+    };
+
+    internal static int FindLegacyStylesheetEndIndex(string css, int startIdx)
+    {
+        var anchorIdx = LegacyStylesheetEndAnchors.Max(a => css.LastIndexOf(a, StringComparison.OrdinalIgnoreCase));
+        if (anchorIdx < startIdx)
+        {
+            return -1;
+        }
+
+        var depth = 0;
+        var inComment = false;
+        var quote = '\0';
+        for (var i = startIdx; i < css.Length; i++)
+        {
+            var ch = css[i];
+            if (inComment)
+            {
+                if (ch == '*' && i + 1 < css.Length && css[i + 1] == '/')
+                {
+                    inComment = false;
+                    i++;
+                }
+
+                continue;
+            }
+
+            if (quote != '\0')
+            {
+                if (ch == '\\' && i + 1 < css.Length)
+                {
+                    i++;
+                }
+                else if (ch == quote)
+                {
+                    quote = '\0';
+                }
+
+                continue;
+            }
+
+            if (ch == '/' && i + 1 < css.Length && css[i + 1] == '*')
+            {
+                inComment = true;
+                i++;
+                continue;
+            }
+
+            if (ch == '"' || ch == '\'')
+            {
+                quote = ch;
+                continue;
+            }
+
+            if (ch == '{')
+            {
+                depth++;
+            }
+            else if (ch == '}')
+            {
+                if (depth > 0)
+                {
+                    depth--;
+                }
+
+                if (depth == 0 && i > anchorIdx)
+                {
+                    return i + 1;
+                }
+            }
+        }
+
+        return -1;
+    }
+
     public static string StripStreamFlixBrandingCssBlocks(string? customCss, out bool removedStreamFlixCss)
     {
         removedStreamFlixCss = false;
@@ -1307,11 +1414,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         var working = customCss;
 
         // 1. Remove explicit /* STREAMFLIX-BEGIN */ ... /* STREAMFLIX-END */ or /* BEGIN StreamFlix ... */ blocks only
-        var delimitedBlockRegex = new Regex(
-            @"(?:/\*\s*STREAMFLIX-BEGIN\s*\*/[\s\S]*?/\*\s*STREAMFLIX-END\s*\*/|/\*\s*BEGIN\s+StreamFlix\b[^*]*\*/[\s\S]*?/\*\s*END\s+StreamFlix\b[^*]*\*/)\s*",
-            RegexOptions.IgnoreCase | RegexOptions.CultureInvariant,
-            TimeSpan.FromMilliseconds(250));
-        var afterDelimited = delimitedBlockRegex.Replace(working, string.Empty);
+        var afterDelimited = DelimitedBrandingCssRegex.Replace(working, string.Empty);
         if (!string.Equals(afterDelimited, working, StringComparison.Ordinal))
         {
             working = afterDelimited;
@@ -1323,20 +1426,27 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         if (working.IndexOf("Inspired by Automationxperts/jellyflix", StringComparison.OrdinalIgnoreCase) >= 0
             && working.IndexOf("#streamflix-overlay-root", StringComparison.OrdinalIgnoreCase) >= 0)
         {
-            var currentEmbedded = GetEmbeddedStylesheetContent();
-            if (!string.IsNullOrWhiteSpace(currentEmbedded)
-                && working.IndexOf(currentEmbedded, StringComparison.Ordinal) >= 0)
+            var normalizedWorking = working.Replace("\r\n", "\n", StringComparison.Ordinal);
+            var normalizedEmbedded = GetEmbeddedStylesheetContent().Replace("\r\n", "\n", StringComparison.Ordinal).Trim();
+            var exactIdx = !string.IsNullOrWhiteSpace(normalizedEmbedded)
+                ? normalizedWorking.IndexOf(normalizedEmbedded, StringComparison.Ordinal)
+                : -1;
+            if (exactIdx >= 0)
             {
-                working = working.Replace(currentEmbedded, string.Empty, StringComparison.Ordinal);
+                working = normalizedWorking.Remove(exactIdx, normalizedEmbedded.Length);
                 removedStreamFlixCss = true;
             }
             else
             {
-                var headerIdx = working.IndexOf("/* ===", StringComparison.Ordinal);
-                if (headerIdx >= 0 && headerIdx <= 32 && string.IsNullOrWhiteSpace(working.Substring(0, headerIdx)))
+                var headerIdx = normalizedWorking.IndexOf("/* ===", StringComparison.Ordinal);
+                if (headerIdx >= 0 && headerIdx <= 32 && string.IsNullOrWhiteSpace(normalizedWorking.Substring(0, headerIdx)))
                 {
-                    working = string.Empty;
-                    removedStreamFlixCss = true;
+                    var endIdx = FindLegacyStylesheetEndIndex(normalizedWorking, headerIdx);
+                    if (endIdx > headerIdx)
+                    {
+                        working = normalizedWorking.Remove(headerIdx, endIdx - headerIdx);
+                        removedStreamFlixCss = true;
+                    }
                 }
             }
         }
@@ -1358,7 +1468,17 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
             return false;
         }
 
-        var doc = XDocument.Parse(xml, LoadOptions.PreserveWhitespace);
+        XDocument doc;
+        try
+        {
+            using var reader = XmlReader.Create(new StringReader(xml), SafeXmlReaderSettings);
+            doc = XDocument.Load(reader, LoadOptions.PreserveWhitespace);
+        }
+        catch (XmlException)
+        {
+            return false;
+        }
+
         var customCssEl = doc.Root?.Elements()
             .FirstOrDefault(e => string.Equals(e.Name.LocalName, "CustomCss", StringComparison.OrdinalIgnoreCase));
         if (customCssEl == null || string.IsNullOrEmpty(customCssEl.Value))
@@ -1367,7 +1487,17 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         }
 
         var rawCss = customCssEl.Value;
-        var strippedCss = StripStreamFlixBrandingCssBlocks(rawCss, out var removed);
+        string strippedCss;
+        bool removed;
+        try
+        {
+            strippedCss = StripStreamFlixBrandingCssBlocks(rawCss, out removed);
+        }
+        catch (RegexMatchTimeoutException)
+        {
+            return false;
+        }
+
         if (!removed)
         {
             return false;
@@ -1392,6 +1522,15 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         sb.Append(doc.ToString(SaveOptions.DisableFormatting));
         cleanedXml = sb.ToString();
         return !string.Equals(xml, cleanedXml, StringComparison.Ordinal);
+    }
+
+    private static bool TryStripLegacyIndexHtmlBlocks(string content, out string cleaned)
+    {
+        cleaned = LegacyIndexHeadCleanupRegex.Replace(
+            LegacyIndexBodyCleanupRegex.Replace(content, string.Empty),
+            string.Empty);
+        return !string.Equals(content, cleaned, StringComparison.Ordinal)
+            && cleaned.Contains("</html>", StringComparison.OrdinalIgnoreCase);
     }
 
     public void CleanConflictingBrandingCssIfPresent()
@@ -1441,19 +1580,11 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
             try
             {
                 var indexPath = IndexHtmlPath;
-                if (File.Exists(indexPath))
+                if (File.Exists(indexPath)
+                    && TryStripLegacyIndexHtmlBlocks(File.ReadAllText(indexPath), out var cleaned))
                 {
-                    var content = File.ReadAllText(indexPath);
-                    var bodyCleanupRegex = new Regex($"{Regex.Escape(StartComment)}[\\s\\S]*?{Regex.Escape(EndComment)}\\s*", RegexOptions.Multiline, TimeSpan.FromMilliseconds(250));
-                    var headCleanupRegex = new Regex($"{Regex.Escape(HeadStartComment)}[\\s\\S]*?{Regex.Escape(HeadEndComment)}\\s*", RegexOptions.Multiline, TimeSpan.FromMilliseconds(250));
-                    var cleaned = bodyCleanupRegex.Replace(content, string.Empty);
-                    cleaned = headCleanupRegex.Replace(cleaned, string.Empty);
-                    if (!string.Equals(content, cleaned, StringComparison.Ordinal)
-                        && cleaned.Contains("</html>", StringComparison.OrdinalIgnoreCase))
-                    {
-                        WriteFileAtomically(indexPath, cleaned);
-                        _logger.LogInformation("StreamFlix: removed legacy on-disk block from {Path} atomically (using clean in-memory IStartupFilter injection).", indexPath);
-                    }
+                    WriteFileAtomically(indexPath, cleaned);
+                    _logger.LogInformation("StreamFlix: removed legacy on-disk block from {Path} atomically (using clean in-memory IStartupFilter injection).", indexPath);
                 }
             }
             catch (Exception ex)
@@ -1472,16 +1603,10 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
         try
         {
             var indexPath = IndexHtmlPath;
-            if (File.Exists(indexPath))
+            if (File.Exists(indexPath)
+                && TryStripLegacyIndexHtmlBlocks(File.ReadAllText(indexPath), out var cleanedIndex))
             {
-                var content = File.ReadAllText(indexPath);
-                var cleanupRegex = new Regex($"{Regex.Escape(StartComment)}[\\s\\S]*?{Regex.Escape(EndComment)}\\s*", RegexOptions.Multiline, TimeSpan.FromMilliseconds(250));
-                var headCleanupRegex = new Regex($"{Regex.Escape(HeadStartComment)}[\\s\\S]*?{Regex.Escape(HeadEndComment)}\\s*", RegexOptions.Multiline, TimeSpan.FromMilliseconds(250));
-                var cleanedIndex = headCleanupRegex.Replace(cleanupRegex.Replace(content, string.Empty), string.Empty);
-                if (!string.Equals(content, cleanedIndex, StringComparison.Ordinal))
-                {
-                    WriteFileAtomicallyDurable(indexPath, cleanedIndex);
-                }
+                WriteFileAtomicallyDurable(indexPath, cleanedIndex);
             }
 
             CleanConflictingBrandingCssIfPresent();

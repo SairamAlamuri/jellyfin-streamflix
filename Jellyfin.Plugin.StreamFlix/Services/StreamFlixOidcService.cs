@@ -1331,7 +1331,7 @@ public static class StreamFlixOidcService
         foreach (var rawIp in addrs)
         {
             var ip = rawIp.IsIPv4MappedToIPv6 ? rawIp.MapToIPv4() : rawIp;
-            if (IsForbiddenMetadataOrUnspecifiedIp(ip))
+            if (StreamFlixSessionService.IsBlockedLinkLocalOrMetadataIp(ip))
             {
                 throw new InvalidOperationException("Target address is blocked by SSRF security policy.");
             }
@@ -1346,40 +1346,6 @@ public static class StreamFlixOidcService
         {
             throw new InvalidOperationException("Plain HTTP is only permitted for localhost or private LAN OIDC providers; external providers must use https://.");
         }
-    }
-
-    private static bool IsForbiddenMetadataOrUnspecifiedIp(IPAddress ip)
-    {
-        if (ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any) || ip.Equals(IPAddress.Broadcast))
-        {
-            return true;
-        }
-
-        if (ip.AddressFamily == AddressFamily.InterNetwork)
-        {
-            var b = ip.GetAddressBytes();
-            // Block 0.0.0.0/8, 169.254.0.0/16 (AWS/GCP/Azure IMDS), and 100.100.100.200 (Alibaba IMDS)
-            if (b[0] == 0 || (b[0] == 169 && b[1] == 254) || (b[0] == 100 && b[1] == 100 && b[2] == 100 && b[3] == 200))
-            {
-                return true;
-            }
-        }
-        else if (ip.AddressFamily == AddressFamily.InterNetworkV6)
-        {
-            if (ip.IsIPv6LinkLocal || ip.IsIPv6Multicast)
-            {
-                return true;
-            }
-
-            var b = ip.GetAddressBytes();
-            // Block fd00:ec2::254 (AWS IPv6 IMDS)
-            if (b[0] == 0xfd && b[1] == 0x00 && b[2] == 0x0e && b[3] == 0xc2)
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private static bool IsLoopbackOrRfc1918(IPAddress ip)

@@ -316,19 +316,6 @@ public class StreamFlixStartupFilter : IStartupFilter
         return html;
     }
 
-    private static bool IsBrandingCssRequest(string? path)
-    {
-        if (string.IsNullOrEmpty(path))
-        {
-            return false;
-        }
-
-        var trimmed = path.TrimEnd('/');
-        return trimmed.EndsWith("/Branding/Css", StringComparison.OrdinalIgnoreCase)
-            || trimmed.EndsWith("/Branding/Css.css", StringComparison.OrdinalIgnoreCase)
-            || string.Equals(trimmed, "/Branding/Css", StringComparison.OrdinalIgnoreCase);
-    }
-
     private static bool IsIndexRequest(string? path)
     {
         if (string.IsNullOrEmpty(path))

@@ -778,7 +778,9 @@
             });
             return;
         }
-        var leavingKids = typeof isKidsProfileActive === 'function' && isKidsProfileActive() && !profile.isKids;
+        // Leaving Kids mode includes hopping to a Kids profile without an exit lock (server enforces the same rule)
+        var leavingKids = typeof isKidsProfileActive === 'function' && isKidsProfileActive()
+            && (!profile.isKids || (profile.kidsExitPinRequired === false && state.activeProfile.kidsExitPinRequired !== false));
         if (profile.hasPin) {
             openPinUnlockModal(profile, '', leavingKids ? {
                 exitingKidsProfileId: state.activeProfile.id,
@@ -812,7 +814,7 @@
 
     function handleActivationError(profile, err) {
         var code = err && err.code;
-        if (code === 'kids_exit_pin_required' || code === 'kids_exit_pin_invalid') {
+        if (code === 'kids_exit_pin_required' || code === 'kids_exit_pin_invalid' || code === 'adult_pin_required') {
             if (typeof clearKidsExitSession === 'function') {
                 clearKidsExitSession();
             }

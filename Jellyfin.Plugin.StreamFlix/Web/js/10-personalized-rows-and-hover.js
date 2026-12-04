@@ -4,9 +4,14 @@
        ---------------------------------------------------------------------- */
     var PERSONAL_ROWS_TTL_MS = 10 * 60 * 1000;
 
+    // Scoped per Jellyfin user AND StreamFlix profile so a Kids profile sharing an adult account never sees adult rows
+    function getPersonalRowsKey(userId) {
+        return userId ? normalizeGuid(userId) + ':' + ((state.activeProfile && state.activeProfile.id) || 'default') : '';
+    }
+
     function getPersonalRows() {
-        var auth = getJellyfinAuthContext();
-        var entry = auth.userId ? state.personalRowsByUser[auth.userId] : null;
+        var key = getPersonalRowsKey(getJellyfinAuthContext().userId);
+        var entry = key ? state.personalRowsByUser[key] : null;
         return (entry && entry.data) || null;
     }
 
@@ -25,7 +30,7 @@
         if (!auth.userId || !auth.token) {
             return;
         }
-        var key = auth.userId;
+        var key = getPersonalRowsKey(auth.userId);
         var existing = state.personalRowsByUser[key];
         if (existing && (existing.loading || (!force && Date.now() - existing.fetchedAt < PERSONAL_ROWS_TTL_MS))) {
             return;
@@ -33,7 +38,7 @@
         var entry = { loading: true, fetchedAt: Date.now(), data: existing ? existing.data : null };
         state.personalRowsByUser[key] = entry;
 
-        var uid = encodeURIComponent(key);
+        var uid = encodeURIComponent(auth.userId);
         var fields = 'Overview,Genres,PrimaryImageAspectRatio,DateCreated';
         var pPlayed = fetchUserItems(uid, 'Recursive=true&IncludeItemTypes=Movie,Episode&Filters=IsPlayed&SortBy=DatePlayed&SortOrder=Descending&Limit=30&Fields=' + fields);
         var pAgain = fetchUserItems(uid, 'Recursive=true&IncludeItemTypes=Movie,Series&Filters=IsPlayed&SortBy=DatePlayed&SortOrder=Descending&Limit=18&Fields=' + fields);
@@ -179,7 +184,7 @@
         }).catch(function () {}).then(function () {
             entry.loading = false;
             entry.fetchedAt = Date.now();
-            if (normalizeGuid(getJellyfinAuthContext().userId) !== normalizeGuid(key)) {
+            if (getPersonalRowsKey(getJellyfinAuthContext().userId) !== key) {
                 return;
             }
             var pr = entry.data;
@@ -543,8 +548,7 @@
         var logo = getItemLogoUrl(item, 420);
         var rating = item.CommunityRating ? Number(item.CommunityRating).toFixed(1) : '';
         var year = item.ProductionYear ? String(item.ProductionYear) : '';
-        var isPhotoPv = item.Type === 'Photo' || item.Type === 'PhotoAlbum' || String(item.MediaType || '').toLowerCase() === 'photo';
-        var runtime = item.Type === 'Series' ? 'Series' : (item.Type === 'BoxSet' ? 'Collection' : (isPhotoPv ? 'Photos' : formatRuntimeTicks(item.RunTimeTicks).trim()));
+        var runtime = item.Type === 'Series' ? 'Series' : (item.Type === 'BoxSet' ? 'Collection' : (isPhotoMediaItem(item) ? 'Photos' : formatRuntimeTicks(item.RunTimeTicks).trim()));
         var isFav = item.UserData && item.UserData.IsFavorite;
         var isPlayed = item.UserData && item.UserData.Played;
         var pct = item.UserData && item.UserData.PlayedPercentage ? Math.min(100, Math.max(2, Math.round(item.UserData.PlayedPercentage))) : 0;

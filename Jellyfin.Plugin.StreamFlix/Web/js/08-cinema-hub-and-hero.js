@@ -80,6 +80,10 @@
         return apiBase() + '/Items/' + encodeURIComponent(targetId) + '/Images/Primary?maxWidth=' + w + '&quality=85';
     }
 
+    function isPhotoMediaItem(item) {
+        return Boolean(item && (item.Type === 'Photo' || item.Type === 'PhotoAlbum' || String(item.MediaType || '').toLowerCase() === 'photo'));
+    }
+
     function formatRuntimeTicks(ticks) {
         if (!ticks || ticks <= 0) {
             return '';
@@ -119,9 +123,8 @@
                 btnEl.innerHTML = item.UserData.IsFavorite ? icon('check') : icon('plus');
                 btnEl.title = item.UserData.IsFavorite ? 'Remove from My List' : 'Add to My List';
             }
-            if (state.personalRowsByUser && auth.userId) {
-                delete state.personalRowsByUser[auth.userId];
-            }
+            // Favorites/played state is per Jellyfin user, so every profile's cached personal rows are stale
+            state.personalRowsByUser = {};
             if (state.liveTvData && Array.isArray(state.liveTvData.channels)) {
                 var favNorm = normalizeGuid(item.Id);
                 state.liveTvData.channels.forEach(function (ch) {
@@ -168,9 +171,8 @@
                     btnEl.setAttribute('title', nextPlayed ? 'Mark unwatched' : 'Mark watched');
                 }
             }
-            if (state.personalRowsByUser && auth.userId) {
-                delete state.personalRowsByUser[auth.userId];
-            }
+            // Favorites/played state is per Jellyfin user, so every profile's cached personal rows are stale
+            state.personalRowsByUser = {};
             if (typeof onComplete === 'function') {
                 try { onComplete(nextPlayed, item.UserData); } catch (eCb) {}
             }
@@ -653,7 +655,7 @@
             playStreamFlixAudioItem(itemObj);
             return;
         }
-        if (itemObj && (itemObj.Type === 'Book' || itemObj.Type === 'Photo' || itemObj.Type === 'PhotoAlbum')) {
+        if (itemObj && (itemObj.Type === 'Book' || isPhotoMediaItem(itemObj))) {
             var bookSrv = itemObj.ServerId || resolveKnownServerId();
             window.location.hash = '#/details?id=' + encodeURIComponent(targetId) + (bookSrv ? '&serverId=' + encodeURIComponent(bookSrv) : '');
             return;
@@ -670,7 +672,7 @@
                 playStreamFlixAudioItem(playableItem);
                 return;
             }
-            if (playableItem && (playableItem.Type === 'Book' || playableItem.Type === 'Photo' || playableItem.Type === 'PhotoAlbum')) {
+            if (playableItem && (playableItem.Type === 'Book' || isPhotoMediaItem(playableItem))) {
                 hidePlaybackLoader();
                 var resolvedBookSrv = playableItem.ServerId || resolveKnownServerId();
                 window.location.hash = '#/details?id=' + encodeURIComponent(playableItem.Id || targetId) + (resolvedBookSrv ? '&serverId=' + encodeURIComponent(resolvedBookSrv) : '');
@@ -1390,7 +1392,7 @@
         } catch (eProf) {}
         if (uid) {
             try { sessionStorage.removeItem(getHubSwrStorageKey(uid)); } catch (e1) {}
-            try { sessionStorage.removeItem(HUB_SWR_KEY_PREFIX + normalizeGuid(uid)); } catch (e2) {}
+            try { sessionStorage.removeItem(getClassicHubSwrKey(uid)); } catch (e2) {}
         }
         state.libraryViewData = {};
         if (state.hubData) {
@@ -1507,14 +1509,17 @@
         }, 1200);
     }
 
-    var HUB_SWR_KEY_PREFIX = 'streamflix_hub_swr_v2_';
+    // Classic-fallback snapshot: profile-scoped (never shared across profiles on one Jellyfin user) and Kids-filtered on hydrate
+    function getClassicHubSwrKey(userId) {
+        return getHubSwrStorageKey(userId) + '_classic';
+    }
 
     function tryHydrateHubFromSessionSwr(userId) {
         if (!userId || state.hubData.loaded) {
             return false;
         }
         try {
-            var raw = sessionStorage.getItem(HUB_SWR_KEY_PREFIX + normalizeGuid(userId));
+            var raw = sessionStorage.getItem(getClassicHubSwrKey(userId));
             if (!raw) {
                 return false;
             }
@@ -1523,20 +1528,24 @@
                 return false;
             }
             var snapHomePrefs = normalizeUserHomePreferences(snap.userHomePreferences);
+            var kidsActive = isKidsProfileActive();
+            var snapList = function (arr) { return filterItemsForKidsMode(Array.isArray(arr) ? arr : []); };
             state.hubData.userId = userId;
             state.hubData.userHomePreferences = snapHomePrefs;
-            state.hubData.rawHeroItems = Array.isArray(snap.rawHeroItems) ? snap.rawHeroItems : [];
-            state.hubData.resumeItems = Array.isArray(snap.resumeItems) ? snap.resumeItems : [];
-            state.hubData.resumeAudioItems = Array.isArray(snap.resumeAudioItems) ? snap.resumeAudioItems : [];
-            state.hubData.resumeBookItems = Array.isArray(snap.resumeBookItems) ? snap.resumeBookItems : [];
-            state.hubData.nextUpItems = Array.isArray(snap.nextUpItems) ? snap.nextUpItems : [];
-            state.hubData.favoriteItems = Array.isArray(snap.favoriteItems) ? snap.favoriteItems : [];
-            state.hubData.allMovies = Array.isArray(snap.allMovies) ? snap.allMovies : [];
-            state.hubData.allSeries = Array.isArray(snap.allSeries) ? snap.allSeries : [];
+            state.hubData.rawHeroItems = snapList(snap.rawHeroItems);
+            state.hubData.resumeItems = snapList(snap.resumeItems);
+            state.hubData.resumeAudioItems = kidsActive ? [] : snapList(snap.resumeAudioItems);
+            state.hubData.resumeBookItems = kidsActive ? [] : snapList(snap.resumeBookItems);
+            state.hubData.nextUpItems = snapList(snap.nextUpItems);
+            state.hubData.favoriteItems = snapList(snap.favoriteItems);
+            state.hubData.allMovies = snapList(snap.allMovies);
+            state.hubData.allSeries = snapList(snap.allSeries);
             state.hubData.recentMovies = filterLatestPlayedIfConfigured(state.hubData.allMovies, snapHomePrefs.hidePlayedInLatest).slice(0, 18);
             state.hubData.recentSeries = filterLatestPlayedIfConfigured(state.hubData.allSeries, snapHomePrefs.hidePlayedInLatest).slice(0, 18);
-            state.hubData.collectionsItems = Array.isArray(snap.collectionsItems) ? snap.collectionsItems : [];
-            state.hubData.libraryLatest = Array.isArray(snap.libraryLatest) ? snap.libraryLatest : [];
+            state.hubData.collectionsItems = snapList(snap.collectionsItems);
+            state.hubData.libraryLatest = (Array.isArray(snap.libraryLatest) ? snap.libraryLatest : []).filter(Boolean).map(function (le) {
+                return { id: le.id, name: le.name, collectionType: le.collectionType, items: snapList(le.items) };
+            });
             state.hubData.totalMoviesCount = Number(snap.totalMoviesCount) || state.hubData.allMovies.length;
             state.hubData.totalSeriesCount = Number(snap.totalSeriesCount) || state.hubData.allSeries.length;
             state.hubData.totalCollectionsCount = Number(snap.totalCollectionsCount) || state.hubData.collectionsItems.length;
@@ -1556,7 +1565,7 @@
         }
         try {
             var d = state.hubData;
-            sessionStorage.setItem(HUB_SWR_KEY_PREFIX + normalizeGuid(userId), JSON.stringify({
+            sessionStorage.setItem(getClassicHubSwrKey(userId), JSON.stringify({
                 ts: Date.now(),
                 userHomePreferences: d.userHomePreferences || null,
                 rawHeroItems: (d.rawHeroItems || []).slice(0, 15),
@@ -1627,7 +1636,7 @@
         var auth = getJellyfinAuthContext();
         if (auth && auth.userId) {
             try {
-                sessionStorage.removeItem(HUB_SWR_KEY_PREFIX + normalizeGuid(auth.userId));
+                sessionStorage.removeItem(getClassicHubSwrKey(auth.userId));
                 sessionStorage.removeItem(getHubSwrStorageKey(auth.userId));
             } catch (eSwrClr) {}
         }
@@ -3291,7 +3300,7 @@
         if (item.OfficialRating) {
             parts.push(String(item.OfficialRating));
         }
-        var isPhotoItem = item.Type === 'Photo' || item.Type === 'PhotoAlbum' || String(item.MediaType || '').toLowerCase() === 'photo';
+        var isPhotoItem = isPhotoMediaItem(item);
         var rt = isPhotoItem ? '' : formatRuntimeTicks(item.RunTimeTicks);
         if (rt && item.Type !== 'Series') {
             parts.push(rt.trim());

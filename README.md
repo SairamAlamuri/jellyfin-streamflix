@@ -145,7 +145,7 @@ Open **Jellyfin Dashboard → Plugins → Repositories → `+`**, paste your pre
     <td width="50%" align="center" valign="top">
       <img src="docs/screenshots/v099-visual-presets.jpg" alt="StreamFlix Visual Presets and Glass Audio Mini-Player" />
       <br />
-      <sub><b>4 Visual Presets &amp; Audio Mini-Player</b> — <i>OLED Pure Black</i>, <i>Frosted Glass</i>, <i>Cinema Warm</i> &amp; <i>StreamFlix Dark</i> plus persistent music bar</sub>
+      <sub><b>4 Visual Presets &amp; Audio Mini-Player</b> — <i>Netflix Classic</i>, <i>OLED Pure Black</i>, <i>Cinema Frosted Glass</i> &amp; <i>Prime Midnight Slate</i> plus persistent music bar</sub>
     </td>
     <td width="50%" align="center" valign="top">
       <img src="docs/screenshots/top-10-row.jpg" alt="StreamFlix Top 10 Today Carousel" />

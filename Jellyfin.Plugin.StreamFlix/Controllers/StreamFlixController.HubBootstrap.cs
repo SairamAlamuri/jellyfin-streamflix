@@ -503,6 +503,8 @@ public partial class StreamFlixController
 
             if (!isLayoutOnly)
             {
+            var prevOidcIssuer = config.OidcIssuerUrl;
+            var prevSeerrUrl = config.SeerrUrl;
             if (request.EnableCustomOidc.HasValue)
             {
                 config.EnableCustomOidc = request.EnableCustomOidc.Value;
@@ -598,15 +600,9 @@ public partial class StreamFlixController
                 config.GoogleClientSecret = request.GoogleClientSecret.Trim();
             }
 
-            if (!string.IsNullOrWhiteSpace(request.OidcClientSecret) && !string.Equals(request.OidcClientSecret.Trim(), "__KEEP__", StringComparison.Ordinal))
-            {
-                config.OidcClientSecret = request.OidcClientSecret.Trim();
-            }
-
-            if (!string.IsNullOrWhiteSpace(request.SeerrApiKey) && !string.Equals(request.SeerrApiKey.Trim(), "__KEEP__", StringComparison.Ordinal))
-            {
-                config.SeerrApiKey = request.SeerrApiKey.Trim();
-            }
+            // SEC-04: a restored backup must never carry the stored OIDC secret / Seerr key to a different origin
+            config.OidcClientSecret = ResolveUrlBoundSecret(config.OidcClientSecret, request.OidcClientSecret, clear: false, prevOidcIssuer, config.OidcIssuerUrl);
+            config.SeerrApiKey = ResolveUrlBoundSecret(config.SeerrApiKey, request.SeerrApiKey, clear: false, prevSeerrUrl, config.SeerrUrl);
 
             if (request.Profiles is { Count: > 0 })
             {

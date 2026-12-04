@@ -128,10 +128,11 @@
             #StreamFlixConfigPage .button-submit:not(.hide):hover { filter:brightness(1.08) !important; transform:translateY(-1px) !important; }
             #StreamFlixConfigPage .checkboxContainer { min-width:0; max-width:100%; }
             #StreamFlixConfigPage .emby-checkbox-label:not(.hide) { position:relative !important; display:flex !important; align-items:center !important; width:auto !important; max-width:100% !important; min-width:0 !important; height:auto !important; min-height:24px !important; padding:2px 0 2px 28px !important; white-space:normal !important; line-height:1.38 !important; box-sizing:border-box !important; }
-            #StreamFlixConfigPage .emby-checkbox-label:not(.hide) > span:not(.checkboxOutline) { min-width:0; overflow-wrap:anywhere; word-break:break-word; }
+            #StreamFlixConfigPage .emby-checkbox-label:not(.hide) > span:not(.checkboxOutline),
+            #StreamFlixConfigPage .emby-checkbox-label:not(.hide) .checkboxLabel { margin:0 !important; padding:0 !important; min-width:0; overflow-wrap:anywhere; word-break:break-word; }
             #StreamFlixConfigPage .emby-checkbox-label:not(.hide) > .checkboxOutline { position:absolute !important; left:0 !important; margin:0 !important; width:16.5px !important; height:16.5px !important; border:2px solid rgba(255,255,255,.5) !important; border-radius:2px !important; background:transparent !important; box-sizing:border-box !important; display:flex !important; align-items:center !important; justify-content:center !important; top:50% !important; transform:translateY(-50%) !important; }
             #StreamFlixConfigPage .checkboxContainer .fieldDescription,
-            #StreamFlixConfigPage .checkboxContainer .checkboxFieldDescription { padding-left:28px !important; margin-top:4px !important; box-sizing:border-box !important; overflow-wrap:anywhere; }
+            #StreamFlixConfigPage .checkboxContainer .checkboxFieldDescription { margin:4px 0 0 !important; padding-left:28px !important; box-sizing:border-box !important; overflow-wrap:anywhere; }
             #StreamFlixConfigPage .emby-checkbox-label:not(.hide) > .checkboxOutline > .checkboxIcon { font-size:14px !important; font-weight:700 !important; width:auto !important; height:auto !important; background:transparent !important; line-height:1 !important; }
             #StreamFlixConfigPage .emby-checkbox-label:not(.hide) > .emby-checkbox:checked + span + .checkboxOutline { background:#e50914 !important; border-color:#e50914 !important; }
             #StreamFlixConfigPage .emby-checkbox-label:not(.hide) > .emby-checkbox:checked + span + .checkboxOutline > .checkboxIcon-checked { color:#1c1c1f !important; }

@@ -464,13 +464,14 @@
             other: []
         };
 
-        var rows = menuPage.querySelectorAll('a.emby-button, a.listItem, button.listItem-border, button.listItem, .listItem-border');
+        var PREFS_ROW_SELECTOR = 'a.emby-button, a.listItem, button.listItem-border, button.listItem, .listItem-border';
+        var rows = menuPage.querySelectorAll(PREFS_ROW_SELECTOR);
         for (var i = 0; i < rows.length; i++) {
             var row = rows[i];
             if (!row || (row.closest && (row.closest('#bfx-prefs-hero') || row.closest('#bfx-prefs-admin-group')))) {
                 continue;
             }
-            if (row.parentElement && row.parentElement.closest && row.parentElement.closest('a.emby-button, a.listItem, button.listItem-border, button.listItem, .listItem-border')) {
+            if (row.parentElement && row.parentElement.closest && row.parentElement.closest(PREFS_ROW_SELECTOR)) {
                 continue;
             }
             var rowIdLow = (row.id || '').toLowerCase();
@@ -696,7 +697,7 @@
             if (!sec || (sec.closest && (sec.closest('#bfx-prefs-hero') || sec.closest('#bfx-prefs-groups')))) {
                 continue;
             }
-            var secRows = sec.querySelectorAll('a.emby-button, button.listItem-border, .listItem-border');
+            var secRows = sec.querySelectorAll(PREFS_ROW_SELECTOR);
             var anyVisible = false;
             for (var r = 0; r < secRows.length; r++) {
                 if (!secRows[r].classList.contains('hide')

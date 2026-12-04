@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
@@ -1529,7 +1529,7 @@ public partial class StreamFlixController
     private string BuildTvPairPhoneApprovalHtml(PluginConfiguration config, string displayCode, bool isPending)
     {
         var brand = string.IsNullOrWhiteSpace(config.CustomBrandName) ? "StreamFlix" : config.CustomBrandName.Trim();
-        var accent = NormalizeSafeHexColor(config.CustomAccentColor);
+        var accent = SanitizeHexColor(config.CustomAccentColor);
         var encBrand = System.Net.WebUtility.HtmlEncode(brand);
         var encBrandUpper = System.Net.WebUtility.HtmlEncode(brand.ToUpperInvariant());
         var encCode = System.Net.WebUtility.HtmlEncode(displayCode);
@@ -1726,17 +1726,6 @@ public partial class StreamFlixController
 </script>
 </body>
 </html>";
-    }
-
-    private static string NormalizeSafeHexColor(string? raw)
-    {
-        var s = (raw ?? string.Empty).Trim();
-        if (s.Length == 7 && s[0] == '#' && s.Skip(1).All(Uri.IsHexDigit))
-        {
-            return s;
-        }
-
-        return "#E50914";
     }
 
     private static bool IsSafeHostHeader(string raw)

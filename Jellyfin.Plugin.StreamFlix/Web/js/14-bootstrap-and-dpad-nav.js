@@ -37,9 +37,6 @@
             if (typeof stopWatchPartySyncEngine === 'function') {
                 stopWatchPartySyncEngine();
             }
-            if (typeof stopTvPairSignInPolling === 'function') {
-                stopTvPairSignInPolling();
-            }
             if (typeof hideOsdUpNextCard === 'function') {
                 hideOsdUpNextCard();
             }
@@ -651,15 +648,6 @@
             }
             transitionAppPhase(isVideoPlayerActive() ? APP_PHASES.VIDEO_PLAYER : APP_PHASES.HUB_BROWSE);
             ensureHeaderWidgets();
-        if (state.pendingVersionReload && !isVideoPlayerActive() && !isAdminConfigRoute()) {
-            state.pendingVersionReload = false;
-            try {
-                if (window.location && typeof window.location.reload === 'function') {
-                    window.location.reload();
-                    return;
-                }
-            } catch (eDefRel) {}
-        }
             enhanceItemDetailPage();
             enhanceLibraryListPages();
             enhanceUserPreferencesPages();
@@ -1941,17 +1929,17 @@
                 { kind: 'action', title: 'New & Popular', sub: 'Trending, Coming Soon & Just Added', iconName: 'sparkles', run: function () { navigateToCategory('hot'); } },
                 { kind: 'action', title: 'My List', sub: 'Saved favorites & watchlist', iconName: 'plus', run: function () { navigateToCategory('mylist'); } },
                 { kind: 'action', title: 'Surprise Me', sub: 'Pick a random title to watch', iconName: 'shuffle', run: function () { if (typeof triggerSurpriseMe === 'function') { triggerSurpriseMe(); } } },
-                { kind: 'action', title: 'Appearance & Home Layout', sub: 'Visual presets, UI size, language & rows', iconName: 'sliders', run: function () { if (typeof openHomeLayoutCustomizerModal === 'function') { openHomeLayoutCustomizerModal(); } } },
+                { kind: 'action', title: 'Appearance & Home Layout', sub: 'Visual presets, UI size, language & rows', iconName: 'sliders', run: function () { openNavCustomizeModal(); } },
                 { kind: 'action', title: 'Keyboard Shortcuts (?)', sub: 'View player & navigation hotkeys', iconName: 'info', run: function () { openShortcutsGuideModal(); } }
             ];
-            if (state.config && state.config.enableWatchTogether !== false && !(state.activeProfile && state.activeProfile.isKids) && typeof openWatchTogetherHubModal === 'function') {
-                acts.push({ kind: 'action', title: 'Watch Together', sub: 'Host or join a synced watch party', iconName: 'users', run: function () { openWatchTogetherHubModal(); } });
+            var kidsActive = isKidsProfileActive();
+            if (state.config && state.config.enableWatchTogether !== false && !kidsActive) {
+                acts.push({ kind: 'action', title: 'Watch Together', sub: 'Host or join a synced watch party', iconName: 'users', run: function () { openWatchTogetherModal({}); } });
             }
-            if (state.config && state.config.seerrEnabled && typeof openSeerrRequestsModal === 'function') {
+            if (isCurrentProfileSeerrAllowed()) {
                 acts.push({ kind: 'action', title: 'Media Requests (Seerr)', sub: 'Track or submit movie & show requests', iconName: 'plus', run: function () { openSeerrRequestsModal(); } });
             }
-            var profiles = (state.config && Array.isArray(state.config.profiles)) ? state.config.profiles : [];
-            profiles.forEach(function (p) {
+            getProfiles().forEach(function (p) {
                 if (!p || p.isExternalUser || (state.activeProfile && p.id === state.activeProfile.id) || p.canActivate === false) {
                     return;
                 }
@@ -1959,22 +1947,20 @@
                     kind: 'profile',
                     title: 'Switch Profile: ' + p.name,
                     sub: p.isKids ? 'Kids Profile' : 'Household Profile',
-                    emoji: p.avatarEmoji || '🎬',
-                    color: p.avatarColorHex || '#E50914',
+                    emoji: p.icon || '🎬',
+                    color: sanitizeHexColor(p.color, '#E50914'),
                     run: function () {
-                        if (typeof initiateProfileSwitch === 'function') {
-                            initiateProfileSwitch(p);
-                        } else if (typeof openProfilePickerOverlay === 'function') {
-                            openProfilePickerOverlay(false);
+                        // Kids Mode must go through the picker so the Kids exit PIN gate is enforced
+                        if (kidsActive) {
+                            window.__STREAMFLIX_OPEN_PROFILE_PICKER__(false);
+                        } else {
+                            window.__STREAMFLIX_SWITCH_PROFILE__(p.id);
                         }
                     }
                 });
             });
-            var isCmdAdmin = typeof isActiveProfileAdmin === 'function'
-                ? isActiveProfileAdmin()
-                : Boolean(state.activeProfile && state.activeProfile.isAdmin);
-            if (isCmdAdmin && typeof openStreamFlixAdminSettings === 'function') {
-                acts.push({ kind: 'action', title: 'StreamFlix Admin Settings', sub: 'Configure profiles, SSO, Seerr & Client API', iconName: 'settings', run: function () { openStreamFlixAdminSettings(); } });
+            if (isActiveProfileAdmin()) {
+                acts.push({ kind: 'action', title: 'StreamFlix Admin Settings', sub: 'Configure profiles, SSO, Seerr & Client API', iconName: 'settings', run: function () { openStreamFlixAdminRoute('#/configurationpage?name=StreamFlix'); } });
             }
             return acts;
         };
@@ -2110,9 +2096,9 @@
             var auth = getJellyfinAuthContext();
             if (q.length >= 2 && auth && auth.userId) {
                 searchTimer = setTimeout(function () {
-                    apiFetch('/Items?userId=' + encodeURIComponent(auth.userId) + '&Recursive=true&IncludeItemTypes=Movie,Series,BoxSet&SearchTerm=' + encodeURIComponent(q) + '&Limit=8')
+                    apiFetch('/Items?userId=' + encodeURIComponent(auth.userId) + '&Recursive=true&IncludeItemTypes=Movie,Series,BoxSet&Fields=OfficialRating,Genres&SearchTerm=' + encodeURIComponent(q) + '&Limit=8')
                         .then(function (res) {
-                            remoteItems = (res && Array.isArray(res.Items)) ? res.Items : [];
+                            remoteItems = filterItemsForKidsMode((res && Array.isArray(res.Items)) ? res.Items : []);
                             if (bd.parentNode) { renderList(); }
                         })
                         .catch(function () {});

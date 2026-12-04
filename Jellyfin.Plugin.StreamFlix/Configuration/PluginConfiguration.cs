@@ -640,9 +640,4 @@ public class PluginConfiguration : BasePluginConfiguration
     /// Gets or sets a value indicating whether the one-time v7 configuration migration has run.
     /// </summary>
     public bool MigratedV7 { get; set; }
-
-    public static List<StreamFlixProfileConfig> CreateDefaultProfiles()
-    {
-        return new List<StreamFlixProfileConfig>();
-    }
 }

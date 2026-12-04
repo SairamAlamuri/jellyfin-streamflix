@@ -60,6 +60,7 @@ public partial class StreamFlixController
         }
 
         var isGuest = IsGuestSession(caller);
+        string suppliedPin = string.Empty;
         if (isGuest)
         {
             if (!string.Equals(profile.Id, caller.Session?.LockedProfileId, StringComparison.Ordinal)
@@ -80,62 +81,54 @@ public partial class StreamFlixController
                 return lockResult;
             }
 
-            var suppliedPin = (!string.IsNullOrWhiteSpace(request?.Pin) ? request!.Pin : request?.PinCode) ?? string.Empty;
+            suppliedPin = (!string.IsNullOrWhiteSpace(request?.Pin) ? request!.Pin : request?.PinCode) ?? string.Empty;
             var pinResult = CheckPin(profile, suppliedPin);
             if (pinResult != null)
             {
                 return pinResult;
             }
+        }
 
-            // SEC-03: Enforce Kids Bedtime Window server-side on primary web ActivateProfile (matching ClientApiActivateProfile)
-            if (profile.IsKids && !caller.IsAdmin && IsProfileInBedtimeWindowLocalNow(profile, DateTime.Now))
+        // SEC-03: Kids Bedtime applies to every non-admin caller, Guest Passes included (guests can never supply the adult PIN)
+        var adultPinVerified = false;
+        if (profile.IsKids && !caller.IsAdmin && IsProfileInBedtimeWindowLocalNow(profile, DateTime.Now))
+        {
+            var bedtimeOverridePin = isGuest ? string.Empty : (request?.AdultExitPin ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(bedtimeOverridePin))
             {
-                var bedtimeOverridePin = !string.IsNullOrWhiteSpace(request?.AdultExitPin) ? request!.AdultExitPin!.Trim() : string.Empty;
-                if (string.IsNullOrEmpty(bedtimeOverridePin))
-                {
-                    return StatusCode(StatusCodes.Status403Forbidden, new
-                    {
-                        code = "bedtime_locked",
-                        errorCode = StreamFlixErrorCodes.ProfileBedtimeLocked,
-                        bedtimeStart = NormalizeTimeString(profile.BedtimeStart),
-                        bedtimeEnd = NormalizeTimeString(profile.BedtimeEnd),
-                        message = $"\"{profile.Name}\" is currently in Kids Bedtime ({profile.BedtimeStart}–{profile.BedtimeEnd}). Supply an adult PIN to unlock.",
-                    });
-                }
-
-                var bedtimePinCheck = CheckAdultPin(config, bedtimeOverridePin);
-                if (bedtimePinCheck != null)
-                {
-                    return bedtimePinCheck;
-                }
+                return BedtimeLocked(profile, allowAdultOverride: !isGuest);
             }
 
-            // SEC-03: Infer active Kids session from server-side caller.JellyfinUser in addition to client-supplied ExitingKidsProfileId
-            StreamFlixProfileConfig? exitingKids = null;
-            if (!profile.IsKids)
+            var bedtimePinCheck = CheckAdultPin(config, bedtimeOverridePin);
+            if (bedtimePinCheck != null)
             {
-                if (!string.IsNullOrWhiteSpace(request?.ExitingKidsProfileId))
-                {
-                    exitingKids = FindProfile(config, request!.ExitingKidsProfileId);
-                }
+                return bedtimePinCheck;
+            }
 
-                if (exitingKids == null && caller.JellyfinUser != null)
-                {
-                    var callerUidNorm = caller.JellyfinUser.Id.ToString("N");
-                    exitingKids = (config.Profiles ?? new List<StreamFlixProfileConfig>())
-                        .FirstOrDefault(p => p.IsKids
-                            && p.KidsExitPinRequired
-                            && string.Equals(p.JellyfinUserId, callerUidNorm, StringComparison.OrdinalIgnoreCase));
-                }
+            adultPinVerified = true;
+        }
 
-                if (exitingKids is { IsKids: true, KidsExitPinRequired: true } && string.IsNullOrWhiteSpace(profile.PinCode))
+        if (!isGuest && !adultPinVerified)
+        {
+            // SEC-03: infer the exiting Kids profile server-side (caller.JellyfinUser) as well as from the client hint,
+            // and close the two-hop bypass (Kids A -> exit-unpinned Kids B -> Adult) by guarding the first hop too.
+            var exitingKids = FindProfile(config, request?.ExitingKidsProfileId);
+            if (exitingKids is not { IsKids: true, KidsExitPinRequired: true } && caller.JellyfinUser != null)
+            {
+                var callerUidNorm = caller.JellyfinUser.Id.ToString("N");
+                exitingKids = (config.Profiles ?? new List<StreamFlixProfileConfig>())
+                    .FirstOrDefault(p => p.IsKids
+                        && p.KidsExitPinRequired
+                        && string.Equals(p.JellyfinUserId, callerUidNorm, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (RequiresKidsExitAdultPin(exitingKids, profile))
+            {
+                var adultExitPin = !string.IsNullOrWhiteSpace(request?.AdultExitPin) ? request!.AdultExitPin! : suppliedPin;
+                var adultPinResult = CheckAdultPin(config, adultExitPin);
+                if (adultPinResult != null)
                 {
-                    var adultExitPin = !string.IsNullOrWhiteSpace(request?.AdultExitPin) ? request!.AdultExitPin! : suppliedPin;
-                    var adultPinResult = CheckAdultPin(config, adultExitPin);
-                    if (adultPinResult != null)
-                    {
-                        return adultPinResult;
-                    }
+                    return adultPinResult;
                 }
             }
         }
@@ -214,31 +207,7 @@ public partial class StreamFlixController
         var needsConfigSave = false;
         if (!isAdminUser && profile.IsPluginCreatedJellyfinUser)
         {
-            var desiredAge = StreamFlixStartupTask.ParentalAgeFromMaturity(profile.MaturityRating, profile.IsKids);
-            if (StreamFlixStartupTask.TryGetMaxParentalAge(user) != desiredAge && StreamFlixStartupTask.TrySetMaxParentalAge(user, desiredAge))
-            {
-                needsUserUpdate = true;
-            }
-
-            if (!profile.PermissionsInitialized)
-            {
-                if (StreamFlixStartupTask.InitializeNewPluginUserPermissions(user, primaryAdmin, profile.AllowedLibraryIds))
-                {
-                    needsUserUpdate = true;
-                }
-
-                profile.PermissionsInitialized = true;
-                needsConfigSave = true;
-            }
-            else if (JellyfinCompat.SyncUserLibraryRestriction(user, profile.AllowedLibraryIds))
-            {
-                needsUserUpdate = true;
-            }
-
-            if (StreamFlixStartupTask.EnsureUserSyncPlayAccess(user, allowCreateAndJoin: !profile.IsKids))
-            {
-                needsUserUpdate = true;
-            }
+            needsUserUpdate = SyncPluginUserPolicy(user, primaryAdmin, profile, out needsConfigSave);
         }
 
         if (needsUserUpdate)
@@ -737,20 +706,14 @@ public partial class StreamFlixController
                 existing.BedtimeStart = string.Empty;
                 existing.BedtimeEnd = string.Empty;
             }
-            else if (request.BedtimeStart != null || request.BedtimeEnd != null)
+            else if (effectiveAdmin && (request.BedtimeStart != null || request.BedtimeEnd != null))
             {
+                // Non-admins are rejected for Kids profiles above; the effectiveAdmin guard keeps this fail-closed.
                 var nextStart = NormalizeTimeString(request.BedtimeStart ?? existing.BedtimeStart);
                 var nextEnd = NormalizeTimeString(request.BedtimeEnd ?? existing.BedtimeEnd);
-                var hadExistingKidsBedtime = !string.IsNullOrEmpty(existing.BedtimeStart)
-                    && !string.IsNullOrEmpty(existing.BedtimeEnd);
-                var canModifyKidsBedtime = effectiveAdmin
-                    || !hadExistingKidsBedtime
-                    || CheckAdultPin(config, request.CurrentPin ?? string.Empty) == null;
-                if (canModifyKidsBedtime)
-                {
-                    existing.BedtimeStart = string.IsNullOrEmpty(nextStart) || string.IsNullOrEmpty(nextEnd) ? string.Empty : nextStart;
-                    existing.BedtimeEnd = string.IsNullOrEmpty(nextStart) || string.IsNullOrEmpty(nextEnd) ? string.Empty : nextEnd;
-                }
+                var hasWindow = !string.IsNullOrEmpty(nextStart) && !string.IsNullOrEmpty(nextEnd);
+                existing.BedtimeStart = hasWindow ? nextStart : string.Empty;
+                existing.BedtimeEnd = hasWindow ? nextEnd : string.Empty;
             }
 
             if (effectiveAdmin && targetUser != null)
@@ -1388,6 +1351,33 @@ public partial class StreamFlixController
         return null;
     }
 
+    /// <summary>
+    /// SEC-03: true when leaving <paramref name="exitingKids"/> (which requires the adult exit PIN) for
+    /// <paramref name="target"/> must be gated by the adult PIN: an unpinned non-Kids profile, or a Kids profile that
+    /// does not itself require the exit PIN (closing the two-hop Kids A → Kids B → Adult bypass).
+    /// </summary>
+    internal static bool RequiresKidsExitAdultPin(StreamFlixProfileConfig? exitingKids, StreamFlixProfileConfig target)
+    {
+        if (exitingKids is not { IsKids: true, KidsExitPinRequired: true }
+            || string.Equals(exitingKids.Id, target.Id, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return target.IsKids ? !target.KidsExitPinRequired : string.IsNullOrWhiteSpace(target.PinCode);
+    }
+
+    private ObjectResult BedtimeLocked(StreamFlixProfileConfig profile, bool allowAdultOverride) =>
+        StatusCode(StatusCodes.Status403Forbidden, new
+        {
+            code = "bedtime_locked",
+            errorCode = StreamFlixErrorCodes.ProfileBedtimeLocked,
+            bedtimeStart = NormalizeTimeString(profile.BedtimeStart),
+            bedtimeEnd = NormalizeTimeString(profile.BedtimeEnd),
+            message = $"\"{profile.Name}\" is currently in Kids Bedtime ({profile.BedtimeStart}–{profile.BedtimeEnd})."
+                + (allowAdultOverride ? " Supply an adult PIN to unlock." : string.Empty),
+        });
+
     private ObjectResult? CheckAdultPin(PluginConfiguration config, string suppliedPin)
     {
         var adultPinProfiles = (config.Profiles ?? new List<StreamFlixProfileConfig>())
@@ -1648,6 +1638,35 @@ public partial class StreamFlixController
         {
             await EnsureProfileForJellyfinUserAsync(config, targetUser).ConfigureAwait(false);
         }
+    }
+
+    /// <summary>
+    /// Re-applies a plugin-created Jellyfin user's parental age, library restriction and SyncPlay policy from its profile.
+    /// Returns true when the user entity changed; <paramref name="permissionsInitialized"/> reports a first-time
+    /// permission initialization (the caller must persist the plugin configuration).
+    /// </summary>
+    private static bool SyncPluginUserPolicy(JUser user, JUser? primaryAdmin, StreamFlixProfileConfig profile, out bool permissionsInitialized)
+    {
+        var changed = false;
+        var desiredAge = StreamFlixStartupTask.ParentalAgeFromMaturity(profile.MaturityRating, profile.IsKids);
+        if (StreamFlixStartupTask.TryGetMaxParentalAge(user) != desiredAge && StreamFlixStartupTask.TrySetMaxParentalAge(user, desiredAge))
+        {
+            changed = true;
+        }
+
+        permissionsInitialized = !profile.PermissionsInitialized;
+        if (permissionsInitialized)
+        {
+            changed |= StreamFlixStartupTask.InitializeNewPluginUserPermissions(user, primaryAdmin, profile.AllowedLibraryIds);
+            profile.PermissionsInitialized = true;
+        }
+        else
+        {
+            changed |= JellyfinCompat.SyncUserLibraryRestriction(user, profile.AllowedLibraryIds);
+        }
+
+        changed |= StreamFlixStartupTask.EnsureUserSyncPlayAccess(user, allowCreateAndJoin: !profile.IsKids);
+        return changed;
     }
 
     private static string SanitizeHexColor(string? raw)
@@ -2202,7 +2221,7 @@ public partial class StreamFlixController
                     return denyErr!;
                 }
 
-                if (caller.JellyfinUser != null && linkedUser != null && caller.JellyfinUser.Id != linkedUser.Id)
+                if (caller.JellyfinUser == null || linkedUser == null || caller.JellyfinUser.Id != linkedUser.Id)
                 {
                     return StatusCode(403, new { ok = false, code = "profile_account_mismatch", message = "Switch into this profile before uploading a photo." });
                 }

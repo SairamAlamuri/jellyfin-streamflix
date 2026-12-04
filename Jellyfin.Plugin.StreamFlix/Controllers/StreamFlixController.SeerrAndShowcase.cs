@@ -74,10 +74,10 @@ public partial class StreamFlixController
         var url = !string.IsNullOrWhiteSpace(request?.SeerrUrl) ? request!.SeerrUrl! : config.SeerrUrl;
         var rawKey = (request?.SeerrApiKey ?? string.Empty).Trim();
         var useStoredKey = string.IsNullOrEmpty(rawKey) || string.Equals(rawKey, "__KEEP__", StringComparison.Ordinal);
+        // SEC-04: only forward the stored key to the exact origin it was saved for (both URLs must be present and valid)
         if (useStoredKey
-            && !string.IsNullOrWhiteSpace(request?.SeerrUrl)
-            && !string.IsNullOrWhiteSpace(config.SeerrUrl)
-            && !HasSameUrlOrigin(request.SeerrUrl, config.SeerrUrl))
+            && !string.IsNullOrWhiteSpace(config.SeerrApiKey)
+            && !HasSameUrlOrigin(url, config.SeerrUrl))
         {
             return Ok(new
             {

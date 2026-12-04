@@ -29,10 +29,9 @@
         }
 
         var backdropUrl = safeCssUrl(getItemBackdropUrl(item, 1600));
-        var isPhotoModal = item.Type === 'Photo' || item.Type === 'PhotoAlbum' || String(item.MediaType || '').toLowerCase() === 'photo';
         var year = item.ProductionYear ? String(item.ProductionYear) : '';
         var rating = item.OfficialRating ? String(item.OfficialRating) : '';
-        var runtime = isPhotoModal ? '' : formatRuntimeTicks(item.RunTimeTicks);
+        var runtime = isPhotoMediaItem(item) ? '' : formatRuntimeTicks(item.RunTimeTicks);
         var genres = Array.isArray(item.Genres) && item.Genres.length ? item.Genres.slice(0, 4) : [];
         var community = item.CommunityRating ? Number(item.CommunityRating).toFixed(1) : '';
         var isFav = item.UserData && item.UserData.IsFavorite;
@@ -709,7 +708,7 @@
                             var updCommunity = updatedItem.CommunityRating ? Number(updatedItem.CommunityRating).toFixed(1) : '';
                             var updYear = updatedItem.ProductionYear ? String(updatedItem.ProductionYear) : '';
                             var updRating = updatedItem.OfficialRating ? String(updatedItem.OfficialRating) : '';
-                            var updRuntime = formatRuntimeTicks(updatedItem.RunTimeTicks);
+                            var updRuntime = isPhotoMediaItem(updatedItem) ? '' : formatRuntimeTicks(updatedItem.RunTimeTicks);
                             editedMetaRow.innerHTML = ''
                                 + (updCommunity ? '<span class="streamflix-hero-rating">' + icon('star') + escapeHtml(updCommunity) + '</span>' : '')
                                 + (updYear ? '<span>' + escapeHtml(updYear) + '</span>' : '')

@@ -446,42 +446,16 @@ public static class JellyfinCompat
 
         try
         {
-            var t = user.GetType();
-            var enableAllProp = t.GetProperty("EnableAllFolders");
-            if (enableAllProp != null && enableAllProp.CanWrite && enableAllProp.GetValue(user) is bool curAll && curAll != wantEnableAll)
-            {
-                enableAllProp.SetValue(user, wantEnableAll);
-                changed = true;
-            }
-
-            // Also sync PermissionKind.EnableAllFolders on Jellyfin 10.9–12.x User.Permissions
+            // JUser has no EnableAllFolders/EnabledFolders properties on any ABI (those live on the UserPolicy DTO):
+            // the entity stores them as PermissionKind.EnableAllFolders + PreferenceKind.EnabledFolders.
             StreamFlixStartupTask.SetSingleUserPermissionCompat(user, "EnableAllFolders", wantEnableAll, ref changed);
 
-            if (!wantEnableAll)
+            var wantFolders = wantEnableAll ? Array.Empty<Guid>() : validGuids.ToArray();
+            var curFolders = user.GetPreferenceValues<Guid>(JPrefKind.EnabledFolders) ?? Array.Empty<Guid>();
+            if (!curFolders.Where(g => g != Guid.Empty).Distinct().OrderBy(g => g).SequenceEqual(wantFolders.OrderBy(g => g)))
             {
-                var enabledFoldersProp = t.GetProperty("EnabledFolders");
-                if (enabledFoldersProp != null)
-                {
-                    if (enabledFoldersProp.PropertyType == typeof(Guid[]) && enabledFoldersProp.CanWrite)
-                    {
-                        var curArr = enabledFoldersProp.GetValue(user) as Guid[] ?? Array.Empty<Guid>();
-                        if (!curArr.OrderBy(x => x).SequenceEqual(validGuids.OrderBy(x => x)))
-                        {
-                            enabledFoldersProp.SetValue(user, validGuids.ToArray());
-                            changed = true;
-                        }
-                    }
-                    else if (enabledFoldersProp.PropertyType == typeof(string[]) && enabledFoldersProp.CanWrite)
-                    {
-                        var wantStrs = validGuids.Select(g => g.ToString("N")).ToArray();
-                        var curStrs = enabledFoldersProp.GetValue(user) as string[] ?? Array.Empty<string>();
-                        if (!curStrs.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).SequenceEqual(wantStrs.OrderBy(x => x, StringComparer.OrdinalIgnoreCase), StringComparer.OrdinalIgnoreCase))
-                        {
-                            enabledFoldersProp.SetValue(user, wantStrs);
-                            changed = true;
-                        }
-                    }
-                }
+                user.SetPreference(JPrefKind.EnabledFolders, wantFolders);
+                changed = true;
             }
         }
         catch
@@ -515,8 +489,9 @@ public static class JellyfinCompat
         {
         }
 
-        var accessible = ResolveAccessibleLibraryFolders(libraryManager, user, allowedSet);
-        return accessible.Count > 0;
+        // Fail closed: when collection folders can't be resolved, fall back to an item-scoped,
+        // library-restricted lookup instead of granting access whenever any allowed library exists.
+        return user != null && IsItemAccessibleToUser(libraryManager, item, user, profileAllowedLibIds);
     }
 
     private static InternalItemsQuery CreateScopedQuery(JUser user, BaseItemKind[] itemTypes, Guid[]? ancestorIds)
@@ -1394,6 +1369,60 @@ public static class JellyfinCompat
         };
     }
 
+    /// <summary>
+    /// Builds reflection arguments for <c>IMediaSegmentManager.GetSegmentsAsync</c> across ABIs:
+    /// 10.10 takes <c>Guid itemId</c>, 10.11/12.x take <c>BaseItem item</c> plus <c>LibraryOptions</c>.
+    /// Returns <c>null</c> when the first parameter accepts neither shape.
+    /// </summary>
+    internal static object?[]? BuildSegmentQueryArgs(System.Reflection.ParameterInfo[] parms, BaseItem item, Func<object?> libraryOptionsFactory)
+    {
+        if (parms.Length == 0)
+        {
+            return null;
+        }
+
+        var args = new object?[parms.Length];
+        if (parms[0].ParameterType.IsInstanceOfType(item))
+        {
+            args[0] = item;
+        }
+        else if (parms[0].ParameterType == typeof(Guid))
+        {
+            args[0] = item.Id;
+        }
+        else
+        {
+            return null;
+        }
+
+        var libraryOptionsMissing = false;
+        for (var i = 1; i < parms.Length; i++)
+        {
+            var p = parms[i];
+            var pt = p.ParameterType;
+            if (string.Equals(pt.Name, "LibraryOptions", StringComparison.Ordinal))
+            {
+                args[i] = libraryOptionsFactory();
+                libraryOptionsMissing = args[i] == null;
+            }
+            else if (pt == typeof(bool) && libraryOptionsMissing && string.Equals(p.Name, "filterByProvider", StringComparison.Ordinal))
+            {
+                // Provider filtering dereferences LibraryOptions; skip it rather than throw when options are unavailable.
+                args[i] = false;
+            }
+            else if (p.HasDefaultValue && p.DefaultValue is not DBNull && p.DefaultValue is not System.Reflection.Missing)
+            {
+                args[i] = p.DefaultValue;
+            }
+            else
+            {
+                args[i] = pt.IsValueType && Nullable.GetUnderlyingType(pt) == null ? Activator.CreateInstance(pt) : null;
+            }
+        }
+
+        return args;
+    }
+
     public static async System.Threading.Tasks.Task<Dictionary<string, SegmentSpanDto?>> ResolveUnifiedItemSegmentsAsync(
         IServiceProvider? services,
         BaseItem item)
@@ -1444,19 +1473,25 @@ public static class JellyfinCompat
                         continue;
                     }
 
-                    var getSegsMethod = mgrType.GetMethods()
-                        .FirstOrDefault(m => string.Equals(m.Name, "GetSegmentsAsync", StringComparison.Ordinal) && m.GetParameters().Length >= 1);
-                    if (getSegsMethod != null)
+                    Func<object?> libraryOptionsFactory = () =>
                     {
-                        var parms = getSegsMethod.GetParameters();
-                        var args = new object?[parms.Length];
-                        args[0] = item.Id;
-                        for (var i = 1; i < parms.Length; i++)
+                        try
                         {
-                            args[i] = parms[i].HasDefaultValue ? parms[i].DefaultValue : null;
+                            return (services.GetService(typeof(ILibraryManager)) as ILibraryManager)?.GetLibraryOptions(item);
                         }
+                        catch
+                        {
+                            return null;
+                        }
+                    };
 
-                        if (getSegsMethod.Invoke(mgr, args) is System.Threading.Tasks.Task taskObj)
+                    var call = mgrType.GetMethods()
+                        .Where(m => string.Equals(m.Name, "GetSegmentsAsync", StringComparison.Ordinal))
+                        .Select(m => (Method: m, Args: BuildSegmentQueryArgs(m.GetParameters(), item, libraryOptionsFactory)))
+                        .FirstOrDefault(x => x.Args != null);
+                    if (call.Method != null)
+                    {
+                        if (call.Method.Invoke(mgr, call.Args) is System.Threading.Tasks.Task taskObj)
                         {
                             await taskObj.ConfigureAwait(false);
                             var resProp = taskObj.GetType().GetProperty("Result");

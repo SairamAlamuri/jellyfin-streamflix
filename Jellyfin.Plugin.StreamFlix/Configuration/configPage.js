@@ -1340,13 +1340,15 @@
                 }
 
                 function openAdminProfileEditor(profileId) {
-                    if (typeof window.__STREAMFLIX_OPEN_PROFILE_EDITOR__ === 'function') {
-                        window.__STREAMFLIX_OPEN_PROFILE_EDITOR__(profileId || null, function () {
-                            loadProfiles();
-                        });
-                        return;
-                    }
-                    openPicker(true);
+                    ensureClientBundle().then(function () {
+                        if (typeof window.__STREAMFLIX_OPEN_PROFILE_EDITOR__ === 'function') {
+                            window.__STREAMFLIX_OPEN_PROFILE_EDITOR__(profileId || null, function () {
+                                loadProfiles();
+                            });
+                            return;
+                        }
+                        openPicker(true);
+                    });
                 }
 
                 grid.addEventListener('click', function (e) {
@@ -1895,6 +1897,7 @@
                     Array.prototype.forEach.call(modalEl.querySelectorAll('[data-import-scope]'), function (btn) {
                         btn.classList.toggle('is-selected', btn.getAttribute('data-import-scope') === 'all');
                     });
+                    modalEl.classList.add('bfx-portal-backdrop');
                     if (modalEl.parentNode !== document.body) {
                         document.body.appendChild(modalEl);
                     }
@@ -2770,7 +2773,10 @@
                 }
                 function closeProxyGenModal() {
                     var m = $('#StreamFlixProxyGenModal');
-                    if (m) { m.classList.add('hide'); }
+                    if (m) {
+                        m.classList.add('hide');
+                        if (m.parentNode !== page) { page.appendChild(m); }
+                    }
                 }
                 if ($('#StreamFlixOpenProxyGenBtn')) {
                     $('#StreamFlixOpenProxyGenBtn').addEventListener('click', openProxyGenModal);

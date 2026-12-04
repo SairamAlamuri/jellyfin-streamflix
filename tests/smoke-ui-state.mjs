@@ -1872,14 +1872,51 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
 
         // 14. GitHub Issues #41, #43, #44, #45, #46 regression checks
         assert.match(css02, /\.streamflix-btn-primary\s*\{[\s\S]*?padding:\s*11px\s+24px;[\s\S]*?line-height:\s*18px;/, '#41: .streamflix-btn-primary must have explicit 18px line-height + 11px vertical padding (40px)');
+        assert.match(combinedJs, /function isPhotoMediaItem\(item\)/, '#44: Shared isPhotoMediaItem helper must centralize Photo/PhotoAlbum detection');
         assert.match(combinedJs, /var totalMins = Math\.round\(ticks \/ 600000000\);\s*if\s*\(totalMins <= 0\)\s*\{\s*return '';\s*\}/, '#44: formatRuntimeTicks must never render "0m" for sub-minute or photo items');
         assert.match(combinedJs, /var kicker = isPhotoHero\s*\?\s*'Photos'/, '#44: Photos library/item Hero must display "Photos" label instead of "Film"');
-        assert.match(configHtmlV1, /#StreamFlixConfigPage\s+\.checkboxContainer\s+\.fieldDescription,[\s\S]*?padding-left:28px\s*!important/, '#45: Admin page checkbox descriptions must align with checkbox label left offset');
+        assert.match(combinedJs, /activeHeroLibCt === 'homevideos' && \/photo\/i\.test\(activeHeroLibName\) && item\.Type !== 'Video'/, '#44: Home Videos & Photos library must preserve Video runtime/label for real video items');
+        assert.match(configHtmlV1, /#StreamFlixConfigPage\s+\.emby-checkbox-label:not\(\.hide\)\s+\.checkboxLabel\s*\{\s*margin:0\s*!important;\s*padding:0\s*!important;/, '#45: Admin page .checkboxLabel must reset Jellyfin default left padding to prevent double-indent');
+        assert.match(configHtmlV1, /#StreamFlixConfigPage\s+\.checkboxContainer\s+\.fieldDescription,[\s\S]*?margin:4px 0 0\s*!important;\s*padding-left:28px\s*!important/, '#45: Admin page checkbox descriptions must align with checkbox label left offset without left margin');
         assert.match(configHtmlV1, /#StreamFlixConfigPage\s+\.bfx-prof-name\s*\{[^}]*white-space:normal;\s*overflow-wrap:anywhere;/, '#45: Admin page profile names must wrap cleanly without ellipsis truncation');
         assert.match(configHtmlV1, /#StreamFlixConfigPage\s+select\[is="emby-select"\][\s\S]*?text-overflow:ellipsis\s*!important/, '#45: Admin page select fields must not clip text abruptly');
         assert.match(css08, /#myPreferencesMenuPage\.bfx-prefs-menu-enhanced\s+a\.emby-button:not\(\.listItem\)/, '#46: Settings menu block wrapper reset must not override direct a.listItem tiles such as 2FA');
         assert.match(css08, /#myPreferencesMenuPage\s+\.bfx-prefs-group-card\s*>\s*\.listItem\s+span\.material-icons:not\(\.listItemIcon\)\s*\{\s*display:\s*none\s*!important;/, '#46: Settings menu must hide duplicate trailing material-icons chevrons on 2FA / Metadata rows');
+        assert.match(css08, /#myPreferencesMenuPage\s+\.bfx-prefs-group-card\s*>\s*\.listItem:hover\s+\.bfx-prefs-row-chev/, '#46: Direct .listItem tiles must match hover chevron animation');
         console.log('[PASS] GitHub Issues #41, #43, #44, #45 & #46 regression checks verified');
+
+        // 15. 1.0 hardening audit (Option B) regression checks
+        for (const deadFn of ['openHomeLayoutCustomizerModal', 'openWatchTogetherHubModal', 'initiateProfileSwitch', 'openProfilePickerOverlay', 'openStreamFlixAdminSettings']) {
+            assert.doesNotMatch(combinedJs, new RegExp('\\b' + deadFn + '\\b'), 'H2: Command palette must not reference undefined ' + deadFn + '()');
+        }
+        assert.match(combinedJs, /window\.__STREAMFLIX_SWITCH_PROFILE__\(p\.id\)/, 'H2: Command palette profile actions must switch via __STREAMFLIX_SWITCH_PROFILE__');
+        assert.match(combinedJs, /Fields=OfficialRating,Genres&SearchTerm=[\s\S]{0,200}?remoteItems = filterItemsForKidsMode\(/, 'H2: Command palette remote search must request rating/genre fields and apply the Kids filter');
+        assert.match(combinedJs, /function getPersonalRowsKey\(userId\)[\s\S]*?state\.activeProfile\.id/, 'H3: Personal rows cache must be scoped per StreamFlix profile');
+        assert.match(combinedJs, /state\.itemCache = \{\};\s*state\.personalRowsByUser = \{\};/, 'H3: Profile activation must reset cached personal rows');
+        assert.doesNotMatch(combinedJs, /HUB_SWR_KEY_PREFIX/, 'H3: Classic hub SWR snapshot must not use an unscoped per-user key');
+        assert.match(combinedJs, /function getClassicHubSwrKey\(userId\)\s*\{\s*return getHubSwrStorageKey\(userId\) \+ '_classic';/, 'H3: Classic hub SWR snapshot must be profile-scoped');
+        const quickConnectNot = ':not(.hide):not(.bfx-prefs-hidden-row):not([data-bfx-row-kind="quickconnect"])';
+        const prefsBaseIdx = css08.indexOf('a.emby-button.listItem' + quickConnectNot + ',');
+        const prefsHoverIdx = css08.indexOf('a.emby-button' + quickConnectNot + ':hover');
+        assert.ok(prefsBaseIdx > 0 && prefsHoverIdx > prefsBaseIdx, 'H6: #46 Settings row :hover background must come after the equal-specificity transparent base rule');
+        const portalAppends = [...configJs.matchAll(/parentNode !== document\.body\)\s*\{\s*document\.body\.appendChild\((\w+)\)/g)].map((m) => m[1]);
+        assert.ok(portalAppends.length >= 5, 'H7: Admin Console portal modals must be detected');
+        for (const portalVar of new Set(portalAppends)) {
+            assert.ok(configJs.includes(portalVar + ".classList.add('bfx-portal-backdrop')"), 'H7: Admin modal "' + portalVar + '" moved to <body> must add .bfx-portal-backdrop');
+        }
+        assert.match(configJs, /function closeProxyGenModal\(\)\s*\{[\s\S]*?page\.appendChild\(m\)/, 'H7: Proxy generator modal must re-parent into the page when closed');
+        assert.match(configJs, /function openAdminProfileEditor\(profileId\)\s*\{\s*ensureClientBundle\(\)\.then\(/, 'Admin profile editor must wait for the client bundle before opening');
+        const errorCodesCs = fs.readFileSync(path.join(rootDir, 'Jellyfin.Plugin.StreamFlix', 'Services', 'StreamFlixErrorCodes.cs'), 'utf8');
+        const csCodes = [...new Set([...errorCodesCs.matchAll(/"(SF-[A-Z]+-\d+)"/g)].map((m) => m[1]))].sort();
+        const wikiCodes = [...new Set([...wikiErrorDocsMd.matchAll(/^##\s+(SF-[A-Z]+-\d+)\b/gm)].map((m) => m[1]))].sort();
+        assert.ok(csCodes.length >= 61, 'StreamFlixErrorCodes.cs must define the full SF-* catalog');
+        assert.deepStrictEqual(wikiCodes, csCodes, 'docs/wiki/Error-Codes.md headings must match StreamFlixErrorCodes.cs 1-to-1');
+        const wikiProxyMd = fs.readFileSync(path.join(rootDir, 'docs', 'wiki', 'Reverse-Proxy-and-Fail2Ban.md'), 'utf8');
+        assert.doesNotMatch(wikiProxyMd, /StreamFlix AuthFailure/, 'Wiki fail2ban filter must not reference a log line StreamFlix never emits');
+        assert.ok(wikiProxyMd.includes('failregex = ^.*Authentication request for .* has been denied \\(IP: "<HOST>"\\)\\..*$'), 'Wiki fail2ban filter must match the Admin generator regex');
+        const wikiAuthMd = fs.readFileSync(path.join(rootDir, 'docs', 'wiki', 'Authentication-and-SSO.md'), 'utf8');
+        assert.doesNotMatch(wikiAuthMd + wikiProxyMd, /StreamFlix\/Google\/Callback/, 'Wiki must not document the nonexistent /StreamFlix/Google/Callback redirect URI');
+        console.log('[PASS] 1.0 hardening audit (palette, Kids caches, #46 hover order, Admin portals, Error-Codes 1:1, wiki drift) verified');
     }
 }
 

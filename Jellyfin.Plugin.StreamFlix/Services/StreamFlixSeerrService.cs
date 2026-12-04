@@ -44,7 +44,9 @@ public static class StreamFlixSeerrService
         },
     })
     {
-        Timeout = Timeout.InfiniteTimeSpan,
+        // Finite per-request ceiling so a hung Seerr can never stall callers that pass no deadline of their own;
+        // shorter per-call linked CTS budgets (e.g. the 22s request list) still apply first.
+        Timeout = TimeSpan.FromSeconds(25),
         MaxResponseContentBufferSize = MaxSeerrHttpResponseBytes,
         DefaultRequestVersion = HttpVersion.Version11,
         DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower,
@@ -683,14 +685,6 @@ public static class StreamFlixSeerrService
             Seasons: seasons,
             Servers: servers,
             TvdbId: tvdbId);
-    }
-
-    public static Task<SeerrMediaDetail> GetTvDetailsAsync(
-        PluginConfiguration config,
-        int tmdbId,
-        CancellationToken cancellationToken = default)
-    {
-        return GetMediaDetailsAsync(config, "tv", tmdbId, cancellationToken);
     }
 
     public static async Task<List<SeerrRequestEntry>> GetRecentRequestsAsync(
@@ -1871,7 +1865,7 @@ public static class StreamFlixSeerrService
         if (IPAddress.TryParse(host, out var literalIp))
         {
             var norm = literalIp.IsIPv4MappedToIPv6 ? literalIp.MapToIPv4() : literalIp;
-            if (IsForbiddenMetadataOrUnspecifiedIp(norm))
+            if (StreamFlixSessionService.IsBlockedLinkLocalOrMetadataIp(norm))
             {
                 throw new InvalidOperationException("Seerr target IP is blocked by SSRF security policy.");
             }
@@ -1894,7 +1888,7 @@ public static class StreamFlixSeerrService
         foreach (var rawIp in rawAddrs)
         {
             var ip = rawIp.IsIPv4MappedToIPv6 ? rawIp.MapToIPv4() : rawIp;
-            if (IsForbiddenMetadataOrUnspecifiedIp(ip))
+            if (StreamFlixSessionService.IsBlockedLinkLocalOrMetadataIp(ip))
             {
                 throw new InvalidOperationException("Seerr target IP is blocked by SSRF security policy.");
             }
@@ -2295,38 +2289,6 @@ public static class StreamFlixSeerrService
         }
 
         return null;
-    }
-
-    private static bool IsForbiddenMetadataOrUnspecifiedIp(IPAddress ip)
-    {
-        if (ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any) || ip.Equals(IPAddress.Broadcast))
-        {
-            return true;
-        }
-
-        if (ip.AddressFamily == AddressFamily.InterNetwork)
-        {
-            var b = ip.GetAddressBytes();
-            if (b[0] == 0 || (b[0] == 169 && b[1] == 254) || (b[0] == 100 && b[1] == 100 && b[2] == 100 && b[3] == 200))
-            {
-                return true;
-            }
-        }
-        else if (ip.AddressFamily == AddressFamily.InterNetworkV6)
-        {
-            if (ip.IsIPv6LinkLocal || ip.IsIPv6Multicast)
-            {
-                return true;
-            }
-
-            var b = ip.GetAddressBytes();
-            if (b[0] == 0xfd && b[1] == 0x00 && b[2] == 0x0e && b[3] == 0xc2)
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private static string JsonStr(JsonElement obj, string propName)

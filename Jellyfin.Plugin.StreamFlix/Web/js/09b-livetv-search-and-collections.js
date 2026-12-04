@@ -1918,11 +1918,9 @@
             : null;
         var activeHeroLibCt = activeHeroLibView ? String(activeHeroLibView.CollectionType || '').toLowerCase() : '';
         var activeHeroLibName = activeHeroLibView ? String(activeHeroLibView.Name || '').trim() : '';
-        var isPhotoHero = item.Type === 'Photo'
-            || item.Type === 'PhotoAlbum'
-            || String(item.MediaType || '').toLowerCase() === 'photo'
+        var isPhotoHero = isPhotoMediaItem(item)
             || activeHeroLibCt === 'photos'
-            || (activeHeroLibCt === 'homevideos' && /photo/i.test(activeHeroLibName));
+            || (activeHeroLibCt === 'homevideos' && /photo/i.test(activeHeroLibName) && item.Type !== 'Video');
         var year = item.ProductionYear ? String(item.ProductionYear) : '';
         var rating = item.OfficialRating ? String(item.OfficialRating) : '';
         var runtime = (item.Type === 'Series' || isPhotoHero) ? '' : formatRuntimeTicks(item.RunTimeTicks);

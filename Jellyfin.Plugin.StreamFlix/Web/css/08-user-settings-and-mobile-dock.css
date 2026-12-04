@@ -502,13 +502,6 @@ body.bfx-settings-route .bfx-prefs-subpage-enhanced form {
     transition: background 0.15s ease !important;
 }
 
-#myPreferencesMenuPage.bfx-prefs-menu-enhanced a.emby-button:not(.hide):not(.bfx-prefs-hidden-row):not([data-bfx-row-kind="quickconnect"]):hover,
-#myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem-border:not(.hide):not(.bfx-prefs-hidden-row):not([data-bfx-row-kind="quickconnect"]):hover,
-#myPreferencesMenuPage .bfx-prefs-group-card > a.listItem:not(.hide):not(.bfx-prefs-hidden-row):hover,
-#myPreferencesMenuPage .bfx-prefs-group-card > button.listItem:not(.hide):not(.bfx-prefs-hidden-row):hover {
-    background: rgba(255, 255, 255, 0.06) !important;
-}
-
 #myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem,
 #myPreferencesMenuPage.bfx-prefs-menu-enhanced a.emby-button.listItem:not(.hide):not(.bfx-prefs-hidden-row):not([data-bfx-row-kind="quickconnect"]),
 #myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem.listItem-border:not(.hide):not(.bfx-prefs-hidden-row):not([data-bfx-row-kind="quickconnect"]),
@@ -525,6 +518,14 @@ body.bfx-settings-route .bfx-prefs-subpage-enhanced form {
     color: inherit !important;
     box-sizing: border-box !important;
     transition: background 0.15s ease !important;
+}
+
+/* Hover must follow the transparent base rules above: equal specificity, so source order decides (#46 direct .listItem tiles) */
+#myPreferencesMenuPage.bfx-prefs-menu-enhanced a.emby-button:not(.hide):not(.bfx-prefs-hidden-row):not([data-bfx-row-kind="quickconnect"]):hover,
+#myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem-border:not(.hide):not(.bfx-prefs-hidden-row):not([data-bfx-row-kind="quickconnect"]):hover,
+#myPreferencesMenuPage .bfx-prefs-group-card > a.listItem:not(.hide):not(.bfx-prefs-hidden-row):hover,
+#myPreferencesMenuPage .bfx-prefs-group-card > button.listItem:not(.hide):not(.bfx-prefs-hidden-row):hover {
+    background: rgba(255, 255, 255, 0.06) !important;
 }
 
 #myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem > span.material-icons:not(.listItemIcon),
@@ -604,7 +605,8 @@ body.bfx-settings-route .bfx-prefs-subpage-enhanced form {
     height: 17px;
 }
 #myPreferencesMenuPage.bfx-prefs-menu-enhanced a.emby-button:hover .bfx-prefs-row-chev,
-#myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem-border:hover .bfx-prefs-row-chev {
+#myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem-border:hover .bfx-prefs-row-chev,
+#myPreferencesMenuPage .bfx-prefs-group-card > .listItem:hover .bfx-prefs-row-chev {
     color: #e5e7eb;
     transform: translateX(2px);
 }

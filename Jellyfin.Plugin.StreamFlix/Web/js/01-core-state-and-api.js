@@ -282,18 +282,6 @@
 
     var nativeFetch = window.fetch ? window.fetch.bind(window) : null;
 
-    function isCriticalAuthStorageKey(key) {
-        var k = String(key || '');
-        return k === GOOGLE_KEY
-            || k === PROFILE_KEY
-            || k === LEGACY_PROFILE_KEY
-            || k === ADMIN_AUTH_KEY
-            || k === TAB_PROFILE_KEY
-            || k === OIDC_PENDING_KEY
-            || k === OAUTH_STATE_KEY
-            || k === GOOGLE_DESKTOP_PENDING_KEY;
-    }
-
     function loadJson(key, fallback) {
         if (key && memoryStorageFallback && Object.prototype.hasOwnProperty.call(memoryStorageFallback, key)) {
             try {
@@ -349,17 +337,12 @@
         } catch (eSer) {
             return;
         }
-        var isSwrKey = String(key).indexOf(HUB_SWR_CACHE_PREFIX) === 0;
         try {
             localStorage.setItem(key, encoded);
             delete memoryStorageFallback[key];
             return;
         } catch (eQuota1) {
             pruneTransientStorageCaches(1);
-            if (isSwrKey) {
-                try { localStorage.setItem(key, encoded); } catch (eSwrDrop) {}
-                return;
-            }
             try {
                 localStorage.setItem(key, encoded);
                 delete memoryStorageFallback[key];
@@ -371,9 +354,7 @@
                     delete memoryStorageFallback[key];
                     return;
                 } catch (eQuota3) {
-                    if (isCriticalAuthStorageKey(key) || !isSwrKey) {
-                        memoryStorageFallback[key] = encoded;
-                    }
+                    memoryStorageFallback[key] = encoded;
                 }
             }
         }

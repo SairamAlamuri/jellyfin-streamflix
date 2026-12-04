@@ -1381,10 +1381,209 @@ public class StreamFlixCoreTests
         Assert.Contains(".custom-card { border-radius: 12px; }", cleanedMixedXml, StringComparison.Ordinal);
         Assert.Contains(".custom-footer { opacity: 0.9; }", cleanedMixedXml, StringComparison.Ordinal);
 
-        // 3. Legacy pre-v0.9.2.7 standalone embedded StreamFlix stylesheet is removed cleanly
+        // 3. Legacy pre-v0.9.2.7 standalone embedded StreamFlix stylesheet (including CRLF vs LF XML normalization)
+        //    is removed while trailing user CSS is preserved (#43)
         var legacyCss = Plugin.GetEmbeddedStylesheetContent();
-        var legacyXml = $"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<BrandingOptions>\n  <CustomCss>{System.Security.SecurityElement.Escape(legacyCss)}</CustomCss>\n</BrandingOptions>";
+        var legacyWithTrailingUser = legacyCss + "\r\n/* streamflix tweak */\r\n.user-after-legacy { color: #ff0055; }";
+        var legacyXml = $"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<BrandingOptions>\n  <CustomCss>{System.Security.SecurityElement.Escape(legacyWithTrailingUser)}</CustomCss>\n</BrandingOptions>";
         Assert.True(Plugin.TryCleanStreamFlixBrandingXml(legacyXml, out var cleanedLegacyXml, out _));
         Assert.DoesNotContain("#streamflix-overlay-root", cleanedLegacyXml, StringComparison.Ordinal);
+        Assert.Contains(".user-after-legacy { color: #ff0055; }", cleanedLegacyXml, StringComparison.Ordinal);
+
+        // 4. Older pre-v0.9.2.7 legacy stylesheet (differs from current bundle) followed by user CSS removes only the legacy block
+        const string oldLegacyPlusUser = "/* ===\n   STREAMFLIX v7.1\n   Inspired by Automationxperts/jellyflix\n=== */\n#streamflix-overlay-root { display: block; }\n@media (prefers-reduced-motion: reduce) {\n  #streamflix-osd-upnext { animation: none !important; }\n}\n/* streamflix tweak */\n.my-tail-css { opacity: 0.85; }";
+        var oldLegacyCleaned = Plugin.StripStreamFlixBrandingCssBlocks(oldLegacyPlusUser, out var removedOldLegacy);
+        Assert.True(removedOldLegacy);
+        Assert.DoesNotContain("#streamflix-overlay-root", oldLegacyCleaned, StringComparison.Ordinal);
+        Assert.Contains(".my-tail-css { opacity: 0.85; }", oldLegacyCleaned, StringComparison.Ordinal);
+
+        // 5. Malformed or DTD-bearing XML is rejected safely without throwing
+        const string dtdXml = "<?xml version=\"1.0\"?><!DOCTYPE foo [<!ENTITY xxe \"boom\">]><BrandingOptions><CustomCss>/* STREAMFLIX-BEGIN */a{}/* STREAMFLIX-END */</CustomCss></BrandingOptions>";
+        Assert.False(Plugin.TryCleanStreamFlixBrandingXml(dtdXml, out _, out _));
+    }
+
+    private const string LegacyBundleHeader = "/* ==========================================================================\n   STREAMFLIX v7.1\n   Inspired by Automationxperts/jellyflix\n   ========================================================================== */\n";
+
+    private const string UserTailCss = "/* my overrides */\n#streamflix-cinema-hub { padding-top: 8px; }\n.my-tail-css { opacity: 0.85; }";
+
+    [Fact]
+    public void BrandingCssCleanup_RepeatedAnchorSelectors_RemovesWholeLegacyBundleOnly()
+    {
+        // #43: #streamflix-osd-upnext repeats throughout the bundle; anchoring on the first hit used to leave
+        // everything after it behind. The LAST occurrence (inside the final rule) must define the end.
+        const string oldBundle = LegacyBundleHeader
+            + "#streamflix-overlay-root { position: fixed; }\n"
+            + "#streamflix-osd-upnext { right: 24px; }\n"
+            + ".bfx-osd-drawer-panel { width: 420px; }\n"
+            + "#streamflix-osd-upnext .bfx-upnext-title { font-weight: 700; }\n"
+            + "body.bfx-tv-mode #streamflix-osd-upnext { right: 48px; }\n"
+            + "#streamflix-toast-host { bottom: 24px; }\n"
+            + ".bfx-tracks-card { padding: 18px; }\n"
+            + "@media (prefers-reduced-motion: reduce) {\n    .bfx-osd-drawer-panel,\n    #streamflix-osd-upnext {\n        animation: none !important;\n    }\n}\n";
+        var cleaned = Plugin.StripStreamFlixBrandingCssBlocks(oldBundle + UserTailCss, out var removed);
+        Assert.True(removed);
+        Assert.Equal(UserTailCss, cleaned);
+
+        // CRLF-stored legacy bundle behaves identically
+        var crlf = (oldBundle + UserTailCss).Replace("\n", "\r\n", StringComparison.Ordinal);
+        Assert.Equal(UserTailCss, Plugin.StripStreamFlixBrandingCssBlocks(crlf, out var removedCrlf));
+        Assert.True(removedCrlf);
+
+        // Full current bundle (CRLF) followed by user CSS that also targets #streamflix-* selectors
+        var currentBundle = Plugin.GetEmbeddedStylesheetContent().Replace("\r\n", "\n", StringComparison.Ordinal);
+        var userWithOverrides = UserTailCss + "\n#streamflix-osd-upnext { right: 64px; }";
+        var currentPlusUser = (currentBundle + "\n" + userWithOverrides).Replace("\n", "\r\n", StringComparison.Ordinal);
+        Assert.Equal(userWithOverrides, Plugin.StripStreamFlixBrandingCssBlocks(currentPlusUser, out var removedCurrent));
+        Assert.True(removedCurrent);
+    }
+
+    [Fact]
+    public void BrandingCssCleanup_UnclosedLegacyBlock_LeavesCssUntouched()
+    {
+        var unclosed = LegacyBundleHeader
+            + "#streamflix-overlay-root { position: fixed; }\n"
+            + "#streamflix-osd-upnext { right: 24px;\n"
+            + UserTailCss;
+        Assert.Equal(unclosed, Plugin.StripStreamFlixBrandingCssBlocks(unclosed, out var removed));
+        Assert.False(removed);
+
+        // Legacy-looking header without any known end-of-bundle selector is also left alone (no broad #streamflix- fallback)
+        var noAnchor = LegacyBundleHeader + "#streamflix-overlay-root { position: fixed; }\n" + UserTailCss;
+        Assert.Equal(noAnchor, Plugin.StripStreamFlixBrandingCssBlocks(noAnchor, out var removedNoAnchor));
+        Assert.False(removedNoAnchor);
+        Assert.Equal(-1, Plugin.FindLegacyStylesheetEndIndex(noAnchor, 0));
+    }
+
+    [Fact]
+    public void BrandingCssCleanup_IgnoresBracesInsideCommentsAndStrings()
+    {
+        const string bundle = LegacyBundleHeader
+            + "#streamflix-overlay-root { position: fixed; }\n"
+            + "/* stray } brace { in a comment */\n"
+            + ".bfx-quote::before { content: \"}\"; }\n"
+            + ".bfx-quote::after { content: '{'; }\n"
+            + "#streamflix-osd-upnext { /* } */ content: \"} \\\" {\"; right: 24px; }\n";
+        var cleaned = Plugin.StripStreamFlixBrandingCssBlocks(bundle + UserTailCss, out var removed);
+        Assert.True(removed);
+        Assert.Equal(UserTailCss, cleaned);
+        Assert.Equal(bundle.Length - 1, Plugin.FindLegacyStylesheetEndIndex(bundle + UserTailCss, 0));
+    }
+
+    [Fact]
+    public void SessionService_GoogleSessionsInvalidWhenGoogleSignInDisabled()
+    {
+        var cfg = new PluginConfiguration
+        {
+            SessionSigningKey = Convert.ToBase64String(new byte[32] { 3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7, 9, 3, 2, 3, 8, 4, 6, 2, 6, 4, 3, 3, 8, 3, 2, 7, 9, 5 }),
+            ApprovedGoogleAccounts = new List<string> { "viewer@example.com" },
+        };
+
+        StreamFlixSessionService.Issue(cfg, "viewer@example.com", out var token);
+        Assert.NotNull(StreamFlixSessionService.Validate(cfg, token));
+
+        cfg.EnableGoogleSignIn = false;
+        Assert.Null(StreamFlixSessionService.Validate(cfg, token));
+
+        cfg.EnableGoogleSignIn = true;
+        Assert.NotNull(StreamFlixSessionService.Validate(cfg, token));
+    }
+
+    private interface IFakeSegmentManagerJf1011
+    {
+        Task<IEnumerable<object>> GetSegmentsAsync(MediaBrowser.Controller.Entities.BaseItem item, IEnumerable<int>? typeFilter, MediaBrowser.Model.Configuration.LibraryOptions libraryOptions, bool filterByProvider = true);
+    }
+
+    private interface IFakeSegmentManagerJf1010
+    {
+        Task<IEnumerable<object>> GetSegmentsAsync(Guid itemId, IEnumerable<int>? typeFilter, bool filterByProvider = true);
+    }
+
+    private interface IFakeSegmentManagerNoDefaults
+    {
+        Task GetSegmentsAsync(MediaBrowser.Controller.Entities.BaseItem item, bool filterByProvider, int limit, string? name, int? offset);
+
+        Task GetSegmentsAsync(string unsupported);
+    }
+
+    private static System.Reflection.ParameterInfo[] SegmentParams(Type t, Type firstParam) =>
+        Array.Find(t.GetMethods(), m => m.GetParameters()[0].ParameterType == firstParam)!.GetParameters();
+
+    [Fact]
+    public void BuildSegmentQueryArgs_MatchesEachJellyfinAbiSignature()
+    {
+        var item = new MediaBrowser.Controller.Entities.Movies.Movie { Id = Guid.NewGuid() };
+        var baseItem = typeof(MediaBrowser.Controller.Entities.BaseItem);
+        var libOpts = new MediaBrowser.Model.Configuration.LibraryOptions();
+
+        // 10.11 / 12.x: BaseItem + resolved LibraryOptions + default filterByProvider
+        var a1011 = JellyfinCompat.BuildSegmentQueryArgs(SegmentParams(typeof(IFakeSegmentManagerJf1011), baseItem), item, () => libOpts)!;
+        Assert.Same(item, a1011[0]);
+        Assert.Null(a1011[1]);
+        Assert.Same(libOpts, a1011[2]);
+        Assert.True((bool)a1011[3]!);
+
+        // LibraryOptions unavailable: provider filtering (which dereferences it) is disabled instead of throwing
+        var a1011NoOpts = JellyfinCompat.BuildSegmentQueryArgs(SegmentParams(typeof(IFakeSegmentManagerJf1011), baseItem), item, () => null)!;
+        Assert.Null(a1011NoOpts[2]);
+        Assert.False((bool)a1011NoOpts[3]!);
+
+        // 10.10: Guid itemId
+        var a1010 = JellyfinCompat.BuildSegmentQueryArgs(SegmentParams(typeof(IFakeSegmentManagerJf1010), typeof(Guid)), item, () => throw new InvalidOperationException())!;
+        Assert.Equal(item.Id, a1010[0]);
+        Assert.True((bool)a1010[2]!);
+
+        // No defaults: non-nullable value types get default(T), reference/nullable types get null
+        var aNoDef = JellyfinCompat.BuildSegmentQueryArgs(SegmentParams(typeof(IFakeSegmentManagerNoDefaults), baseItem), item, () => null)!;
+        Assert.Equal(new object?[] { item, false, 0, null, null }, aNoDef);
+
+        // Unsupported first parameter shape is skipped
+        Assert.Null(JellyfinCompat.BuildSegmentQueryArgs(SegmentParams(typeof(IFakeSegmentManagerNoDefaults), typeof(string)), item, () => null));
+    }
+
+    public class FakeLibraryManagerProxy : System.Reflection.DispatchProxy
+    {
+        public Func<System.Reflection.MethodInfo, object?[]?, object?>? Handler { get; set; }
+
+        protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args)
+        {
+            var result = Handler?.Invoke(targetMethod!, args);
+            if (result != null)
+            {
+                return result;
+            }
+
+            var rt = targetMethod!.ReturnType;
+            return rt.IsValueType && rt != typeof(void) ? Activator.CreateInstance(rt) : null;
+        }
+    }
+
+    [Fact]
+    public void IsItemInAllowedLibraries_FailsClosedWhenCollectionFoldersUnavailable()
+    {
+        var libraryManager = System.Reflection.DispatchProxy.Create<MediaBrowser.Controller.Library.ILibraryManager, FakeLibraryManagerProxy>();
+        var proxy = (FakeLibraryManagerProxy)(object)libraryManager;
+        var userType = typeof(JellyfinCompat).GetMethod(nameof(JellyfinCompat.IsItemInAllowedLibraries))!.GetParameters()[1].ParameterType;
+        var user = Activator.CreateInstance(userType, "kid", "provider", "reset")!;
+        var item = new MediaBrowser.Controller.Entities.Movies.Movie { Id = Guid.NewGuid() };
+        var allowedLib = Guid.NewGuid();
+        var allowed = new[] { allowedLib.ToString("N") };
+
+        bool Check(IReadOnlyList<string>? ids) =>
+            (bool)typeof(JellyfinCompat).GetMethod(nameof(JellyfinCompat.IsItemInAllowedLibraries))!
+                .Invoke(null, new object?[] { libraryManager, user, item, ids })!;
+
+        // No profile restriction: always allowed
+        Assert.True(Check(null));
+
+        // Collection-folder lookup throws: fail closed instead of allowing any item
+        proxy.Handler = (m, _) => m.Name == "GetCollectionFolders" ? throw new InvalidOperationException("boom") : null;
+        Assert.False(Check(allowed));
+
+        // Item resolves into an allowed / a different library
+        proxy.Handler = (m, _) => m.Name == "GetCollectionFolders"
+            ? new List<MediaBrowser.Controller.Entities.Folder> { new MediaBrowser.Controller.Entities.CollectionFolder { Id = allowedLib } }
+            : null;
+        Assert.True(Check(allowed));
+        Assert.False(Check(new[] { Guid.NewGuid().ToString("N") }));
     }
 }

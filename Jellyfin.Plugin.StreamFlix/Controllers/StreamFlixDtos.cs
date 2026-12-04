@@ -4,17 +4,6 @@ using Jellyfin.Plugin.StreamFlix.Configuration;
 
 namespace Jellyfin.Plugin.StreamFlix.Controllers;
 
-public class SetupSecretsRequest
-{
-    public string? GoogleClientId { get; set; }
-
-    public string? GoogleClientSecret { get; set; }
-
-    public bool? RequireGoogleAuth { get; set; }
-
-    public List<string>? ApprovedGoogleAccounts { get; set; }
-}
-
 public class VerifyGoogleRequest
 {
     public string AccessToken { get; set; } = string.Empty;

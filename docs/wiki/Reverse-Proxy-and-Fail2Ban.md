@@ -81,19 +81,18 @@ labels:
 If Jellyfin is hosted at `https://example.com/jellyfin`:
 1. Set **Base URL** to `/jellyfin` in **Jellyfin Dashboard → Networking** and restart Jellyfin.
 2. Forward the full `/jellyfin` path unchanged in your reverse proxy.
-3. Register `/jellyfin/StreamFlix/Oidc/Callback` (or `/jellyfin/StreamFlix/Google/Callback`) in your identity provider.
+3. Register `/jellyfin/StreamFlix/Oidc/Callback` in your OIDC identity provider (Google Sign-In uses the `/jellyfin/web/` and `/jellyfin/web/index.html` redirect URIs shown in Admin Settings).
 
 ---
 
 ## 6. `fail2ban` Filter & Jail Configuration
 
-StreamFlix logs failed household sign-ins, incorrect PIN attempts, and invalid Guest Pass redemptions with the real client IP (`StreamFlix AuthFailure: reason=... ip=<IP>`).
+StreamFlix logs failed household sign-ins, incorrect PIN attempts, and invalid Guest Pass redemptions with the real client IP using Jellyfin's native denial format (`Authentication request for "<name>" has been denied (IP: "<IP>").`). Loopback socket addresses are never emitted, so a local reverse proxy is never banned. The **Reverse Proxy & fail2ban Config Generator** in Admin Settings produces the same filter.
 
 ### `/etc/fail2ban/filter.d/jellyfin-streamflix.conf`
 ```ini
 [Definition]
-failregex = ^.*StreamFlix AuthFailure:.*ip=<HOST>(?:\s|$)
-            ^.*Authentication request for .* has been denied \(IP: "<HOST>"\).*$
+failregex = ^.*Authentication request for .* has been denied \(IP: "<HOST>"\)\..*$
 ignoreregex =
 ```
 

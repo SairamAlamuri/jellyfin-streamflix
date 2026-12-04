@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
@@ -699,7 +699,7 @@ public partial class StreamFlixController
         string? loginHint = null)
     {
         var brand = string.IsNullOrWhiteSpace(config.CustomBrandName) ? "StreamFlix" : config.CustomBrandName.Trim();
-        var accent = NormalizeSafeHexColor(config.CustomAccentColor);
+        var accent = SanitizeHexColor(config.CustomAccentColor);
         var encBrand = System.Net.WebUtility.HtmlEncode(brand);
         var encBrandUpper = System.Net.WebUtility.HtmlEncode(brand.ToUpperInvariant());
         var encProvider = System.Net.WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(providerLabel) ? "Single Sign-On" : providerLabel);
@@ -952,7 +952,7 @@ public partial class StreamFlixController
     private static string BuildDesktopRelayPopupCompleteHtml(PluginConfiguration config, string whoLabel, string stateId, string? errorMessage)
     {
         var brand = string.IsNullOrWhiteSpace(config.CustomBrandName) ? "StreamFlix" : config.CustomBrandName.Trim();
-        var accent = NormalizeSafeHexColor(config.CustomAccentColor);
+        var accent = SanitizeHexColor(config.CustomAccentColor);
         var encBrandUpper = System.Net.WebUtility.HtmlEncode(brand.ToUpperInvariant());
         var encWho = System.Net.WebUtility.HtmlEncode(whoLabel ?? string.Empty);
         var encErr = System.Net.WebUtility.HtmlEncode(errorMessage ?? string.Empty);

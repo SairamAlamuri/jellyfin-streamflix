@@ -220,30 +220,7 @@ public partial class StreamFlixController
             return NotFound(new { ok = false, code = "profile_not_found", message = "Profile not found." });
         }
 
-        // Enforce Kids Bedtime Window server-side on Custom Client API so third-party apps cannot bypass bedtime!
-        if (targetProfile.IsKids && IsProfileInBedtimeWindowLocalNow(targetProfile, DateTime.Now))
-        {
-            var overridePin = (request?.AdultExitPin ?? string.Empty).Trim();
-            if (string.IsNullOrEmpty(overridePin))
-            {
-                return StatusCode(StatusCodes.Status403Forbidden, new
-                {
-                    ok = false,
-                    code = "bedtime_locked",
-                    errorCode = StreamFlixErrorCodes.ProfileBedtimeLocked,
-                    bedtimeStart = NormalizeTimeString(targetProfile.BedtimeStart),
-                    bedtimeEnd = NormalizeTimeString(targetProfile.BedtimeEnd),
-                    message = $"\"{targetProfile.Name}\" is currently in Kids Bedtime ({targetProfile.BedtimeStart}–{targetProfile.BedtimeEnd}). Supply adultExitPin to unlock.",
-                });
-            }
-
-            var adultPinCheck = CheckAdultPin(config, overridePin);
-            if (adultPinCheck != null)
-            {
-                return adultPinCheck;
-            }
-        }
-
+        // Kids Bedtime / Kids Exit PINs are enforced once inside ActivateProfile (shared with the web flow).
         var actReq = request ?? new ActivateProfileRequest();
         actReq.ProfileId = targetProfile.Id;
         if (string.IsNullOrWhiteSpace(actReq.AppName))
@@ -1098,8 +1075,8 @@ public partial class StreamFlixController
             }
         }
 
-        var clientKey = ResolveClientRateKey(config);
-        if (!AllowClientApiRate($"{clientKey}:{requiredScope ?? "base"}", maxPerMinute, out var retryAfterSeconds))
+        var bucketKey = BuildClientApiRateBucketKey(ResolveClientRateKey(config), requiredScope, ControllerContext?.ActionDescriptor?.ActionName);
+        if (!AllowClientApiRate(bucketKey, maxPerMinute, out var retryAfterSeconds))
         {
             Response.Headers["Retry-After"] = retryAfterSeconds.ToString(CultureInfo.InvariantCulture);
             return (false, config, StatusCode(StatusCodes.Status429TooManyRequests, new
@@ -1220,6 +1197,13 @@ public partial class StreamFlixController
     {
         ClientApiRateMap.Clear();
     }
+
+    /// <summary>
+    /// H8: one bucket per client + scope + action, so high-cap polling endpoints (DeviceCode/Poll, WatchParty/Sync)
+    /// never starve low-cap actions (Activate, Login, Leave) that share a scope.
+    /// </summary>
+    internal static string BuildClientApiRateBucketKey(string clientKey, string? scope, string? actionName) =>
+        $"{clientKey}:{scope ?? "base"}:{(string.IsNullOrWhiteSpace(actionName) ? "any" : actionName)}";
 
     internal static bool AllowClientApiRate(string bucketKey, int maxPerMinute, out int retryAfterSeconds)
     {

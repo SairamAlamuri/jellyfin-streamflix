@@ -545,7 +545,7 @@ public static class StreamFlixSessionService
             var kind = string.IsNullOrWhiteSpace(payload.K) ? AuthKindGoogle : payload.K;
             if (string.Equals(kind, AuthKindGoogle, StringComparison.Ordinal))
             {
-                if (string.IsNullOrWhiteSpace(payload.E) || !IsEmailApproved(config, payload.E))
+                if (!config.EnableGoogleSignIn || string.IsNullOrWhiteSpace(payload.E) || !IsEmailApproved(config, payload.E))
                 {
                     return null;
                 }

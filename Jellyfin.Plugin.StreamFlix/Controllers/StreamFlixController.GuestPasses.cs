@@ -406,9 +406,6 @@ public partial class StreamFlixController
         return await RedeemGuestPassAndActivateAsync(config, request!.Code, request).ConfigureAwait(false);
     }
 
-    private int PruneDeadGuestPassesNoLock(PluginConfiguration config) =>
-        PruneDeadGuestPassesNoLock(config, out _);
-
     private int PruneDeadGuestPassesNoLock(PluginConfiguration config, out List<string> prunedIds)
     {
         prunedIds = new List<string>();
@@ -870,42 +867,9 @@ public partial class StreamFlixController
             }
         }
 
-        if (entitiesToDelete.Count > 0 && HttpContext?.RequestServices != null)
+        if (await TryDeleteDeviceEntitiesAsync(entitiesToDelete, "Guest Pass revocation").ConfigureAwait(false))
         {
-            try
-            {
-                var dm = HttpContext.RequestServices.GetService(typeof(MediaBrowser.Controller.Devices.IDeviceManager));
-                var deleteMethod = dm?.GetType().GetMethods()
-                    .FirstOrDefault(m => string.Equals(m.Name, "DeleteDevice", StringComparison.Ordinal) && m.GetParameters().Length == 1);
-                if (dm != null && deleteMethod != null)
-                {
-                    var expectedType = deleteMethod.GetParameters()[0].ParameterType;
-                    foreach (var entity in entitiesToDelete)
-                    {
-                        if (!expectedType.IsInstanceOfType(entity))
-                        {
-                            continue;
-                        }
-
-                        try
-                        {
-                            if (deleteMethod.Invoke(dm, new[] { entity }) is Task delTask)
-                            {
-                                await delTask.ConfigureAwait(false);
-                            }
-
-                            revokedCount = Math.Max(1, revokedCount);
-                        }
-                        catch
-                        {
-                        }
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogDebug(ex, "StreamFlix: non-fatal error deleting persisted device rows during Guest Pass revocation.");
-            }
+            revokedCount = Math.Max(1, revokedCount);
         }
 
         return revokedCount;
@@ -965,6 +929,12 @@ public partial class StreamFlixController
                 });
             }
 
+            // SEC-03: Guest Passes for a Kids profile honor Kids Bedtime (guests can never supply the adult override PIN)
+            if (profile.IsKids && IsProfileInBedtimeWindowLocalNow(profile, DateTime.Now))
+            {
+                return BedtimeLocked(profile, allowAdultOverride: false);
+            }
+
             pass.RedemptionCount = Math.Max(0, pass.RedemptionCount) + 1;
             pass.LastRedeemedAtUtc = DateTimeOffset.UtcNow.ToString("O");
             guestSession = StreamFlixSessionService.IssueGuestPassSession(config, pass, profile, out sessionToken);
@@ -1011,30 +981,10 @@ public partial class StreamFlixController
         var needsUpdate = false;
         if (profile.IsPluginCreatedJellyfinUser)
         {
-            var desiredAge = StreamFlixStartupTask.ParentalAgeFromMaturity(profile.MaturityRating, profile.IsKids);
-            if (StreamFlixStartupTask.TryGetMaxParentalAge(user) != desiredAge && StreamFlixStartupTask.TrySetMaxParentalAge(user, desiredAge))
+            needsUpdate = SyncPluginUserPolicy(user, primaryAdmin, profile, out var permissionsInitialized);
+            if (permissionsInitialized)
             {
-                needsUpdate = true;
-            }
-
-            if (!profile.PermissionsInitialized)
-            {
-                if (StreamFlixStartupTask.InitializeNewPluginUserPermissions(user, primaryAdmin, profile.AllowedLibraryIds))
-                {
-                    needsUpdate = true;
-                }
-
-                profile.PermissionsInitialized = true;
                 Plugin.Instance?.SaveConfiguration();
-            }
-            else if (JellyfinCompat.SyncUserLibraryRestriction(user, profile.AllowedLibraryIds))
-            {
-                needsUpdate = true;
-            }
-
-            if (StreamFlixStartupTask.EnsureUserSyncPlayAccess(user, allowCreateAndJoin: !profile.IsKids))
-            {
-                needsUpdate = true;
             }
         }
 

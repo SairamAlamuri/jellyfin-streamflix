@@ -1550,6 +1550,7 @@
                 stopHeroVideoPreview(false);
             }
             state.itemCache = {};
+            state.personalRowsByUser = {};
             state.heroTrailerCache = {};
             state.heroTrailerInFlight = {};
             state.browseFilter = null;

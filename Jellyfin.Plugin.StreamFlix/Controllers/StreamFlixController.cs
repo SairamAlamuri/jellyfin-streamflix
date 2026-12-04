@@ -519,22 +519,7 @@ public partial class StreamFlixController : ControllerBase
             config.OidcProviderName = oidcName.Length > 32 ? oidcName.Substring(0, 32).Trim() : oidcName;
             config.OidcIssuerUrl = (request.OidcIssuerUrl ?? string.Empty).Trim();
             config.OidcClientId = (request.OidcClientId ?? string.Empty).Trim();
-            if (request.ClearOidcClientSecret)
-            {
-                config.OidcClientSecret = string.Empty;
-            }
-            else if (!string.IsNullOrWhiteSpace(request.OidcClientSecret)
-                && !string.Equals(request.OidcClientSecret.Trim(), "__KEEP__", StringComparison.Ordinal))
-            {
-                config.OidcClientSecret = request.OidcClientSecret.Trim();
-            }
-            else if (!string.IsNullOrWhiteSpace(prevOidcIssuer)
-                && !string.IsNullOrWhiteSpace(config.OidcIssuerUrl)
-                && !HasSameUrlOrigin(prevOidcIssuer, config.OidcIssuerUrl))
-            {
-                // SEC-04: Never retain a stored client secret across an OIDC issuer origin change unless re-supplied
-                config.OidcClientSecret = string.Empty;
-            }
+            config.OidcClientSecret = ResolveUrlBoundSecret(config.OidcClientSecret, request.OidcClientSecret, request.ClearOidcClientSecret, prevOidcIssuer, config.OidcIssuerUrl);
 
             config.OidcRequireAllowlist = request.OidcRequireAllowlist;
             if (request.ApprovedOidcUsers != null)
@@ -549,22 +534,7 @@ public partial class StreamFlixController : ControllerBase
             var prevSeerrUrl = config.SeerrUrl ?? string.Empty;
             config.EnableSeerr = request.EnableSeerr;
             config.SeerrUrl = StreamFlixSeerrService.NormalizeBaseUrl(request.SeerrUrl);
-            if (request.ClearSeerrApiKey)
-            {
-                config.SeerrApiKey = string.Empty;
-            }
-            else if (!string.IsNullOrWhiteSpace(request.SeerrApiKey)
-                && !string.Equals(request.SeerrApiKey.Trim(), "__KEEP__", StringComparison.Ordinal))
-            {
-                config.SeerrApiKey = request.SeerrApiKey.Trim();
-            }
-            else if (!string.IsNullOrWhiteSpace(prevSeerrUrl)
-                && !string.IsNullOrWhiteSpace(config.SeerrUrl)
-                && !HasSameUrlOrigin(prevSeerrUrl, config.SeerrUrl))
-            {
-                // SEC-04: Never retain a stored Seerr API key across a target server origin change unless re-supplied
-                config.SeerrApiKey = string.Empty;
-            }
+            config.SeerrApiKey = ResolveUrlBoundSecret(config.SeerrApiKey, request.SeerrApiKey, request.ClearSeerrApiKey, prevSeerrUrl, config.SeerrUrl);
 
             config.SeerrAllowKids = request.SeerrAllowKids;
             config.SeerrAllowGuests = request.SeerrAllowGuests;
@@ -622,56 +592,6 @@ public partial class StreamFlixController : ControllerBase
         return Ok(BuildAdminConfigResponse(config));
     }
 
-    [HttpPost("SetupSecrets")]
-    [AllowAnonymous]
-    [Produces(MediaTypeNames.Application.Json)]
-    public async Task<ActionResult<object>> SetupSecrets([FromBody] SetupSecretsRequest? request)
-    {
-        SetNoStoreSecurityHeaders();
-        if (request == null)
-        {
-            return BadRequest(new { message = "Missing request payload." });
-        }
-
-        var config = Config;
-        var caller = await GetCallerAsync(config).ConfigureAwait(false);
-        if (!IsEffectiveActiveAdmin(caller))
-        {
-            return StatusCode(403, new { code = "admin_required", message = "Only a Jellyfin administrator can change StreamFlix secrets." });
-        }
-
-        if (request.GoogleClientId != null)
-        {
-            config.GoogleClientId = request.GoogleClientId.Trim();
-        }
-
-        if (!string.IsNullOrWhiteSpace(request.GoogleClientSecret))
-        {
-            config.GoogleClientSecret = request.GoogleClientSecret.Trim();
-        }
-
-        config.RequireGoogleAuth = true;
-
-        if (request.ApprovedGoogleAccounts != null)
-        {
-            config.ApprovedGoogleAccounts = request.ApprovedGoogleAccounts
-                .Select(e => (e ?? string.Empty).Trim().ToLowerInvariant())
-                .Where(e => EmailRegex.IsMatch(e))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-            if (config.ApprovedGoogleAccounts.Count > 0)
-            {
-                config.FirstGoogleAccountClaimed = true;
-            }
-        }
-
-        Plugin.Instance?.InjectScriptIntoDiskIndexIfWritable();
-        await SyncProfilesAsync(config, force: true).ConfigureAwait(false);
-        Plugin.Instance?.SaveConfiguration();
-
-        return Ok(BuildPublicState(config, caller));
-    }
-
     private static bool IsGateUnconfigured(PluginConfiguration config)
     {
         return (!config.EnableGoogleSignIn || string.IsNullOrWhiteSpace(config.GoogleClientId))
@@ -702,24 +622,6 @@ public partial class StreamFlixController : ControllerBase
         }
 
         return profile.HideFromHouseholdPicker || profile.AutoProvisionedFromJellyfinLogin;
-    }
-
-    private static bool IsJellyfinUserHouseholdMember(PluginConfiguration config, JUser? user)
-    {
-        if (user == null || StreamFlixStartupTask.IsUserDisabledCompat(user))
-        {
-            return false;
-        }
-
-        if (StreamFlixStartupTask.IsUserAdminCompat(user))
-        {
-            return true;
-        }
-
-        return (config.Profiles ?? new List<StreamFlixProfileConfig>())
-            .Any(p => !string.IsNullOrWhiteSpace(p.JellyfinUserId)
-                && Guid.TryParse(p.JellyfinUserId, out var linkedUid)
-                && linkedUid == user.Id);
     }
 
     private static bool HasHouseholdAccess(PluginConfiguration config, CallerContext caller)
@@ -1243,6 +1145,31 @@ public partial class StreamFlixController : ControllerBase
         return string.Equals(a.Scheme, b.Scheme, StringComparison.OrdinalIgnoreCase)
             && string.Equals(a.DnsSafeHost, b.DnsSafeHost, StringComparison.OrdinalIgnoreCase)
             && a.Port == b.Port;
+    }
+
+    /// <summary>SEC-04: true when a URL-bound secret must not follow the URL (any origin change, incl. empty ↔ non-empty).</summary>
+    internal static bool IsUrlOriginChange(string? previousUrl, string? nextUrl) =>
+        !string.Equals((previousUrl ?? string.Empty).Trim(), (nextUrl ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase)
+        && !HasSameUrlOrigin(previousUrl, nextUrl);
+
+    /// <summary>
+    /// SEC-04: resolves a stored secret bound to a URL (OIDC client secret, Seerr API key). An explicitly supplied
+    /// secret (non-empty, not <c>__KEEP__</c>) wins; otherwise the stored secret is dropped on any origin change.
+    /// </summary>
+    internal static string ResolveUrlBoundSecret(string? storedSecret, string? suppliedSecret, bool clear, string? previousUrl, string? nextUrl)
+    {
+        var supplied = (suppliedSecret ?? string.Empty).Trim();
+        if (clear)
+        {
+            return string.Empty;
+        }
+
+        if (supplied.Length > 0 && !string.Equals(supplied, "__KEEP__", StringComparison.Ordinal))
+        {
+            return supplied;
+        }
+
+        return IsUrlOriginChange(previousUrl, nextUrl) ? string.Empty : storedSecret ?? string.Empty;
     }
 
     private void SetNoStoreSecurityHeaders()

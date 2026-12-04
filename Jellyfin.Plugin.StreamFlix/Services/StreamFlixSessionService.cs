@@ -1080,6 +1080,35 @@ public static class StreamFlixSessionService
         return sb.Length > 0 ? sb.ToString() : fallback;
     }
 
+    /// <summary>
+    /// Strips CR, LF, and other control characters from user-supplied text before structured logging to prevent log forging.
+    /// </summary>
+    public static string SanitizeForLog(string? raw, int maxLen = 128)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return string.Empty;
+        }
+
+        var limit = Math.Clamp(maxLen, 1, 512);
+        var sb = new StringBuilder(Math.Min(limit, raw.Length));
+        foreach (var ch in raw.Trim())
+        {
+            if (char.IsControl(ch))
+            {
+                continue;
+            }
+
+            sb.Append(ch);
+            if (sb.Length >= limit)
+            {
+                break;
+            }
+        }
+
+        return sb.ToString();
+    }
+
     public static bool IsPrivateOrLoopbackIp(IPAddress ip, bool allowTailscaleCgnat = true)
     {
         if (IPAddress.IsLoopback(ip))

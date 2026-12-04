@@ -119,7 +119,7 @@ public partial class StreamFlixController
         var (revokedCount, wasCurrentDevice) = await RevokeSingleJellyfinDeviceAsync(targetDeviceId, targetUserId).ConfigureAwait(false);
         _logger.LogInformation(
             "StreamFlix: administrator signed out device '{DeviceId}' (user filter: {UserId}, tokens/sessions revoked: {Count}).",
-            targetDeviceId,
+            StreamFlixSessionService.SanitizeForLog(targetDeviceId),
             targetUserId?.ToString("N") ?? "any",
             revokedCount);
 

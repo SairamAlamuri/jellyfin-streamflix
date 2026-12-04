@@ -430,6 +430,16 @@
                 osdState.videoAttrObserver.observe(v, { attributes: true, attributeFilter: ['disablepictureinpicture'] });
             } catch (eMo) {}
         }
+        // Map raw <video>.currentTime onto media time for offset (HLS transcode) streams so OSD progress is never clobbered
+        var getOsdVideoPosSec = function () {
+            var sec = Number(v.currentTime) || 0;
+            var durSec = Number(v.duration) || 0;
+            var infoTicks = (osdState.info && Number(osdState.info.RunTimeTicks) > 0) ? Number(osdState.info.RunTimeTicks) : 0;
+            if (infoTicks > 600000000 && (!isFinite(durSec) || durSec < (infoTicks / 10000000) * 0.85) && typeof getEffectiveVideoPositionSec === 'function') {
+                sec = getEffectiveVideoPositionSec(v);
+            }
+            return sec;
+        };
         var h = {
             play: function () {
                 if (osdState.pausedTimer) {
@@ -469,6 +479,9 @@
                 }
             },
             ended: function () {
+                if (typeof onCoWatchVideoEvent === 'function') {
+                    onCoWatchVideoEvent('ended', v);
+                }
                 if (osdState.sleepMode === 'episode_end') {
                     setOsdSleepTimer('off');
                     hideOsdUpNextCard();
@@ -479,7 +492,7 @@
                 }
             },
             pause: function () {
-                var pauseCur = Number(v.currentTime) || 0;
+                var pauseCur = getOsdVideoPosSec();
                 if (isFinite(pauseCur) && pauseCur > 0) {
                     osdState.lastKnownPosTicks = Math.round(pauseCur * 10000000);
                 }
@@ -490,14 +503,14 @@
                 if (typeof onWatchPartyVideoEvent === 'function') {
                     onWatchPartyVideoEvent('pause', v);
                 }
+                if (typeof onCoWatchVideoEvent === 'function') {
+                    onCoWatchVideoEvent('pause', v);
+                }
             },
             timeupdate: function () {
-                var curSec = Number(v.currentTime) || 0;
+                var curSec = getOsdVideoPosSec();
                 var durSec = Number(v.duration) || 0;
                 var infoTicks = (osdState.info && Number(osdState.info.RunTimeTicks) > 0) ? Number(osdState.info.RunTimeTicks) : 0;
-                if (infoTicks > 600000000 && (!isFinite(durSec) || durSec < (infoTicks / 10000000) * 0.85) && typeof getEffectiveVideoPositionSec === 'function') {
-                    curSec = getEffectiveVideoPositionSec(v);
-                }
                 if (isFinite(curSec) && curSec > 0) {
                     osdState.lastKnownPosTicks = Math.round(curSec * 10000000);
                 }
@@ -508,9 +521,12 @@
                 }
                 checkOsdSkipSegment();
                 checkOsdUpNext();
+                if (typeof onCoWatchVideoEvent === 'function') {
+                    onCoWatchVideoEvent('timeupdate', v);
+                }
             },
             seeked: function () {
-                var seekSec = Number(v.currentTime) || 0;
+                var seekSec = getOsdVideoPosSec();
                 if (isFinite(seekSec) && seekSec >= 0) {
                     osdState.lastKnownPosTicks = Math.round(seekSec * 10000000);
                 }
@@ -519,8 +535,15 @@
                 if (typeof onWatchPartyVideoEvent === 'function') {
                     onWatchPartyVideoEvent('seeked', v);
                 }
+                if (typeof onCoWatchVideoEvent === 'function') {
+                    onCoWatchVideoEvent('seeked', v);
+                }
             },
             loadstart: function () {
+                // Flush outgoing item progress for same-screen co-watch partners before resetting for next episode
+                if (osdState.info && osdState.info.Id && typeof onCoWatchOsdTeardown === 'function') {
+                    onCoWatchOsdTeardown(osdState.info, Number(osdState.lastKnownPosTicks) || 0, Number(osdState.lastKnownDurTicks) || Number(osdState.info.RunTimeTicks) || 0, false);
+                }
                 // New media in the same element (next episode, track switch): forget the old details
                 osdState.attachedAt = Date.now();
                 osdState.lastKnownPosTicks = 0;
@@ -2620,6 +2643,10 @@
         var endedPlayedItem = osdState.info || state.lastPlayRawTarget || null;
         var endedPosTicks = Number(osdState.lastKnownPosTicks) || 0;
         var endedDurTicks = Number(osdState.lastKnownDurTicks) || (endedPlayedItem && Number(endedPlayedItem.RunTimeTicks)) || 0;
+        if (typeof onCoWatchOsdTeardown === 'function') {
+            // Only mirror the item the OSD actually resolved; lastPlayRawTarget can be stale mid episode-transition
+            onCoWatchOsdTeardown(osdState.info, endedPosTicks, endedDurTicks, true);
+        }
         osdState.fetching = false;
         osdState.info = null;
         osdState.infoFor = '';

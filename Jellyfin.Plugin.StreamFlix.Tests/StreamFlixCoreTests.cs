@@ -1586,4 +1586,87 @@ public class StreamFlixCoreTests
         Assert.True(Check(allowed));
         Assert.False(Check(new[] { Guid.NewGuid().ToString("N") }));
     }
+
+    [Fact]
+    public void ApplyCoWatchProgressToUserData_MirrorsProgressClampsAndCompletesIdempotently()
+    {
+        var now = new DateTime(2026, 12, 4, 18, 30, 0, DateTimeKind.Utc);
+        var oneHourTicks = TimeSpan.FromHours(1).Ticks;
+        var ud = new MediaBrowser.Controller.Entities.UserItemData { Key = "movie-1", Played = false, PlayCount = 0, PlaybackPositionTicks = 0 };
+
+        // Under 5 seconds is ignored so accidental open/close does not pollute Continue Watching
+        var (tinyChanged, _) = JellyfinCompat.ApplyCoWatchProgressToUserData(ud, TimeSpan.FromSeconds(4).Ticks, oneHourTicks, completed: false, now);
+        Assert.False(tinyChanged);
+        Assert.Equal(0, ud.PlaybackPositionTicks);
+
+        // Partial progress updates position ticks and LastPlayedDate without marking Played
+        var twentyMin = TimeSpan.FromMinutes(20).Ticks;
+        var (partialChanged, partialReason) = JellyfinCompat.ApplyCoWatchProgressToUserData(ud, twentyMin, oneHourTicks, completed: false, now);
+        Assert.True(partialChanged);
+        Assert.Equal(MediaBrowser.Model.Entities.UserDataSaveReason.PlaybackProgress, partialReason);
+        Assert.Equal(twentyMin, ud.PlaybackPositionTicks);
+        Assert.False(ud.Played);
+        Assert.Equal(0, ud.PlayCount);
+        Assert.Equal(now, ud.LastPlayedDate);
+
+        // Sub-second delta is skipped to avoid redundant writes
+        var (subSecChanged, _) = JellyfinCompat.ApplyCoWatchProgressToUserData(ud, twentyMin + TimeSpan.FromMilliseconds(400).Ticks, oneHourTicks, completed: false, now.AddSeconds(1));
+        Assert.False(subSecChanged);
+
+        // Reaching >= 90% marks Played, clears resume ticks, and increments PlayCount once
+        var ninetyTwoPct = (long)(oneHourTicks * 0.92);
+        var (doneChanged, doneReason) = JellyfinCompat.ApplyCoWatchProgressToUserData(ud, ninetyTwoPct, oneHourTicks, completed: false, now.AddMinutes(35));
+        Assert.True(doneChanged);
+        Assert.Equal(MediaBrowser.Model.Entities.UserDataSaveReason.PlaybackFinished, doneReason);
+        Assert.True(ud.Played);
+        Assert.Equal(0, ud.PlaybackPositionTicks);
+        Assert.Equal(1, ud.PlayCount);
+
+        // Repeated completion (e.g. 95% then ended) is strictly idempotent and never inflates PlayCount
+        var (repeatChanged, _) = JellyfinCompat.ApplyCoWatchProgressToUserData(ud, oneHourTicks + TimeSpan.FromMinutes(5).Ticks, oneHourTicks, completed: true, now.AddMinutes(40));
+        Assert.False(repeatChanged);
+        Assert.Equal(1, ud.PlayCount);
+        Assert.Equal(0, ud.PlaybackPositionTicks);
+
+        // Partial re-watch of an already-played movie preserves Played=true while saving resume position
+        var tenMin = TimeSpan.FromMinutes(10).Ticks;
+        var (rewatchChanged, rewatchReason) = JellyfinCompat.ApplyCoWatchProgressToUserData(ud, tenMin, oneHourTicks, completed: false, now.AddDays(1));
+        Assert.True(rewatchChanged);
+        Assert.Equal(MediaBrowser.Model.Entities.UserDataSaveReason.PlaybackProgress, rewatchReason);
+        Assert.True(ud.Played);
+        Assert.Equal(1, ud.PlayCount);
+        Assert.Equal(tenMin, ud.PlaybackPositionTicks);
+    }
+
+    [Fact]
+    public void IsCoWatchPlayableItem_AllowsMoviesAndEpisodesAndRejectsContainers()
+    {
+        Assert.True(JellyfinCompat.IsCoWatchPlayableItem(new MediaBrowser.Controller.Entities.Movies.Movie { Id = Guid.NewGuid() }));
+        Assert.True(JellyfinCompat.IsCoWatchPlayableItem(new MediaBrowser.Controller.Entities.TV.Episode { Id = Guid.NewGuid() }));
+        Assert.False(JellyfinCompat.IsCoWatchPlayableItem(new MediaBrowser.Controller.Entities.TV.Series { Id = Guid.NewGuid() }));
+        Assert.False(JellyfinCompat.IsCoWatchPlayableItem(new MediaBrowser.Controller.Entities.CollectionFolder { Id = Guid.NewGuid() }));
+        Assert.False(JellyfinCompat.IsCoWatchPlayableItem(new MediaBrowser.Controller.Entities.Movies.Movie { Id = Guid.Empty }));
+        Assert.False(JellyfinCompat.IsCoWatchPlayableItem(null));
+    }
+
+    [Fact]
+    public void SanitizeForLog_StripsControlCharsAndCapsLength()
+    {
+        Assert.Equal("alicebob", StreamFlixSessionService.SanitizeForLog("  alice\r\n\tbob\0  "));
+        Assert.Equal(string.Empty, StreamFlixSessionService.SanitizeForLog(" \r\n "));
+        Assert.Equal(10, StreamFlixSessionService.SanitizeForLog(new string('x', 50), maxLen: 10).Length);
+    }
+
+    [Fact]
+    public void EmbeddedConfigPage_PreservesBackslashesSemicolonsAndReplacesPlaceholders()
+    {
+        var html = Plugin.GetEmbeddedConfigPageBundle().Text;
+        Assert.False(string.IsNullOrWhiteSpace(html));
+        Assert.StartsWith("<!DOCTYPE html>", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("/*__STREAMFLIX_CONFIG_CSS__*/", html, StringComparison.Ordinal);
+        Assert.DoesNotContain("/*__STREAMFLIX_CONFIG_JS__*/", html, StringComparison.Ordinal);
+        Assert.Contains(@"/\b(SmartTV|", html, StringComparison.Ordinal);
+        Assert.Contains(".replace(/&/g, '&amp;')", html, StringComparison.Ordinal);
+        Assert.Contains("<script type=\"text/javascript\">", html, StringComparison.Ordinal);
+    }
 }

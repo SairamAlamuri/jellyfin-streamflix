@@ -578,12 +578,16 @@
         if (typeof detachEndedWatchPartyCleanly === 'function') {
             try { detachEndedWatchPartyCleanly(false); } catch (eWpDetach) {}
         }
+        if (typeof clearCoWatchProfiles === 'function') {
+            try { clearCoWatchProfiles(); } catch (eCwClr) {}
+        }
         if (typeof watchPartyState !== 'undefined' && watchPartyState) {
             watchPartyState.groups = [];
             watchPartyState.targetItem = null;
         }
         try {
             sessionStorage.removeItem('streamflix_pending_watchparty_v2');
+            sessionStorage.removeItem('streamflix_cowatch_profiles_v1');
             sessionStorage.removeItem('sf_admin_recovery_unlocked');
             if (document.documentElement) {
                 document.documentElement.removeAttribute('data-sf-admin-recovery');

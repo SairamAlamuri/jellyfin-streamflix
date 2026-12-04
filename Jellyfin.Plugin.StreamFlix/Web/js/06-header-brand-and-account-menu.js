@@ -1118,12 +1118,19 @@
         var wpEnabled = !isKidsActive && typeof isWatchTogetherEnabled === 'function' && isWatchTogetherEnabled();
         var wpActiveGroup = wpEnabled && typeof watchPartyState !== 'undefined' ? watchPartyState.activeGroup : null;
         var wpCount = wpActiveGroup && typeof getActiveWatchPartyParticipantCount === 'function' ? getActiveWatchPartyParticipantCount() : 0;
+        var coWatchList = wpEnabled && typeof getActiveCoWatchProfiles === 'function' ? getActiveCoWatchProfiles() : [];
+        var coWatchCount = coWatchList.length;
+        var wpRowLive = Boolean(wpActiveGroup || coWatchCount > 0);
         var wpTrailingHtml = wpActiveGroup
             ? ('<span class="bfx-dd-wp-live-pill"><span class="bfx-wp-pulse-dot" aria-hidden="true"></span><span>Live · ' + wpCount + '</span></span>')
-            : '';
+            : (coWatchCount > 0
+                ? ('<span class="bfx-dd-wp-live-pill is-cowatch"><span>+' + coWatchCount + '</span></span>')
+                : '');
         var wpSubLabel = wpActiveGroup
-            ? ('In "' + (wpActiveGroup.name || wpActiveGroup.groupName || wpActiveGroup.GroupName || 'Watch Party') + '"' + (wpActiveGroup.roomId ? ' · ' + wpActiveGroup.roomId : ''))
-            : '';
+            ? ('In "' + (wpActiveGroup.name || wpActiveGroup.groupName || wpActiveGroup.GroupName || 'Watch Party') + '"' + (wpActiveGroup.roomId ? ' · ' + wpActiveGroup.roomId : '') + (coWatchCount > 0 ? (' · +' + coWatchCount + ' on screen') : ''))
+            : (coWatchCount > 0
+                ? ('With ' + coWatchList.map(function (p) { return p.name; }).filter(Boolean).slice(0, 3).join(', '))
+                : '');
 
         var liveTvMenuEnabled = state.cinemaHubEnabled === false
             && typeof isLiveTvEnabledForCurrentProfile === 'function'
@@ -1193,7 +1200,7 @@
                     + (isGuest ? ('<div class="streamflix-dd-divider"></div>' + ddItem('streamflix-dd-signout', 'logout', sfT('exit_guest'), '', 'danger')) : ''))
                 : ((hasActivityRows ? '<div class="streamflix-dd-divider"></div>' : '')
                     + (liveTvMenuEnabled ? ddItem('streamflix-dd-livetv', 'tv', sfT('nav_livetv'), '', '') : '')
-                    + (wpEnabled ? ddItem('streamflix-dd-watch-party', 'party', sfT('watch_together'), wpSubLabel, wpActiveGroup ? 'is-watchparty-live' : '', wpTrailingHtml) : '')
+                    + (wpEnabled ? ddItem('streamflix-dd-watch-party', 'party', sfT('watch_together'), wpSubLabel, wpRowLive ? 'is-watchparty-live' : '', wpTrailingHtml) : '')
                     + (isCurrentProfileSeerrAllowed() ? ddItem('streamflix-dd-seerr-requests', 'seerrIcon', sfT('media_requests'), '', '', seerrTrailingHtml) : '')
                     + (canManageGuests ? ddItem('streamflix-dd-guest-passes', 'ticket', sfT('guest_passes'), '', '') : '')
                     + (!isGuest ? '<div class="streamflix-dd-divider"></div>' : '')

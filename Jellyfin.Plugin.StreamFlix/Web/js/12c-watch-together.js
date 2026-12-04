@@ -5,6 +5,7 @@
     var PENDING_WATCHPARTY_KEY = 'streamflix_pending_watchparty_v2';
     var ACTIVE_WATCHPARTY_ROOM_KEY = 'streamflix_active_wp_room_v2';
     var WATCHPARTY_PARTICIPANT_KEY = 'streamflix_wp_participant_v2';
+    var CO_WATCH_PROFILES_KEY = 'streamflix_cowatch_profiles_v1';
 
     var watchPartyState = {
         activeGroup: null,
@@ -16,6 +17,28 @@
         processingPending: false,
         onModalRoomUpdated: null
     };
+
+    var coWatchState = {
+        profileIds: [],
+        syncTimer: null,
+        lastSyncedItemId: '',
+        lastSyncedPosTicks: -1,
+        lastSyncedAtMs: 0,
+        completedItemId: '',
+        inFlight: false,
+        pendingPayload: null,
+        unloadBound: false
+    };
+
+    try {
+        var rawCoWatch = sessionStorage.getItem(CO_WATCH_PROFILES_KEY);
+        if (rawCoWatch) {
+            var parsedCoWatch = JSON.parse(rawCoWatch);
+            if (Array.isArray(parsedCoWatch)) {
+                coWatchState.profileIds = parsedCoWatch.filter(function (x) { return typeof x === 'string' && x.trim().length > 0; }).slice(0, 8);
+            }
+        }
+    } catch (eCwLoad) {}
 
     var wpSync = {
         loopRunning: false,
@@ -99,6 +122,364 @@
             return false;
         }
         return true;
+    }
+
+    function canUseSameScreenCoWatch() {
+        if (!isWatchTogetherEnabled()) {
+            return false;
+        }
+        if (typeof isGuestPassSession === 'function' && isGuestPassSession()) {
+            return false;
+        }
+        if (state.activeProfile && state.activeProfile.isExternalUser) {
+            return false;
+        }
+        return true;
+    }
+
+    function getEligibleCoWatchProfiles() {
+        if (!canUseSameScreenCoWatch()) {
+            return [];
+        }
+        var active = state.activeProfile || {};
+        var activeId = String(active.id || '');
+        var activeJfUid = active.jellyfinUserId ? normalizeGuid(active.jellyfinUserId) : '';
+        var all = typeof getProfiles === 'function' ? getProfiles() : [];
+        return all.filter(function (p) {
+            if (!p || !p.id || p.id === activeId) {
+                return false;
+            }
+            if (p.isExternalUser || p.showInHouseholdPicker === false) {
+                return false;
+            }
+            if (activeJfUid && p.jellyfinUserId && normalizeGuid(p.jellyfinUserId) === activeJfUid) {
+                return false;
+            }
+            return true;
+        });
+    }
+
+    function persistCoWatchProfileIds(ids) {
+        coWatchState.profileIds = ids;
+        try {
+            if (ids.length > 0) {
+                sessionStorage.setItem(CO_WATCH_PROFILES_KEY, JSON.stringify(ids));
+            } else {
+                sessionStorage.removeItem(CO_WATCH_PROFILES_KEY);
+            }
+        } catch (eCwSave) {}
+    }
+
+    function getActiveCoWatchProfiles() {
+        if (!coWatchState.profileIds.length || !canUseSameScreenCoWatch()) {
+            return [];
+        }
+        var eligible = getEligibleCoWatchProfiles();
+        var byId = {};
+        for (var i = 0; i < eligible.length; i++) {
+            byId[eligible[i].id] = eligible[i];
+        }
+        var activeList = [];
+        var validIds = [];
+        var seen = {};
+        for (var j = 0; j < coWatchState.profileIds.length; j++) {
+            var pid = String(coWatchState.profileIds[j] || '').trim();
+            if (!pid || seen[pid] || !byId[pid]) {
+                continue;
+            }
+            seen[pid] = true;
+            validIds.push(pid);
+            activeList.push(byId[pid]);
+            if (validIds.length >= 8) {
+                break;
+            }
+        }
+        if (validIds.length !== coWatchState.profileIds.length) {
+            persistCoWatchProfileIds(validIds);
+        }
+        return activeList;
+    }
+
+    function setCoWatchProfileIds(rawIds) {
+        var eligible = getEligibleCoWatchProfiles();
+        var eligibleMap = {};
+        for (var i = 0; i < eligible.length; i++) {
+            eligibleMap[eligible[i].id] = true;
+        }
+        var nextIds = [];
+        var seen = {};
+        var list = Array.isArray(rawIds) ? rawIds : [];
+        for (var j = 0; j < list.length; j++) {
+            var pid = String(list[j] || '').trim();
+            if (!pid || seen[pid] || !eligibleMap[pid]) {
+                continue;
+            }
+            seen[pid] = true;
+            nextIds.push(pid);
+            if (nextIds.length >= 8) {
+                break;
+            }
+        }
+        persistCoWatchProfileIds(nextIds);
+        coWatchState.lastSyncedItemId = '';
+        coWatchState.lastSyncedPosTicks = -1;
+        coWatchState.completedItemId = '';
+        if (nextIds.length > 0) {
+            ensureCoWatchUnloadBound();
+        }
+        syncWatchPartyIndicators();
+        return nextIds;
+    }
+
+    function toggleCoWatchProfile(profileId) {
+        var pid = String(profileId || '').trim();
+        if (!pid || !canUseSameScreenCoWatch()) {
+            return false;
+        }
+        var current = getActiveCoWatchProfiles().map(function (p) { return p.id; });
+        var idx = current.indexOf(pid);
+        var added = idx === -1;
+        if (added) {
+            current.push(pid);
+        } else {
+            current.splice(idx, 1);
+        }
+        setCoWatchProfileIds(current);
+        if (added && isVideoPlayerActive() && osdState && osdState.info && osdState.info.Id) {
+            syncCoWatchPlaybackNow({ force: true });
+        }
+        return added;
+    }
+
+    function clearCoWatchProfiles() {
+        if (coWatchState.syncTimer) {
+            clearTimeout(coWatchState.syncTimer);
+            coWatchState.syncTimer = null;
+        }
+        coWatchState.lastSyncedItemId = '';
+        coWatchState.lastSyncedPosTicks = -1;
+        coWatchState.lastSyncedAtMs = 0;
+        coWatchState.completedItemId = '';
+        coWatchState.pendingPayload = null;
+        persistCoWatchProfileIds([]);
+        syncWatchPartyIndicators();
+    }
+
+    function sanitizeCoWatchForActiveProfile() {
+        if (!canUseSameScreenCoWatch()) {
+            clearCoWatchProfiles();
+            return;
+        }
+        getActiveCoWatchProfiles();
+        syncWatchPartyIndicators();
+    }
+
+    function isCoWatchPlayableItem(item) {
+        if (!item || !item.Id) {
+            return false;
+        }
+        var t = String(item.Type || '');
+        return !t || /^(Movie|Episode|Video|MusicVideo)$/i.test(t);
+    }
+
+    function buildCoWatchProgressPayload(videoEl, overrideItem, overridePosTicks, overrideDurTicks, forceCompleted) {
+        var item = overrideItem || (osdState && osdState.info) || null;
+        if (!isCoWatchPlayableItem(item)) {
+            return null;
+        }
+        var itemId = normalizeGuid(item.Id);
+        if (!itemId) {
+            return null;
+        }
+        var posTicks = 0;
+        if (typeof overridePosTicks === 'number' && isFinite(overridePosTicks) && overridePosTicks > 0) {
+            posTicks = Math.round(overridePosTicks);
+        } else if (videoEl) {
+            var sec = typeof getEffectiveVideoPositionSec === 'function' ? getEffectiveVideoPositionSec(videoEl) : (Number(videoEl.currentTime) || 0);
+            if (isFinite(sec) && sec > 0) {
+                posTicks = Math.round(sec * 10000000);
+            }
+        }
+        if (posTicks <= 0 && osdState && Number(osdState.lastKnownPosTicks) > 0 && osdState.info && normalizeGuid(osdState.info.Id) === itemId) {
+            posTicks = Math.round(Number(osdState.lastKnownPosTicks));
+        }
+        var durTicks = (typeof overrideDurTicks === 'number' && isFinite(overrideDurTicks) && overrideDurTicks > 0)
+            ? Math.round(overrideDurTicks)
+            : (Number(item.RunTimeTicks) > 0 ? Math.round(Number(item.RunTimeTicks)) : (osdState && Number(osdState.lastKnownDurTicks) > 0 ? Math.round(Number(osdState.lastKnownDurTicks)) : 0));
+        var completed = Boolean(forceCompleted || (durTicks > 0 && posTicks >= Math.round(durTicks * 0.90)));
+        return {
+            itemId: itemId,
+            positionTicks: Math.max(0, posTicks),
+            runTimeTicks: durTicks > 0 ? durTicks : null,
+            completed: completed
+        };
+    }
+
+    function dispatchCoWatchProgress(payload, opts) {
+        opts = opts || {};
+        if (!payload || !payload.itemId) {
+            return;
+        }
+        var partners = getActiveCoWatchProfiles();
+        if (!partners.length) {
+            return;
+        }
+        if (!payload.completed && payload.positionTicks < 50000000) {
+            return;
+        }
+        if (payload.completed) {
+            if (coWatchState.completedItemId === payload.itemId && !opts.force) {
+                return;
+            }
+            // Mark completion synchronously so a racing teardown/loadstart flush cannot resurrect the finished item
+            coWatchState.completedItemId = payload.itemId;
+        }
+        if (!payload.completed && !opts.force
+            && coWatchState.lastSyncedItemId === payload.itemId
+            && Math.abs(payload.positionTicks - coWatchState.lastSyncedPosTicks) < 50000000) {
+            return;
+        }
+        if (coWatchState.inFlight && !opts.keepalive) {
+            coWatchState.pendingPayload = payload;
+            return;
+        }
+        var body = {
+            itemId: payload.itemId,
+            sourceProfileId: (state.activeProfile && state.activeProfile.id) || '',
+            targetProfileIds: partners.map(function (p) { return p.id; }),
+            positionTicks: payload.positionTicks,
+            runTimeTicks: payload.runTimeTicks,
+            completed: Boolean(payload.completed)
+        };
+        if (!opts.keepalive) {
+            coWatchState.inFlight = true;
+        }
+        apiFetch('/StreamFlix/WatchParty/CoWatchProgress', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(body),
+            keepalive: Boolean(opts.keepalive),
+            timeoutMs: 8000
+        }).then(function (res) {
+            coWatchState.lastSyncedItemId = payload.itemId;
+            coWatchState.lastSyncedPosTicks = payload.positionTicks;
+            coWatchState.lastSyncedAtMs = Date.now();
+            if (!payload.completed && res && res.completed) {
+                coWatchState.completedItemId = payload.itemId;
+            }
+        }).catch(function () {
+            if (payload.completed && coWatchState.completedItemId === payload.itemId) {
+                coWatchState.completedItemId = '';
+            }
+        }).then(function () {
+            if (!opts.keepalive) {
+                coWatchState.inFlight = false;
+                var queued = coWatchState.pendingPayload;
+                coWatchState.pendingPayload = null;
+                if (queued) {
+                    dispatchCoWatchProgress(queued, { force: Boolean(queued.completed) });
+                }
+            }
+        });
+    }
+
+    function syncCoWatchPlaybackNow(opts) {
+        opts = opts || {};
+        if (!coWatchState.profileIds.length || !canUseSameScreenCoWatch()) {
+            return;
+        }
+        var v = osdState && osdState.video ? osdState.video : null;
+        var payload = buildCoWatchProgressPayload(v, null, null, null, Boolean(opts.completed));
+        if (payload) {
+            dispatchCoWatchProgress(payload, opts);
+        }
+    }
+
+    function onCoWatchVideoEvent(evName, videoEl) {
+        if (!coWatchState.profileIds.length || !canUseSameScreenCoWatch()) {
+            return;
+        }
+        ensureCoWatchUnloadBound();
+        if (evName === 'ended') {
+            if (coWatchState.syncTimer) {
+                clearTimeout(coWatchState.syncTimer);
+                coWatchState.syncTimer = null;
+            }
+            var endPayload = buildCoWatchProgressPayload(videoEl, null, null, null, true);
+            if (endPayload) {
+                dispatchCoWatchProgress(endPayload, { force: true });
+            }
+            return;
+        }
+        if (evName === 'pause' || evName === 'seeked') {
+            if (coWatchState.syncTimer) {
+                clearTimeout(coWatchState.syncTimer);
+            }
+            coWatchState.syncTimer = setTimeout(function () {
+                coWatchState.syncTimer = null;
+                syncCoWatchPlaybackNow({});
+            }, 1200);
+            return;
+        }
+        if (evName === 'timeupdate') {
+            var payload = buildCoWatchProgressPayload(videoEl, null, null, null, false);
+            if (!payload) {
+                return;
+            }
+            if (payload.completed) {
+                if (coWatchState.completedItemId !== payload.itemId) {
+                    dispatchCoWatchProgress(payload, { force: true });
+                }
+                return;
+            }
+            if (payload.positionTicks < 100000000) {
+                return;
+            }
+            var nowMs = Date.now();
+            if (nowMs - coWatchState.lastSyncedAtMs < 15000) {
+                return;
+            }
+            if (coWatchState.lastSyncedItemId === payload.itemId
+                && Math.abs(payload.positionTicks - coWatchState.lastSyncedPosTicks) < 80000000) {
+                return;
+            }
+            dispatchCoWatchProgress(payload, {});
+        }
+    }
+
+    function onCoWatchOsdTeardown(endedItem, endedPosTicks, endedDurTicks, useKeepalive) {
+        if (coWatchState.syncTimer) {
+            clearTimeout(coWatchState.syncTimer);
+            coWatchState.syncTimer = null;
+        }
+        if (!coWatchState.profileIds.length || !canUseSameScreenCoWatch()) {
+            return;
+        }
+        var payload = buildCoWatchProgressPayload(null, endedItem, endedPosTicks, endedDurTicks, false);
+        if (payload && coWatchState.completedItemId !== payload.itemId) {
+            dispatchCoWatchProgress(payload, { keepalive: Boolean(useKeepalive), force: true });
+        }
+        // Outgoing item is finished with; allow a later rewatch of it to flush normally
+        coWatchState.completedItemId = '';
+    }
+
+    function ensureCoWatchUnloadBound() {
+        if (coWatchState.unloadBound || typeof window === 'undefined' || !window.addEventListener) {
+            return;
+        }
+        coWatchState.unloadBound = true;
+        window.addEventListener('pagehide', function () {
+            if (!coWatchState.profileIds.length || !canUseSameScreenCoWatch() || !isVideoPlayerActive()) {
+                return;
+            }
+            var item = osdState && osdState.info ? osdState.info : null;
+            var pos = osdState ? (Number(osdState.lastKnownPosTicks) || 0) : 0;
+            var dur = osdState ? (Number(osdState.lastKnownDurTicks) || 0) : 0;
+            var payload = buildCoWatchProgressPayload(osdState && osdState.video, item, pos, dur, false);
+            if (payload && coWatchState.completedItemId !== payload.itemId) {
+                dispatchCoWatchProgress(payload, { keepalive: true, force: true });
+            }
+        });
     }
 
     function isValidWatchPartyRoomCode(raw) {
@@ -1361,33 +1742,43 @@
         var activeGroup = isWatchTogetherEnabled() ? watchPartyState.activeGroup : null;
         var count = activeGroup ? getActiveWatchPartyParticipantCount() : 0;
         var roomTitle = activeGroup ? (activeGroup.name || activeGroup.GroupName || 'Watch Party') : '';
+        var coWatchList = getActiveCoWatchProfiles();
+        var coWatchCount = coWatchList.length;
+        var coWatchNames = coWatchList.map(function (p) { return p.name; }).filter(Boolean).join(', ');
+        var hasAnyLive = Boolean(activeGroup || coWatchCount > 0);
+        var isCoWatchOnly = Boolean(!activeGroup && coWatchCount > 0);
 
-        // 1. Desktop / Tablet / TV top-right profile pill indicator (ONLY while actively in a room)
+        // 1. Desktop / Tablet / TV top-right profile pill indicator
         var profBtn = document.getElementById('streamflix-header-profile-btn');
         if (profBtn) {
             var wpChip = profBtn.querySelector('.streamflix-header-watchparty');
-            if (activeGroup && !wpChip) {
+            if (hasAnyLive && !wpChip) {
                 wpChip = document.createElement('span');
                 wpChip.className = 'streamflix-header-watchparty';
                 profBtn.insertBefore(wpChip, profBtn.firstChild);
-            } else if (!activeGroup && wpChip && wpChip.parentNode) {
+            } else if (!hasAnyLive && wpChip && wpChip.parentNode) {
                 wpChip.parentNode.removeChild(wpChip);
                 wpChip = null;
             }
-            if (wpChip && activeGroup) {
-                var wantedHtml = '<span class="bfx-wp-pulse-dot" aria-hidden="true"></span><span class="bfx-wp-chip-count">' + count + '</span>';
+            if (wpChip && hasAnyLive) {
+                wpChip.classList.toggle('is-cowatch', isCoWatchOnly);
+                var wantedHtml = activeGroup
+                    ? ('<span class="bfx-wp-pulse-dot" aria-hidden="true"></span><span class="bfx-wp-chip-count">' + count + '</span>')
+                    : (icon('users') + '<span class="bfx-wp-chip-count">+' + coWatchCount + '</span>');
                 if (wpChip.innerHTML !== wantedHtml) {
                     wpChip.innerHTML = wantedHtml;
                 }
-                wpChip.title = 'In Watch Together: ' + roomTitle + ' (' + count + ')';
+                wpChip.title = activeGroup
+                    ? ('In Watch Together: ' + roomTitle + ' (' + count + ')' + (coWatchNames ? (' · Watching with ' + coWatchNames) : ''))
+                    : ('Watching with ' + coWatchNames + ' (progress mirrored)');
             }
         }
 
-        // 2. Mobile floating dock profile avatar live dot (ONLY while actively in a room)
+        // 2. Mobile floating dock profile avatar live dot
         var dockBtn = document.getElementById('bfx-dock-profile-btn');
         if (dockBtn) {
             var dockDot = dockBtn.querySelector('.bfx-dock-wp-dot');
-            if (activeGroup && !dockDot) {
+            if (hasAnyLive && !dockDot) {
                 dockDot = document.createElement('span');
                 dockDot.className = 'bfx-dock-wp-dot';
                 dockDot.setAttribute('aria-hidden', 'true');
@@ -1395,16 +1786,20 @@
                 if (av) {
                     av.appendChild(dockDot);
                 }
-            } else if (!activeGroup && dockDot && dockDot.parentNode) {
+            } else if (!hasAnyLive && dockDot && dockDot.parentNode) {
                 dockDot.parentNode.removeChild(dockDot);
+                dockDot = null;
+            }
+            if (dockDot) {
+                dockDot.classList.toggle('is-cowatch', isCoWatchOnly);
             }
         }
 
         // 3. Detail modal button state if open
         var detailWpBtn = document.getElementById('streamflix-modal-watchparty-btn');
         if (detailWpBtn) {
-            detailWpBtn.classList.toggle('active', Boolean(activeGroup));
-            detailWpBtn.classList.toggle('is-live', Boolean(activeGroup));
+            detailWpBtn.classList.toggle('active', hasAnyLive);
+            detailWpBtn.classList.toggle('is-live', hasAnyLive);
         }
 
         // 4. Video OSD button state if player is active
@@ -1412,15 +1807,20 @@
         if (osdBtn) {
             var showOsd = isWatchTogetherEnabled();
             osdBtn.classList.toggle('hide', !showOsd);
-            osdBtn.classList.toggle('is-live', Boolean(activeGroup));
+            osdBtn.classList.toggle('is-live', hasAnyLive);
+            osdBtn.classList.toggle('is-cowatch', isCoWatchOnly);
+            osdBtn.title = activeGroup
+                ? ('Watch Together · ' + roomTitle + (coWatchNames ? (' · With ' + coWatchNames) : ''))
+                : (coWatchNames ? ('Watching with ' + coWatchNames + ' (progress mirrored)') : 'Watch Together');
+            osdBtn.setAttribute('aria-label', osdBtn.title);
             var badge = osdBtn.querySelector('.bfx-osd-wp-badge');
-            if (activeGroup) {
+            if (hasAnyLive) {
                 if (!badge) {
                     badge = document.createElement('span');
                     badge.className = 'bfx-osd-wp-badge';
                     osdBtn.appendChild(badge);
                 }
-                badge.textContent = String(count);
+                badge.textContent = activeGroup ? String(count) : ('+' + coWatchCount);
             } else if (badge && badge.parentNode) {
                 badge.parentNode.removeChild(badge);
             }
@@ -1899,9 +2299,58 @@
                 : '';
 
             var connectedCount = activeRoom ? getActiveWatchPartyParticipantCount() : 0;
+            var eligibleCoWatch = getEligibleCoWatchProfiles();
+            var activeCoWatch = getActiveCoWatchProfiles();
+            var activeCoWatchIds = {};
+            for (var cwi = 0; cwi < activeCoWatch.length; cwi++) {
+                activeCoWatchIds[activeCoWatch[cwi].id] = true;
+            }
+            var coWatchSectionHtml = '';
+            if (eligibleCoWatch.length > 0) {
+                var coWatchChipsHtml = eligibleCoWatch.map(function (cp) {
+                    var selected = Boolean(activeCoWatchIds[cp.id]);
+                    var bg = String(cp.color || '#E50914');
+                    return '<button type="button" class="bfx-cowatch-chip' + (selected ? ' is-selected' : '') + '" data-cowatch-profile-id="' + escapeHtml(cp.id) + '" aria-pressed="' + (selected ? 'true' : 'false') + '">'
+                        + '<span class="bfx-cowatch-av" style="background:' + escapeHtml(bg) + ';">' + getProfileAvatarInnerHtml(cp) + '</span>'
+                        + '<span class="bfx-cowatch-name">' + escapeHtml(cp.name || 'Profile') + '</span>'
+                        + (cp.isKids ? '<span class="bfx-cowatch-kids-tag">Kids</span>' : '')
+                        + (selected ? '<span class="bfx-cowatch-check" aria-hidden="true">' + icon('check') + '</span>' : '')
+                        + '</button>';
+                }).join('');
+                var coWatchNamesStr = activeCoWatch.map(function (cp) { return cp.name; }).filter(Boolean).join(', ');
+                var hasTaggedKids = activeCoWatch.some(function (cp) { return Boolean(cp.isKids); });
+                var coWatchNoteHtml = activeCoWatch.length > 0
+                    ? ('<div class="bfx-cowatch-note">'
+                        + (inPlayerNow && osdState && osdState.info
+                            ? ('Mirroring progress for this title to <strong>' + escapeHtml(coWatchNamesStr) + '</strong>.')
+                            : ('Titles you watch in this session will also save progress to <strong>' + escapeHtml(coWatchNamesStr) + '</strong>.'))
+                        + (hasTaggedKids ? ' Library and Kids rating limits still apply.' : '')
+                        + '</div>')
+                    : '';
+                coWatchSectionHtml = ''
+                    + '<div class="bfx-cowatch-card' + (activeCoWatch.length > 0 ? ' is-active' : '') + '">'
+                    + '  <div class="bfx-cowatch-head">'
+                    + '    <div class="bfx-cowatch-head-copy">'
+                    + '      <div class="bfx-cowatch-title-row">' + icon('users') + '<span>Watching on This Screen</span></div>'
+                    + '      <div class="bfx-cowatch-sub">Tag household profiles beside you to save progress &amp; watched status to their profile too.</div>'
+                    + '    </div>'
+                    + (activeCoWatch.length > 0
+                        ? ('    <div class="bfx-cowatch-actions">'
+                            + '      <span class="bfx-cowatch-count-pill">Syncing · ' + activeCoWatch.length + '</span>'
+                            + '      <button type="button" class="streamflix-ghost-btn bfx-cowatch-clear-btn" id="bfx-cowatch-clear-btn">Clear</button>'
+                            + '    </div>')
+                        : '')
+                    + '  </div>'
+                    + '  <div class="bfx-cowatch-chips" role="group" aria-label="Tag household profiles watching on this screen">' + coWatchChipsHtml + '</div>'
+                    + coWatchNoteHtml
+                    + '</div>';
+            }
+
             var headerKickerHtml = activeRoom
                 ? ('<span class="bfx-wp-head-kicker is-live"><span class="bfx-wp-pulse-dot" aria-hidden="true"></span><span>LIVE ROOM · ' + connectedCount + ' CONNECTED</span></span>')
-                : '<span class="bfx-wp-head-kicker">SYNCED CINEMA</span>';
+                : (activeCoWatch.length > 0
+                    ? ('<span class="bfx-wp-head-kicker is-cowatch"><span>SAME-SCREEN SYNC · +' + activeCoWatch.length + ' TAGGED</span></span>')
+                    : '<span class="bfx-wp-head-kicker">SYNCED CINEMA</span>');
 
             var html = ''
                 + '<div class="bfx-wp-header">'
@@ -1910,7 +2359,7 @@
                 + '    <div class="bfx-wp-title-copy">'
                 + headerKickerHtml
                 + '      <h2 class="bfx-wp-main-title">Watch Together</h2>'
-                + '      <p class="bfx-wp-main-sub">Real-time synced play, pause, seek &amp; episode transitions.</p>'
+                + '      <p class="bfx-wp-main-sub">Mirror progress on one screen or sync live across devices.</p>'
                 + '    </div>'
                 + '  </div>'
                 + '  <div class="bfx-wp-header-actions">'
@@ -2064,7 +2513,8 @@
                     + '    </div>'
                     + '  </div>'
                     + guestComboHtml
-                    + '</div>';
+                    + '</div>'
+                    + coWatchSectionHtml;
             } else {
                 var hasPlayableTarget = Boolean(resolvedPlayable && resolvedPlayable.Id);
                 var roomsSectionHtml = rooms.length
@@ -2107,6 +2557,7 @@
                         + '</div>');
 
                 html += ''
+                    + coWatchSectionHtml
                     + '<div class="bfx-wp-create-card">'
                     + targetBannerHtml
                     + '  <div class="bfx-wp-field-block">'
@@ -2160,6 +2611,41 @@
             if (browseHubBtn) {
                 browseHubBtn.addEventListener('click', function () {
                     m.close();
+                });
+            }
+
+            // renderModalBody() replaces rootEl.innerHTML; restore keyboard/D-pad focus to the matching chip
+            var focusCoWatchChip = function (pid) {
+                var chips = rootEl.querySelectorAll('[data-cowatch-profile-id]');
+                var target = chips[0] || null;
+                for (var ci = 0; pid && ci < chips.length; ci++) {
+                    if (chips[ci].getAttribute('data-cowatch-profile-id') === pid) {
+                        target = chips[ci];
+                        break;
+                    }
+                }
+                if (target) {
+                    try { target.focus(); } catch (eFocus) {}
+                }
+            };
+            Array.prototype.forEach.call(rootEl.querySelectorAll('[data-cowatch-profile-id]'), function (chip) {
+                chip.addEventListener('click', function () {
+                    captureDraftInputs();
+                    var pid = chip.getAttribute('data-cowatch-profile-id');
+                    if (pid) {
+                        toggleCoWatchProfile(pid);
+                        renderModalBody();
+                        focusCoWatchChip(pid);
+                    }
+                });
+            });
+            var clearCoWatchBtn = rootEl.querySelector('#bfx-cowatch-clear-btn');
+            if (clearCoWatchBtn) {
+                clearCoWatchBtn.addEventListener('click', function () {
+                    captureDraftInputs();
+                    clearCoWatchProfiles();
+                    renderModalBody();
+                    focusCoWatchChip('');
                 });
             }
 

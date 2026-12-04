@@ -1255,6 +1255,9 @@
         if (!openAccess && typeof detachEndedWatchPartyCleanly === 'function') {
             try { detachEndedWatchPartyCleanly(false); } catch (eWpLost) {}
         }
+        if (!openAccess && typeof clearCoWatchProfiles === 'function') {
+            clearCoWatchProfiles();
+        }
         if (state.config) {
             state.config.hasAccess = openAccess;
             state.config.session = null;

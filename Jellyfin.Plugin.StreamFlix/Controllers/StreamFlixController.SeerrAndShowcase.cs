@@ -212,7 +212,8 @@ public partial class StreamFlixController
         }
         catch (Exception ex)
         {
-            _logger.LogWarning(ex, "StreamFlix: Seerr detail lookup failed for {MediaType} TMDB {TmdbId}.", cleanType, tmdbId);
+            var logMediaType = string.Equals(cleanType, "tv", StringComparison.Ordinal) ? "tv" : "movie";
+            _logger.LogWarning(ex, "StreamFlix: Seerr detail lookup failed for {MediaType} TMDB {TmdbId}.", logMediaType, tmdbId);
             return StatusCode(502, new { code = "seerr_unreachable", message = ex.Message });
         }
     }

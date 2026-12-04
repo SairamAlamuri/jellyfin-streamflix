@@ -103,7 +103,7 @@ public partial class StreamFlixController
 
         if (!StreamFlixOidcService.IsConfigured(config))
         {
-            return Redirect(BuildOidcReturnUrl(safeWebBase, errorMessage: "OpenID Connect sign-in is not enabled on this server."));
+            return LocalRedirect(BuildOidcReturnUrl(safeWebBase, errorMessage: "OpenID Connect sign-in is not enabled on this server."));
         }
 
         try
@@ -118,7 +118,7 @@ public partial class StreamFlixController
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "StreamFlix: failed to initiate OIDC authorization redirect.");
-            return Redirect(BuildOidcReturnUrl(safeWebBase, errorMessage: ex.Message));
+            return LocalRedirect(BuildOidcReturnUrl(safeWebBase, errorMessage: ex.Message));
         }
     }
 
@@ -212,12 +212,12 @@ public partial class StreamFlixController
         if (!StreamFlixOidcService.IsConfigured(config))
         {
             StreamFlixOidcService.StoreCompletedFlow(state, null, "OpenID Connect sign-in is disabled on this server.");
-            return Redirect(BuildOidcReturnUrl(safeWebBase, errorMessage: "OpenID Connect sign-in is disabled on this server."));
+            return LocalRedirect(BuildOidcReturnUrl(safeWebBase, errorMessage: "OpenID Connect sign-in is disabled on this server."));
         }
 
         if (statePayload == null)
         {
-            return Redirect(BuildOidcReturnUrl(safeWebBase, errorMessage: "Sign-in session expired or cookies were blocked. Please try signing in again."));
+            return LocalRedirect(BuildOidcReturnUrl(safeWebBase, errorMessage: "Sign-in session expired or cookies were blocked. Please try signing in again."));
         }
 
         if (!string.IsNullOrWhiteSpace(error))
@@ -240,7 +240,7 @@ public partial class StreamFlixController
                 return Content(BuildDesktopRelayPopupCompleteHtml(config, string.Empty, statePayload.StateId, friendly), "text/html; charset=utf-8");
             }
 
-            return Redirect(BuildOidcReturnUrl(safeWebBase, errorMessage: friendly, stateId: statePayload.StateId));
+            return LocalRedirect(BuildOidcReturnUrl(safeWebBase, errorMessage: friendly, stateId: statePayload.StateId));
         }
 
         try
@@ -269,7 +269,7 @@ public partial class StreamFlixController
                     return Content(BuildDesktopRelayPopupCompleteHtml(config, string.Empty, statePayload.StateId, denyMsg), "text/html; charset=utf-8");
                 }
 
-                return Redirect(BuildOidcReturnUrl(safeWebBase, errorMessage: denyMsg, stateId: statePayload.StateId));
+                return LocalRedirect(BuildOidcReturnUrl(safeWebBase, errorMessage: denyMsg, stateId: statePayload.StateId));
             }
 
             var session = StreamFlixSessionService.IssueOidcSession(
@@ -313,7 +313,7 @@ public partial class StreamFlixController
                     TimeSpan.FromSeconds(75));
             }
 
-            return Redirect(BuildOidcReturnUrl(safeWebBase, errorMessage: null, stateId: statePayload.StateId, desktopRelay: statePayload.DesktopRelay));
+            return LocalRedirect(BuildOidcReturnUrl(safeWebBase, errorMessage: null, stateId: statePayload.StateId, desktopRelay: statePayload.DesktopRelay));
         }
         catch (Exception ex)
         {
@@ -324,7 +324,7 @@ public partial class StreamFlixController
                 return Content(BuildDesktopRelayPopupCompleteHtml(config, string.Empty, statePayload.StateId, ex.Message), "text/html; charset=utf-8");
             }
 
-            return Redirect(BuildOidcReturnUrl(safeWebBase, errorMessage: ex.Message, stateId: statePayload.StateId, desktopRelay: statePayload.DesktopRelay));
+            return LocalRedirect(BuildOidcReturnUrl(safeWebBase, errorMessage: ex.Message, stateId: statePayload.StateId, desktopRelay: statePayload.DesktopRelay));
         }
     }
 
@@ -572,7 +572,13 @@ public partial class StreamFlixController
 
     private string ResolveSafeRelativeWebPath(string? requested)
     {
-        var defaultWebPath = (Request.PathBase.HasValue ? Request.PathBase.Value.TrimEnd('/') : string.Empty) + "/web/index.html";
+        var pathBase = Request.PathBase.HasValue ? Request.PathBase.Value.TrimEnd('/') : string.Empty;
+        if (pathBase.StartsWith("//", StringComparison.Ordinal) || pathBase.Contains('\\') || pathBase.Any(char.IsControl))
+        {
+            pathBase = string.Empty;
+        }
+
+        var defaultWebPath = pathBase + "/web/index.html";
         if (string.IsNullOrWhiteSpace(requested))
         {
             return defaultWebPath;

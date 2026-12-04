@@ -555,7 +555,7 @@ public partial class StreamFlixController
             }
             catch (Exception ex)
             {
-                _logger.LogWarning(ex, "StreamFlix: could not create Jellyfin user '{DesiredUsername}'.", createName);
+                _logger.LogWarning(ex, "StreamFlix: could not create Jellyfin user '{DesiredUsername}'.", StreamFlixSessionService.SanitizeForLog(createName));
                 return StatusCode(409, new { message = $"Couldn't create a Jellyfin user named \"{createName}\". Try a different name." });
             }
         }

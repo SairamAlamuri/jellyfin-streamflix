@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
+using System.Threading;
 using Jellyfin.Data.Enums;
 using MediaBrowser.Common.Extensions;
 using MediaBrowser.Controller;
@@ -1642,7 +1643,7 @@ public static class JellyfinCompat
         };
     }
 
-    private static bool IsKidsSafeOfficialRating(string? rawRating)
+    internal static bool IsKidsSafeOfficialRating(string? rawRating)
     {
         if (string.IsNullOrWhiteSpace(rawRating))
         {
@@ -1666,6 +1667,85 @@ public static class JellyfinCompat
         }
 
         return true;
+    }
+
+    public static bool IsCoWatchPlayableItem(BaseItem? item)
+    {
+        if (item == null || item.Id == Guid.Empty)
+        {
+            return false;
+        }
+
+        return item.GetBaseItemKind() is BaseItemKind.Movie
+            or BaseItemKind.Episode
+            or BaseItemKind.Video
+            or BaseItemKind.MusicVideo;
+    }
+
+    public static (bool Changed, UserDataSaveReason Reason) ApplyCoWatchProgressToUserData(
+        UserItemData userData,
+        long positionTicks,
+        long? itemRunTimeTicks,
+        bool completed,
+        DateTime utcNow)
+    {
+        const long MinProgressTicks = 5 * TimeSpan.TicksPerSecond;
+
+        var safePos = Math.Max(0L, positionTicks);
+        var safeDur = itemRunTimeTicks is > 0 ? itemRunTimeTicks.Value : 0L;
+        if (safeDur > 0 && safePos > safeDur)
+        {
+            safePos = safeDur;
+        }
+
+        var effectiveCompleted = completed || (safeDur > 0 && safePos >= (long)(safeDur * 0.90));
+        if (effectiveCompleted)
+        {
+            var wasPlayed = userData.Played;
+            if (wasPlayed && userData.PlaybackPositionTicks == 0)
+            {
+                return (false, UserDataSaveReason.PlaybackFinished);
+            }
+
+            userData.Played = true;
+            userData.PlaybackPositionTicks = 0;
+            userData.LastPlayedDate = utcNow;
+            if (!wasPlayed)
+            {
+                userData.PlayCount = Math.Max(0, userData.PlayCount) + 1;
+            }
+
+            return (true, UserDataSaveReason.PlaybackFinished);
+        }
+
+        if (safePos < MinProgressTicks)
+        {
+            return (false, UserDataSaveReason.PlaybackProgress);
+        }
+
+        if (Math.Abs(userData.PlaybackPositionTicks - safePos) < TimeSpan.TicksPerSecond)
+        {
+            return (false, UserDataSaveReason.PlaybackProgress);
+        }
+
+        userData.PlaybackPositionTicks = safePos;
+        userData.LastPlayedDate = utcNow;
+        return (true, UserDataSaveReason.PlaybackProgress);
+    }
+
+    public static void SaveUserDataCompat(
+        IUserDataManager userDataManager,
+        JUser user,
+        BaseItem item,
+        UserItemData userData,
+        UserDataSaveReason reason,
+        CancellationToken cancellationToken = default)
+    {
+#if JF1011 || JF12
+        userDataManager.SaveUserData(user, item, userData, reason, cancellationToken);
+#else
+        userDataManager.SaveUserData(user.Id, item, userData, reason, cancellationToken);
+#endif
     }
 
     private static int StableDailySeed(Guid id)

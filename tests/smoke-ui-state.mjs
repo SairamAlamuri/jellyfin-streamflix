@@ -38,6 +38,23 @@ new vm.Script(configJs, { filename: 'configPage.js' });
     const rawAdminCss = configCss.replace(/\/\*[\s\S]*?\*\//g, '');
     assert.equal((rawAdminCss.match(/\{/g) || []).length, (rawAdminCss.match(/\}/g) || []).length, 'Unbalanced braces in configPage.css');
 }
+{
+    const objRelDir = path.join(rootDir, 'Jellyfin.Plugin.StreamFlix', 'obj', 'Release');
+    if (fs.existsSync(objRelDir)) {
+        // Every built TFM must have produced the assembled config page (a missing file must fail, not silently skip)
+        const tfms = fs.readdirSync(objRelDir).filter((d) => fs.existsSync(path.join(objRelDir, d, 'Jellyfin.Plugin.StreamFlix.dll')));
+        for (const tfm of tfms) {
+            const assembledPath = path.join(objRelDir, tfm, 'configPage.assembled.html');
+            assert.ok(fs.existsSync(assembledPath), `${tfm} build output is missing configPage.assembled.html`);
+            const assembled = fs.readFileSync(assembledPath, 'utf8');
+            assert.doesNotMatch(assembled, /\/\*__STREAMFLIX_CONFIG_(?:CSS|JS)__\*\//, `${tfm} configPage.assembled.html still has unreplaced placeholders`);
+            const m = assembled.match(/<script[^>]*>([\s\S]*?)<\/script>/);
+            assert.ok(m, `${tfm} configPage.assembled.html is missing its <script> block`);
+            assert.equal(m[1].replace(/\r\n/g, '\n'), configJs.replace(/\r\n/g, '\n'), `${tfm} assembled configPage.js drifted from source (backslash or semicolon corruption)`);
+            new vm.Script(m[1], { filename: `configPage.assembled.${tfm}.js` });
+        }
+    }
+}
 console.log('[PASS] Modular configPage.html + configPage.css + configPage.js syntax & brace checks passed');
 
 // 3. Verify CSS bundle balanced braces & zero external third-party URLs (SEC-05)
@@ -563,7 +580,12 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
                 const attrStr = m[1] || '';
                 const inner = m[2] || '';
                 el.innerHTML = inner;
-                el.textContent = inner.replace(/<[^>]+>/g, '').trim();
+                let strippedText = inner;
+                for (let prevText = ''; strippedText !== prevText;) {
+                    prevText = strippedText;
+                    strippedText = strippedText.replace(/<[^>]*>/g, '');
+                }
+                el.textContent = strippedText.replace(/[<>]/g, '').trim();
                 const attrRe = /([a-zA-Z0-9_-]+)(?:="([^"]*)")?/g;
                 let am;
                 while ((am = attrRe.exec(attrStr)) !== null) {
@@ -1973,7 +1995,30 @@ console.log('[PASS] QtWebEngine CSS fallbacks, Flexbox gap polyfill, auto-closin
         assert.match(css07, /\.bfx-seerr-card-cta\s*\{[^}]*flex:\s*1 1 0%?;[^}]*height:\s*28px;[^}]*border-radius:\s*8px;/, 'Seerr card CTA must use matched 28px height, 8px radius, and flex: 1 1 0 to prevent clipping on narrow cards');
         assert.match(css07, /\.bfx-seerr-card-cta\s*>\s*span:not\(\.bfx-qbtn-mini-spin\)\s*\{[^}]*min-width:\s*0;[^}]*text-overflow:\s*ellipsis;/, 'Seerr card CTA text span must truncate cleanly without clipping its leading icon');
         assert.match(css07, /\.bfx-seerr-quick-btns\s+\.streamflix-qbtn\s*\{[^}]*width:\s*28px;[^}]*height:\s*28px;[^}]*border-radius:\s*8px;/, 'Seerr card details button must match the 28px height and 8px radius of the CTA');
-        console.log('[PASS] 1.0 hardening audit (palette, Kids caches, #46 hover order, Admin portals, Error-Codes 1:1, wiki drift, security headers, icons, Seerr cards & version parity) verified');
+
+        // 18. Same-Screen Co-Watching ("Watching on This Screen") & static-analysis hardening invariants
+        const ctrlWpCs = fs.readFileSync(path.join(rootDir, 'Jellyfin.Plugin.StreamFlix', 'Controllers', 'StreamFlixController.WatchParty.cs'), 'utf8');
+        const css09 = fs.readFileSync(path.join(cssDir, '09-kids-and-watch-together.css'), 'utf8');
+        assert.match(ctrlWpCs, /\[HttpPost\("WatchParty\/CoWatchProgress"\)\]/, 'Co-Watch progress sync POST endpoint must exist');
+        assert.match(ctrlWpCs, /SyncCoWatchProgress[\s\S]{0,600}SetNoStoreSecurityHeaders\(\);/, 'SyncCoWatchProgress must send no-store headers');
+        assert.match(ctrlWpCs, /SyncCoWatchProgress[\s\S]{0,1200}IsGuestSession\(caller\)/, 'SyncCoWatchProgress must deny Guest Pass sessions');
+        assert.match(ctrlWpCs, /SyncCoWatchProgress[\s\S]{0,1600}sourceProfile == null \? !effectiveAdmin : IsExternalUserProfile\(sourceProfile\)/, 'SyncCoWatchProgress must deny external and unmapped non-admin callers');
+        assert.match(ctrlWpCs, /SyncCoWatchProgress[\s\S]{0,2200}TryConsumeRateWindow\(/, 'SyncCoWatchProgress must enforce rate limiting');
+        assert.match(ctrlWpCs, /IsCoWatchPlayableItem\(libItem\)/, 'SyncCoWatchProgress must restrict targets to playable media');
+        assert.match(ctrlWpCs, /IsKidsSafeOfficialRating\(/, 'SyncCoWatchProgress must enforce Kids rating checks on Kids target profiles');
+        assert.match(ctrlWpCs, /SaveUserDataCompat\(/, 'SyncCoWatchProgress must use cross-ABI SaveUserDataCompat');
+        assert.match(ctrlOidcCs, /LocalRedirect\(BuildOidcReturnUrl\(/, 'OIDC local return redirects must use LocalRedirect');
+        assert.match(ctrlGuestCs, /LocalRedirect\(BuildGuestReturnUrl\(/, 'Guest Pass local return redirects must use LocalRedirect');
+        assert.match(ctrlAuthCs, /StreamFlixSessionService\.MaskEmail\(email\)/, 'First-claim log must mask personal email addresses');
+        assert.match(combinedJs, /CO_WATCH_PROFILES_KEY = 'streamflix_cowatch_profiles_v1'/, 'Co-watch tagged profiles must use per-tab sessionStorage key');
+        assert.match(combinedJs, /\/StreamFlix\/WatchParty\/CoWatchProgress/, 'Frontend must POST co-watch playback progress to backend');
+        assert.match(combinedJs, /onCoWatchVideoEvent\('ended'/, 'Video player ended event must flush co-watch completion');
+        assert.match(combinedJs, /onCoWatchOsdTeardown\(osdState\.info, endedPosTicks/, 'Video player teardown must flush final co-watch progress for the resolved OSD item only');
+        assert.match(combinedJs, /sanitizeCoWatchForActiveProfile\(\)/, 'Profile activation must sanitize active co-watch list');
+        assert.match(combinedJs, /clearCoWatchProfiles\(\)/, 'Household sign-out must clear tagged co-watch profiles');
+        assert.match(css09, /\.bfx-cowatch-card\s*\{/, 'Co-watch modal card styles must exist in 09-kids-and-watch-together.css');
+        assert.match(css09, /\.bfx-cowatch-av\s*\{[^}]*position:\s*relative;[^}]*overflow:\s*hidden;/, 'Co-watch profile avatar must clip custom avatar photos cleanly');
+        console.log('[PASS] 1.0 hardening audit (palette, Kids caches, #46 hover order, Admin portals, Error-Codes 1:1, wiki drift, security headers, icons, Seerr cards, co-watching & version parity) verified');
     }
 }
 

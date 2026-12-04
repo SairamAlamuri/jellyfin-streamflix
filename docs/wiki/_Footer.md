@@ -1,0 +1,1 @@
+**Jellyfin StreamFlix** · [Repository](https://github.com/streamflix-dev/jellyfin-streamflix) · [Custom Client API](Custom-Client-API) · [Security Architecture](Security-Architecture) · [Error Codes (`SF-*`)](Error-Codes)

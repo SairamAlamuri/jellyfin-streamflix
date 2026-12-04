@@ -707,8 +707,8 @@
         var tmdbId = Number(seerrItem.tmdbId);
         var activeProfId = (state.activeProfile && state.activeProfile.id) || '';
         var rawArt = seerrItem.backdropUrl || seerrItem.posterUrl || '';
-        var artUrl = /^https:\/\//i.test(rawArt) ? rawArt : '';
-        var posterThumbUrl = (typeof seerrItem.posterUrl === 'string' && /^https:\/\//i.test(seerrItem.posterUrl.trim())) ? seerrItem.posterUrl.trim() : '';
+        var artUrl = /^https?:\/\//i.test(rawArt) ? rawArt : '';
+        var posterThumbUrl = (typeof seerrItem.posterUrl === 'string' && /^https?:\/\//i.test(seerrItem.posterUrl.trim())) ? seerrItem.posterUrl.trim() : '';
         var rawVote = Number(seerrItem.rating || seerrItem.voteAverage || 0);
         var rating = rawVote > 0 ? rawVote.toFixed(1) : '';
         if (Number(seerrItem.mediaStatus) === 7) {
@@ -989,9 +989,11 @@
 
                 var selNums = countSelectedSeasons();
                 canSubmit = selNums.length > 0;
-                showSubmitBtn = requestableCount > 0;
+                showSubmitBtn = requestableCount > 0 || tierStatus === 1 || tierStatus === 4;
                 if (selNums.length > 0) {
                     submitLabel = 'Request ' + selNums.length + (chosenSv && chosenSv.is4k ? ' 4K' : '') + ' Season' + (selNums.length === 1 ? '' : 's');
+                } else if (tierStatus === 1 || tierStatus === 4) {
+                    submitLabel = 'Select Seasons to Request';
                 }
                 seasonsSectionHtml = ''
                     + (!partialRequestsEnabled && requestableCount > 0
@@ -1044,6 +1046,8 @@
                 + dlCardHtml
                 + serverPickerHtml
                 + seasonsSectionHtml
+                + '</div>'
+                + '<div class="bfx-seerr-foot">'
                 + '  <div class="streamflix-modal-actions streamflix-modal-actions-end bfx-seerr-footer-actions">'
                 + '    <button type="button" class="streamflix-ghost-btn" id="bfx-seerr-view-all-reqs" style="margin-right:auto;">' + iconLabel('seerrIcon', 'Requests') + '</button>'
                 + (canCancel
@@ -1148,8 +1152,8 @@
                     if (res.runtimeMinutes) { runtimeMinutes = Number(res.runtimeMinutes); }
                     if (res.rating) { rating = Number(res.rating).toFixed(1); }
                     if (Array.isArray(res.genres) && res.genres.length) { genres = res.genres.slice(0, 3); }
-                    if (res.posterUrl && /^https:\/\//i.test(res.posterUrl)) { posterThumbUrl = res.posterUrl; }
-                    if (res.backdropUrl && /^https:\/\//i.test(res.backdropUrl)) { artUrl = res.backdropUrl; }
+                    if (res.posterUrl && /^https?:\/\//i.test(res.posterUrl)) { posterThumbUrl = res.posterUrl; }
+                    if (res.backdropUrl && /^https?:\/\//i.test(res.backdropUrl)) { artUrl = res.backdropUrl; }
                     if (res.mediaStatus) {
                         seerrItem.mediaStatus = Number(res.mediaStatus) === 7 ? 1 : Number(res.mediaStatus);
                     }
@@ -1308,6 +1312,9 @@
                     reqsAbort = null;
                     loading = false;
                     requests = (res && Array.isArray(res.requests)) ? res.requests : [];
+                    if (typeof markSeerrAvailableRequestsSeen === 'function') {
+                        markSeerrAvailableRequestsSeen(requests);
+                    }
                     renderBody();
                 })
                 .catch(function (err) {

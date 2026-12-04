@@ -350,15 +350,11 @@ public partial class StreamFlixController
             handoffPayload,
             TimeSpan.FromSeconds(90));
 
-        if (Request.Cookies.ContainsKey(StreamFlixSessionService.GuestHandoffCookieName))
-        {
-            DeleteLegacyRootCookie(StreamFlixSessionService.GuestHandoffCookieName);
-        }
-
-        Response.Cookies.Append(
+        AppendHandoffCookie(
             StreamFlixSessionService.GuestHandoffCookieName,
             signedCookie,
-            BuildGuestCookieOptions(TimeSpan.FromSeconds(90)));
+            "/StreamFlix/Guest",
+            TimeSpan.FromSeconds(90));
 
         return Redirect(BuildGuestReturnUrl(safeWebBase, errorMessage: null, validWpCode, validWpItem));
     }
@@ -370,9 +366,8 @@ public partial class StreamFlixController
     {
         SetNoStoreSecurityHeaders();
         var config = Config;
-        var rawCookie = Request.Cookies[StreamFlixSessionService.GuestHandoffCookieName];
-        DeleteGuestCookie(StreamFlixSessionService.GuestHandoffCookieName);
-        DeleteLegacyRootCookie(StreamFlixSessionService.GuestHandoffCookieName);
+        var rawCookie = ReadHandoffCookie(StreamFlixSessionService.GuestHandoffCookieName);
+        DeleteHandoffCookie(StreamFlixSessionService.GuestHandoffCookieName, "/StreamFlix/Guest");
 
         var handoff = StreamFlixSessionService.VerifyShortLivedPayload<StreamFlixSessionService.GuestHandoffPayload>(
             config,
@@ -406,9 +401,6 @@ public partial class StreamFlixController
         return await RedeemGuestPassAndActivateAsync(config, request!.Code, request).ConfigureAwait(false);
     }
 
-    private int PruneDeadGuestPassesNoLock(PluginConfiguration config) =>
-        PruneDeadGuestPassesNoLock(config, out _);
-
     private int PruneDeadGuestPassesNoLock(PluginConfiguration config, out List<string> prunedIds)
     {
         prunedIds = new List<string>();
@@ -437,31 +429,6 @@ public partial class StreamFlixController
         });
     }
 
-    private CookieOptions BuildGuestCookieOptions(TimeSpan maxAge)
-    {
-        return new CookieOptions
-        {
-            HttpOnly = true,
-            SameSite = SameSiteMode.Lax,
-            Secure = IsEffectiveHttps(),
-            Path = GetScopedCookiePath("/StreamFlix/Guest"),
-            MaxAge = maxAge,
-            IsEssential = true,
-        };
-    }
-
-    private void DeleteGuestCookie(string cookieName)
-    {
-        Response.Cookies.Delete(cookieName, new CookieOptions
-        {
-            HttpOnly = true,
-            SameSite = SameSiteMode.Lax,
-            Secure = IsEffectiveHttps(),
-            Path = GetScopedCookiePath("/StreamFlix/Guest"),
-            IsEssential = true,
-        });
-    }
-
     private static bool IsGuestSession(CallerContext caller)
     {
         return !caller.IsAdmin
@@ -469,15 +436,41 @@ public partial class StreamFlixController
             && string.Equals(caller.Session.AuthKind, StreamFlixSessionService.AuthKindGuestPass, StringComparison.Ordinal);
     }
 
-    private static bool IsEffectiveActiveAdmin(CallerContext caller)
+    internal static bool IsEffectiveActiveAdminForConfig(
+        PluginConfiguration config,
+        CallerContext caller,
+        Func<StreamFlixProfileConfig, bool>? isAdminProfilePredicate = null)
     {
         if (caller.IsJellyfinAuthenticated && caller.JellyfinUser != null)
         {
             return StreamFlixStartupTask.IsUserAdminCompat(caller.JellyfinUser);
         }
 
-        return caller.IsAdmin;
+        if (!caller.IsAdmin)
+        {
+            return false;
+        }
+
+        if (caller.IsJellyfinAuthenticated)
+        {
+            return true;
+        }
+
+        if (config.Profiles != null && config.Profiles.Count > 0)
+        {
+            var checkAdminProf = isAdminProfilePredicate ?? StreamFlixStartupTask.IsOwnerProfile;
+            var adminProfiles = config.Profiles.Where(p => p != null && checkAdminProf(p)).ToList();
+            if (adminProfiles.Count > 0 && adminProfiles.All(p => StreamFlixSessionService.IsConfiguredPin(p.PinCode)))
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
+
+    private bool IsEffectiveActiveAdmin(CallerContext caller) =>
+        IsEffectiveActiveAdminForConfig(Config, caller, IsProfileLinkedToAdmin);
 
     private bool IsProfileAllowedGuestPassManager(PluginConfiguration config, StreamFlixProfileConfig? profile)
     {
@@ -510,7 +503,7 @@ public partial class StreamFlixController
                     && IsProfileAllowedGuestPassManager(config, p));
         }
 
-        return caller.IsAdmin;
+        return IsEffectiveActiveAdmin(caller);
     }
 
     private static string GetGuestPassStatus(StreamFlixGuestPass pass)
@@ -567,7 +560,7 @@ public partial class StreamFlixController
         var pathBase = Request.PathBase.HasValue ? Request.PathBase.Value : string.Empty;
 
         var remoteIp = HttpContext.Connection.RemoteIpAddress;
-        if (remoteIp != null && StreamFlixSessionService.IsPrivateOrLoopbackIp(remoteIp))
+        if (remoteIp != null && StreamFlixSessionService.IsPrivateOrLoopbackIp(remoteIp, Config.TreatTailscaleAsLocalLan))
         {
             var fwdProto = Request.Headers["X-Forwarded-Proto"].ToString().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
             if (fwdProto != null && (string.Equals(fwdProto, "https", StringComparison.OrdinalIgnoreCase)
@@ -618,7 +611,83 @@ public partial class StreamFlixController
 
     private string BuildAbsoluteGuestPassUri(string code)
     {
-        return $"{BuildAbsolutePublicBaseUrl()}/StreamFlix/Guest/{Uri.EscapeDataString(code)}";
+        return $"{RewriteLoopbackBaseUrlToLanIp(BuildAbsolutePublicBaseUrl())}/StreamFlix/Guest/{Uri.EscapeDataString(code)}";
+    }
+
+    internal static string RewriteLoopbackBaseUrlToLanIp(string baseUrl)
+    {
+        if (string.IsNullOrWhiteSpace(baseUrl) || !Uri.TryCreate(baseUrl.Trim(), UriKind.Absolute, out var uri))
+        {
+            return baseUrl;
+        }
+
+        if (!string.Equals(uri.Host, "localhost", StringComparison.OrdinalIgnoreCase)
+            && !string.Equals(uri.Host, "127.0.0.1", StringComparison.Ordinal)
+            && !string.Equals(uri.Host, "::1", StringComparison.Ordinal)
+            && !string.Equals(uri.Host, "[::1]", StringComparison.Ordinal))
+        {
+            return baseUrl;
+        }
+
+        var lanIp = TryDetectPrimaryPrivateIpv4();
+        if (string.IsNullOrEmpty(lanIp))
+        {
+            return baseUrl;
+        }
+
+        var builder = new UriBuilder(uri)
+        {
+            Host = lanIp,
+        };
+        return builder.Uri.ToString().TrimEnd('/');
+    }
+
+    private static string? TryDetectPrimaryPrivateIpv4()
+    {
+        try
+        {
+            string? fallback = null;
+            foreach (var nic in System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces())
+            {
+                if (nic.OperationalStatus != System.Net.NetworkInformation.OperationalStatus.Up
+                    || nic.NetworkInterfaceType == System.Net.NetworkInformation.NetworkInterfaceType.Loopback)
+                {
+                    continue;
+                }
+
+                var props = nic.GetIPProperties();
+                var hasGateway = props.GatewayAddresses.Any(g => g?.Address is { AddressFamily: System.Net.Sockets.AddressFamily.InterNetwork } ga && !System.Net.IPAddress.IsLoopback(ga));
+                foreach (var ua in props.UnicastAddresses)
+                {
+                    if (ua.Address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
+                    {
+                        continue;
+                    }
+
+                    var b = ua.Address.GetAddressBytes();
+                    var isPrivate = b[0] == 10
+                        || (b[0] == 172 && b[1] >= 16 && b[1] <= 31)
+                        || (b[0] == 192 && b[1] == 168);
+                    if (!isPrivate)
+                    {
+                        continue;
+                    }
+
+                    if (hasGateway)
+                    {
+                        return ua.Address.ToString();
+                    }
+
+                    fallback ??= ua.Address.ToString();
+                }
+            }
+
+            return fallback;
+        }
+        catch
+        {
+            return null;
+        }
     }
 
     private static string BuildGuestReturnUrl(string safeRelativeWebPath, string? errorMessage, string? watchPartyCode = null, Guid? watchPartyItemId = null)
@@ -662,7 +731,10 @@ public partial class StreamFlixController
 
         if (ActiveGuestTokens.Count > 256)
         {
-            ActiveGuestTokens.Clear();
+            foreach (var staleKey in ActiveGuestTokens.Keys.Take(64).ToList())
+            {
+                ActiveGuestTokens.TryRemove(staleKey, out _);
+            }
         }
 
         var bag = ActiveGuestTokens.GetOrAdd(passId, _ => new ConcurrentBag<string>());
@@ -692,6 +764,37 @@ public partial class StreamFlixController
         }
 
         var devicePrefix = $"streamflix-guest-{passId}-";
+        var entitiesToDelete = new List<object>();
+        try
+        {
+            var persistedEntities = await GetPersistedJellyfinDevicesAsync().ConfigureAwait(false);
+            foreach (var entity in persistedEntities)
+            {
+                if (entity == null)
+                {
+                    continue;
+                }
+
+                var devId = ReadObjStr(entity, "DeviceId", "Id");
+                if (string.IsNullOrEmpty(devId) || !devId.StartsWith(devicePrefix, StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+
+                var persistedTok = ReadObjStr(entity, "AccessToken");
+                if (!string.IsNullOrWhiteSpace(persistedTok))
+                {
+                    tokensToRevoke.Add(persistedTok);
+                }
+
+                entitiesToDelete.Add(entity);
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "StreamFlix: non-fatal error scanning persisted devices during Guest Pass revocation.");
+        }
+
         try
         {
             var liveSessions = _sessionManager.Sessions?.ToList();
@@ -704,10 +807,18 @@ public partial class StreamFlixController
                         continue;
                     }
 
-                    if (sess.GetType().GetProperty("AccessToken")?.GetValue(sess) is string liveTok
-                        && !string.IsNullOrWhiteSpace(liveTok))
+                    var liveTok = ReadObjStr(sess, "AccessToken");
+                    if (!string.IsNullOrWhiteSpace(liveTok))
                     {
                         tokensToRevoke.Add(liveTok);
+                    }
+
+                    try
+                    {
+                        await _sessionManager.ReportSessionEnded(sess.Id).ConfigureAwait(false);
+                    }
+                    catch
+                    {
                     }
                 }
             }
@@ -724,6 +835,11 @@ public partial class StreamFlixController
             {
                 revokedCount++;
             }
+        }
+
+        if (await TryDeleteDeviceEntitiesAsync(entitiesToDelete, "Guest Pass revocation").ConfigureAwait(false))
+        {
+            revokedCount = Math.Max(1, revokedCount);
         }
 
         return revokedCount;
@@ -783,6 +899,12 @@ public partial class StreamFlixController
                 });
             }
 
+            // SEC-03: Guest Passes for a Kids profile honor Kids Bedtime (guests can never supply the adult override PIN)
+            if (profile.IsKids && IsProfileInBedtimeWindowLocalNow(profile, DateTime.Now))
+            {
+                return BedtimeLocked(profile, allowAdultOverride: false);
+            }
+
             pass.RedemptionCount = Math.Max(0, pass.RedemptionCount) + 1;
             pass.LastRedeemedAtUtc = DateTimeOffset.UtcNow.ToString("O");
             guestSession = StreamFlixSessionService.IssueGuestPassSession(config, pass, profile, out sessionToken);
@@ -829,30 +951,10 @@ public partial class StreamFlixController
         var needsUpdate = false;
         if (profile.IsPluginCreatedJellyfinUser)
         {
-            var desiredAge = StreamFlixStartupTask.ParentalAgeFromMaturity(profile.MaturityRating, profile.IsKids);
-            if (StreamFlixStartupTask.TryGetMaxParentalAge(user) != desiredAge && StreamFlixStartupTask.TrySetMaxParentalAge(user, desiredAge))
+            needsUpdate = SyncPluginUserPolicy(user, primaryAdmin, profile, out var permissionsInitialized);
+            if (permissionsInitialized)
             {
-                needsUpdate = true;
-            }
-
-            if (!profile.PermissionsInitialized)
-            {
-                if (StreamFlixStartupTask.InitializeNewPluginUserPermissions(user, primaryAdmin, profile.AllowedLibraryIds))
-                {
-                    needsUpdate = true;
-                }
-
-                profile.PermissionsInitialized = true;
                 Plugin.Instance?.SaveConfiguration();
-            }
-            else if (JellyfinCompat.SyncUserLibraryRestriction(user, profile.AllowedLibraryIds))
-            {
-                needsUpdate = true;
-            }
-
-            if (StreamFlixStartupTask.EnsureUserSyncPlayAccess(user, allowCreateAndJoin: !profile.IsKids))
-            {
-                needsUpdate = true;
             }
         }
 

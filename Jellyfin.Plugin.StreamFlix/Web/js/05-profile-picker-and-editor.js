@@ -48,6 +48,9 @@
         if (state.activeProfile) {
             return isActiveProfileAdmin();
         }
+        if (state.configFresh) {
+            return Boolean(state.config && state.config.isAdmin);
+        }
         return isHouseholdAdmin();
     }
 
@@ -226,7 +229,7 @@
                 + ' data-profile-id="' + escapeHtml(p.id) + '" data-profile-idx="' + idx + '" title="' + escapeHtml(title) + '">'
                 + '  <div class="streamflix-profile-avatar" style="background:' + escapeHtml(p.color || '#E50914') + ';">'
                 + (manage ? '<span class="streamflix-profile-order-badge">#' + (idx + 1) + '</span>' : '')
-                + '    <span class="streamflix-profile-emoji">' + escapeHtml(p.icon || '🎬') + '</span>'
+                + '    <span class="streamflix-profile-emoji">' + getProfileAvatarInnerHtml(p) + '</span>'
                 + (p.isKids ? '<span class="streamflix-profile-kids-ribbon">KIDS</span>' : '')
                 + (manage && p.isExternalUser ? '<span class="streamflix-profile-ext-ribbon">EXTERNAL</span>' : '')
                 + (badges ? '<span class="streamflix-tile-badges">' + badges + '</span>' : '')
@@ -255,12 +258,12 @@
         var addTileHtml = (!isGuest && isAdmin) ? (''
             + '<div class="streamflix-profile-tile streamflix-add-tile" id="streamflix-add-profile-tile" tabindex="0" role="button" style="--i:' + visibleProfiles.length + ';">'
             + '  <div class="streamflix-profile-avatar streamflix-add-avatar">' + icon('plus') + '</div>'
-            + '  <div class="streamflix-profile-name">Add Profile</div>'
+            + '  <div class="streamflix-profile-name">' + escapeHtml(sfT('add_profile')) + '</div>'
             + '</div>') : '';
 
         var hasSessionToken = Boolean(state.googleUser && state.googleUser.token);
         var onAdminPage = typeof isAdminConfigRoute === 'function' && isAdminConfigRoute();
-        var canOpenPluginSettings = Boolean(isAdmin && !onAdminPage);
+        var canOpenPluginSettings = Boolean((isAdmin || (!state.activeProfile && !isGuest && isHouseholdAdmin())) && !onAdminPage);
         var canResumeOrReturn = Boolean((state.activeProfile && state.activeProfile.accessToken) || onAdminPage);
         var canOfferLanSignIn = Boolean(!hasSessionToken && !isGuest && isOpenWithoutLogin(state.config)
             && state.config
@@ -274,10 +277,10 @@
                 ? '<button type="button" class="streamflix-ghost-btn" id="streamflix-open-plugin-cfg-btn" title="Open StreamFlix Plugin Settings">' + icon('gear') + '<span>Plugin Settings</span></button>'
                 : '')
             + (canOfferLanSignIn
-                ? '<button type="button" class="streamflix-ghost-btn" id="streamflix-lan-signin-btn" title="Sign in with your account">Sign in</button>'
+                ? '<button type="button" class="streamflix-ghost-btn" id="streamflix-lan-signin-btn" title="Sign in with your account">' + escapeHtml(sfT('sign_in')) + '</button>'
                 : '')
             + (hasSessionToken
-                ? '<button type="button" class="streamflix-ghost-btn" id="streamflix-google-signout-btn">' + (isGuest ? 'Exit Guest Pass' : 'Sign out') + '</button>'
+                ? '<button type="button" class="streamflix-ghost-btn" id="streamflix-google-signout-btn">' + escapeHtml(isGuest ? sfT('exit_guest') : sfT('sign_out')) + '</button>'
                 : '')
             + (canResumeOrReturn
                 ? '<button type="button" class="streamflix-ghost-btn streamflix-ghost-btn-accent" id="streamflix-resume-session-btn">' + icon('chevronLeft') + '<span>' + resumeLabel + '</span></button>'
@@ -288,16 +291,16 @@
             ? 'Tap a profile to edit its name, avatar, PIN or Google lock. Drag or use the arrows to reorder.'
             : (isGuest
                 ? ('Your temporary Guest Pass is active' + (guestRelExp ? ' · ' + escapeHtml(guestRelExp) : '') + '.')
-                : (profiles.length ? 'Pick your profile to jump back into your shows.' : 'Create your first profile to get started.'));
+                : (profiles.length ? escapeHtml(sfT('pick_profile_sub')) : 'Create your first profile to get started.'));
 
         var stageHtml = ''
             + '<div class="streamflix-center-stage">'
-            + '  <h1 class="streamflix-whos-watching-title">' + (manage ? 'Manage Profiles' : (isGuest ? 'Welcome!' : 'Who\'s watching?')) + '</h1>'
+            + '  <h1 class="streamflix-whos-watching-title">' + escapeHtml(manage ? sfT('manage_profiles') : (isGuest ? 'Welcome!' : sfT('whos_watching'))) + '</h1>'
             + '  <p class="streamflix-whos-watching-subtitle">' + pickerSubtitle + '</p>'
             + '  <div class="streamflix-profiles-grid">' + cardsHtml + addTileHtml + '</div>'
             + (isGuest
                 ? ''
-                : ('  <button type="button" class="streamflix-manage-btn' + (manage ? ' active' : '') + '" id="streamflix-toggle-manage-btn">' + (manage ? icon('check') + '<span>Done</span>' : icon('edit') + '<span>Manage Profiles</span>') + '</button>'))
+                : ('  <button type="button" class="streamflix-manage-btn' + (manage ? ' active' : '') + '" id="streamflix-toggle-manage-btn">' + (manage ? icon('check') + '<span>' + escapeHtml(sfT('done')) + '</span>' : icon('edit') + '<span>' + escapeHtml(sfT('manage_profiles')) + '</span>') + '</button>'))
             + '</div>';
 
         var root = setGateView(manage ? 'picker-manage' : 'picker', actionsHtml, stageHtml);
@@ -553,6 +556,9 @@
     function signOutHousehold(opts) {
         var options = (opts && typeof opts === 'object') ? opts : {};
         var token = getActiveToken();
+        if (typeof closeEmbeddedStreamFlixSettingsModal === 'function') {
+            try { closeEmbeddedStreamFlixSettingsModal(true); } catch (eEmbOut) {}
+        }
         if (typeof stopStreamFlixAudioMiniPlayer === 'function') {
             try {
                 stopStreamFlixAudioMiniPlayer({ skipReport: Boolean(options.skipServerLogout || options.fromBroadcast) });
@@ -578,16 +584,31 @@
         }
         try {
             sessionStorage.removeItem('streamflix_pending_watchparty_v2');
+            sessionStorage.removeItem('sf_admin_recovery_unlocked');
+            if (document.documentElement) {
+                document.documentElement.removeAttribute('data-sf-admin-recovery');
+            }
         } catch (eWpPend) {}
-        if (token && !options.skipServerLogout) {
-            // Best effort: revoke this device's Jellyfin token so a shared device doesn't keep a live session
-            try {
-                var authVal = getEmbyAuthHeader(token);
-                (nativeFetch || window.fetch)(apiBase() + '/Sessions/Logout', {
-                    method: 'POST',
-                    headers: { 'Authorization': authVal, 'X-Emby-Authorization': authVal, 'X-Emby-Token': token }
-                }).catch(function () {});
-            } catch (e) {}
+        var adminTok = (state.adminAuth && state.adminAuth.accessToken) ? String(state.adminAuth.accessToken) : '';
+        if (!options.skipServerLogout) {
+            // Best effort: revoke BOTH the active profile Jellyfin token AND any cached admin fallback token
+            var tokensToRevoke = [];
+            if (token) {
+                tokensToRevoke.push(String(token));
+            }
+            if (adminTok && tokensToRevoke.indexOf(adminTok) === -1) {
+                tokensToRevoke.push(adminTok);
+            }
+            for (var tr = 0; tr < tokensToRevoke.length; tr++) {
+                try {
+                    var tokVal = tokensToRevoke[tr];
+                    var authVal = getEmbyAuthHeader(tokVal);
+                    (nativeFetch || window.fetch)(apiBase() + '/Sessions/Logout', {
+                        method: 'POST',
+                        headers: { 'Authorization': authVal, 'X-Emby-Authorization': authVal, 'X-Emby-Token': tokVal }
+                    }).catch(function () {});
+                } catch (e) {}
+            }
         }
         clearHouseholdSession();
         clearAdminAuth();
@@ -603,6 +624,11 @@
         state.manageMode = false;
         state.adminLoginExpanded = false;
         state.guestPassExpanded = false;
+        state.tvQrExpanded = false;
+        state.tvPairData = null;
+        if (typeof stopTvPairSignInPolling === 'function') {
+            stopTvPairSignInPolling();
+        }
         state.startingGoogleDesktopRelay = false;
         state.startingOidcRedirect = false;
         if (typeof clearPendingGoogleDesktopFlow === 'function') {
@@ -752,7 +778,9 @@
             });
             return;
         }
-        var leavingKids = typeof isKidsProfileActive === 'function' && isKidsProfileActive() && !profile.isKids;
+        // Leaving Kids mode includes hopping to a Kids profile without an exit lock (server enforces the same rule)
+        var leavingKids = typeof isKidsProfileActive === 'function' && isKidsProfileActive()
+            && (!profile.isKids || (profile.kidsExitPinRequired === false && state.activeProfile.kidsExitPinRequired !== false));
         if (profile.hasPin) {
             openPinUnlockModal(profile, '', leavingKids ? {
                 exitingKidsProfileId: state.activeProfile.id,
@@ -786,7 +814,7 @@
 
     function handleActivationError(profile, err) {
         var code = err && err.code;
-        if (code === 'kids_exit_pin_required' || code === 'kids_exit_pin_invalid') {
+        if (code === 'kids_exit_pin_required' || code === 'kids_exit_pin_invalid' || code === 'adult_pin_required') {
             if (typeof clearKidsExitSession === 'function') {
                 clearKidsExitSession();
             }
@@ -1069,6 +1097,9 @@
             kidsExitPinRequired: true,
             autoplayNextEpisode: true,
             autoplayPreviews: true,
+            autoSkipIntroMode: 'off',
+            useCustomAvatarImage: false,
+            avatarImageTag: '',
             allowedLibraryIds: [],
             seerrRequestQuota: 0,
             bedtimeStart: '',
@@ -1331,6 +1362,15 @@
             + '      <input type="text" id="streamflix-prof-name" class="streamflix-input" maxlength="40" value="' + escapeHtml(draft.name) + '" placeholder="e.g. Living Room, Movies, Kids" />'
             + '    </div>'
             + '    <div class="streamflix-field">'
+            + '      <label>Custom Photo (Optional)</label>'
+            + '      <div class="bfx-prof-photo-row">'
+            + '        <input type="file" id="streamflix-prof-photo-input" accept="image/png,image/jpeg,image/webp" style="display:none;" />'
+            + '        <button type="button" class="streamflix-ghost-btn bfx-prof-photo-btn" id="streamflix-prof-upload-photo">' + escapeHtml(sfT('upload_photo')) + '</button>'
+            + '        <button type="button" class="streamflix-ghost-btn bfx-prof-photo-clear' + (draft.useCustomAvatarImage && draft.avatarImageTag ? '' : ' is-hidden') + '" id="streamflix-prof-remove-photo">' + escapeHtml(sfT('remove_photo')) + '</button>'
+            + '        <span class="streamflix-field-hint" style="margin:0;">PNG, JPEG or WebP · Cropped square</span>'
+            + '      </div>'
+            + '    </div>'
+            + '    <div class="streamflix-field">'
             + '      <label>Avatar Colour</label>'
             + '      <div class="streamflix-picker-row" id="streamflix-color-picker">' + colorSwatchesHtml + '</div>'
             + '    </div>'
@@ -1410,6 +1450,16 @@
             + '          <span>Muted hero video previews</span>'
             + '        </label>'
             + '      </div>'
+            + (!(state.config && (state.config.allowAutoSkipSegments === false || state.config.enableSkipIntro === false))
+                ? ('      <div class="streamflix-field" style="margin-top:12px;margin-bottom:0;">'
+                    + '        <label for="streamflix-prof-autoskip">Intro &amp; Recap Skipping</label>'
+                    + '        <select id="streamflix-prof-autoskip" class="streamflix-select">'
+                    + '          <option value="off"' + ((!draft.autoSkipIntroMode || draft.autoSkipIntroMode === 'off') ? ' selected' : '') + '>Show Skip Button (Manual)</option>'
+                    + '          <option value="intro"' + (draft.autoSkipIntroMode === 'intro' ? ' selected' : '') + '>Auto-Skip Intros</option>'
+                    + '          <option value="intro_recap"' + (draft.autoSkipIntroMode === 'intro_recap' ? ' selected' : '') + '>Auto-Skip Intros &amp; Recaps</option>'
+                    + '        </select>'
+                    + '      </div>')
+                : '')
             + '    </div>'
             + '  </div>'
             + '</div>'
@@ -1428,6 +1478,8 @@
         var selectedColor = draft.color;
         var selectedIcon = draft.icon;
         var clearPinRequested = false;
+        var pendingAvatarDataUrl = '';
+        var clearPhotoRequested = false;
         var preview = modal.querySelector('#streamflix-prof-preview');
         var liveTitleEl = modal.querySelector('#streamflix-prof-live-title');
         var livePillsEl = modal.querySelector('#streamflix-prof-live-pills');
@@ -1467,10 +1519,17 @@
                 switchEditorTab(tabBtn.getAttribute('data-prof-tab'));
             });
             tabBtn.addEventListener('keydown', function (ev) {
-                if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft') {
+                if (ev.key === 'ArrowRight' || ev.key === 'ArrowLeft' || ev.key === 'Home' || ev.key === 'End') {
                     ev.preventDefault();
-                    var dir = ev.key === 'ArrowRight' ? 1 : -1;
-                    var nextIdx = (tIdx + dir + edTabs.length) % edTabs.length;
+                    var nextIdx = tIdx;
+                    if (ev.key === 'Home') {
+                        nextIdx = 0;
+                    } else if (ev.key === 'End') {
+                        nextIdx = edTabs.length - 1;
+                    } else {
+                        var dir = ev.key === 'ArrowRight' ? 1 : -1;
+                        nextIdx = (tIdx + dir + edTabs.length) % edTabs.length;
+                    }
                     var nextTab = edTabs[nextIdx];
                     if (nextTab) {
                         switchEditorTab(nextTab.getAttribute('data-prof-tab'));
@@ -1480,10 +1539,95 @@
             });
         });
 
+        var photoInputEl = modal.querySelector('#streamflix-prof-photo-input');
+        var photoUploadBtn = modal.querySelector('#streamflix-prof-upload-photo');
+        var photoRemoveBtn = modal.querySelector('#streamflix-prof-remove-photo');
+
+        var resizeAvatarFileToDataUrl = function (file) {
+            return new Promise(function (resolve, reject) {
+                if (!file || !/^image\/(png|jpeg|webp)$/i.test(String(file.type || ''))) {
+                    reject(new Error('Please choose a PNG, JPEG, or WebP image.'));
+                    return;
+                }
+                if (file.size > 8 * 1024 * 1024) {
+                    reject(new Error('Please choose an image smaller than 8 MB.'));
+                    return;
+                }
+                var reader = new FileReader();
+                reader.onerror = function () { reject(new Error('Could not read the selected image.')); };
+                reader.onload = function () {
+                    var img = new Image();
+                    img.onerror = function () { reject(new Error('Could not decode the selected image.')); };
+                    img.onload = function () {
+                        try {
+                            var side = Math.min(img.naturalWidth || img.width || 192, img.naturalHeight || img.height || 192);
+                            var sx = Math.max(0, Math.floor(((img.naturalWidth || img.width) - side) / 2));
+                            var sy = Math.max(0, Math.floor(((img.naturalHeight || img.height) - side) / 2));
+                            var canvas = document.createElement('canvas');
+                            canvas.width = 192;
+                            canvas.height = 192;
+                            var ctx = canvas.getContext('2d');
+                            ctx.drawImage(img, sx, sy, side, side, 0, 0, 192, 192);
+                            var out = canvas.toDataURL('image/webp', 0.86);
+                            if (!/^data:image\/webp;base64,/i.test(out) || out.length > 300000) {
+                                out = canvas.toDataURL('image/jpeg', 0.88);
+                            }
+                            resolve(out);
+                        } catch (eCv) {
+                            reject(new Error('Could not process avatar image in this browser.'));
+                        }
+                    };
+                    img.src = String(reader.result || '');
+                };
+                reader.readAsDataURL(file);
+            });
+        };
+
+        if (photoUploadBtn && photoInputEl) {
+            photoUploadBtn.addEventListener('click', function () {
+                photoInputEl.value = '';
+                photoInputEl.click();
+            });
+            photoInputEl.addEventListener('change', function () {
+                var f = photoInputEl.files && photoInputEl.files[0];
+                if (!f) { return; }
+                var errEl = modal.querySelector('#streamflix-prof-err');
+                if (errEl) { errEl.textContent = ''; }
+                resizeAvatarFileToDataUrl(f).then(function (dataUrl) {
+                    pendingAvatarDataUrl = dataUrl;
+                    clearPhotoRequested = false;
+                    if (photoRemoveBtn) { photoRemoveBtn.classList.remove('is-hidden'); }
+                    updateLiveHeader();
+                }).catch(function (err) {
+                    if (errEl) { errEl.textContent = (err && err.message) || 'Invalid image.'; }
+                });
+            });
+        }
+        if (photoRemoveBtn) {
+            photoRemoveBtn.addEventListener('click', function () {
+                pendingAvatarDataUrl = '';
+                clearPhotoRequested = Boolean(draft.useCustomAvatarImage && draft.avatarImageTag);
+                photoRemoveBtn.classList.add('is-hidden');
+                updateLiveHeader();
+            });
+        }
+
         var updateLiveHeader = function () {
             if (preview) {
                 preview.style.background = selectedColor;
-                preview.textContent = selectedIcon;
+                if (pendingAvatarDataUrl) {
+                    preview.innerHTML = '<span class="bfx-prof-emoji-fb" aria-hidden="true">' + escapeHtml(selectedIcon) + '</span>'
+                        + '<img class="bfx-prof-custom-img" src="' + escapeHtml(pendingAvatarDataUrl) + '" alt="" />';
+                } else if (!clearPhotoRequested && draft.useCustomAvatarImage && draft.avatarImageTag) {
+                    preview.innerHTML = getProfileAvatarInnerHtml({
+                        id: draft.id,
+                        icon: selectedIcon,
+                        useCustomAvatarImage: true,
+                        avatarImageTag: draft.avatarImageTag
+                    });
+                } else {
+                    preview.textContent = selectedIcon;
+                }
             }
             if (liveTitleEl && nameInput) {
                 var typed = (nameInput.value || '').trim();
@@ -1723,6 +1867,7 @@
             }
             var autoplayNextEl = modal.querySelector('#streamflix-prof-autoplay-next');
             var autoplayPrevEl = modal.querySelector('#streamflix-prof-autoplay-previews');
+            var autoSkipSelectEl = modal.querySelector('#streamflix-prof-autoskip');
             var bStartVal = (kidsCheck && kidsCheck.checked && bedStartInput) ? (bedStartInput.value || '').trim() : '';
             var bEndVal = (kidsCheck && kidsCheck.checked && bedEndInput) ? (bedEndInput.value || '').trim() : '';
             if (kidsCheck && kidsCheck.checked && ((bStartVal && !bEndVal) || (!bStartVal && bEndVal))) {
@@ -1758,6 +1903,7 @@
                 kidsExitPinRequired: kidsExitCheck ? kidsExitCheck.checked : true,
                 autoplayNextEpisode: autoplayNextEl ? Boolean(autoplayNextEl.checked) : true,
                 autoplayPreviews: autoplayPrevEl ? Boolean(autoplayPrevEl.checked) : true,
+                autoSkipIntroMode: autoSkipSelectEl ? String(autoSkipSelectEl.value || 'off') : (draft.autoSkipIntroMode || 'off'),
                 bedtimeStart: bStartVal,
                 bedtimeEnd: bEndVal,
                 allowedLibraryIds: selectedAllowedLibs,
@@ -1781,19 +1927,60 @@
                 body: JSON.stringify(payload)
             }).then(function (updatedState) {
                 applyConfigFromServerResponse(updatedState);
+                var targetPid = draft.id;
+                if (!targetPid) {
+                    var allProfs = getProfiles();
+                    for (var pi = allProfs.length - 1; pi >= 0; pi--) {
+                        if (allProfs[pi] && allProfs[pi].name === nameVal) {
+                            targetPid = allProfs[pi].id;
+                            break;
+                        }
+                    }
+                }
+                var effectivePinForAvatar = rawPin || verifiedPin || null;
+                if (targetPid && pendingAvatarDataUrl) {
+                    return apiFetch('/StreamFlix/Profiles/' + encodeURIComponent(targetPid) + '/Avatar', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ dataUrl: pendingAvatarDataUrl, currentPin: effectivePinForAvatar })
+                    }).then(function (avState) {
+                        applyConfigFromServerResponse(avState);
+                        return targetPid;
+                    }).catch(function (avErr) {
+                        showToast('Profile saved, but photo upload failed: ' + ((avErr && avErr.message) || 'Invalid image'), 'error');
+                        return targetPid;
+                    });
+                }
+                if (targetPid && clearPhotoRequested) {
+                    return apiFetch('/StreamFlix/Profiles/' + encodeURIComponent(targetPid) + '/Avatar/Clear', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ currentPin: effectivePinForAvatar })
+                    }).then(function (clrState) {
+                        applyConfigFromServerResponse(clrState);
+                        return targetPid;
+                    }).catch(function () {
+                        return targetPid;
+                    });
+                }
+                return targetPid;
+            }).then(function (savedPid) {
                 if (typeof broadcastAuthBusMessage === 'function') {
                     broadcastAuthBusMessage('config_updated');
                 }
                 if (state.activeProfile && !isNew && state.activeProfile.id === draft.id) {
-                    var updatedMatch = findProfileById(draft.id);
+                    var updatedMatch = findProfileById(savedPid || draft.id);
                     if (updatedMatch) {
                         state.activeProfile.name = updatedMatch.name;
                         state.activeProfile.color = updatedMatch.color;
                         state.activeProfile.icon = updatedMatch.icon;
+                        state.activeProfile.useCustomAvatarImage = Boolean(updatedMatch.useCustomAvatarImage);
+                        state.activeProfile.avatarImageTag = updatedMatch.avatarImageTag || '';
                         state.activeProfile.isKids = updatedMatch.isKids;
                         state.activeProfile.kidsExitPinRequired = updatedMatch.kidsExitPinRequired !== false;
                         state.activeProfile.autoplayNextEpisode = updatedMatch.autoplayNextEpisode !== false;
                         state.activeProfile.autoplayPreviews = updatedMatch.autoplayPreviews !== false;
+                        state.activeProfile.autoSkipIntroMode = updatedMatch.autoSkipIntroMode || 'off';
                         state.activeProfile.bedtimeStart = updatedMatch.bedtimeStart || '';
                         state.activeProfile.bedtimeEnd = updatedMatch.bedtimeEnd || '';
                         state.activeProfile.allowedLibraryIds = Array.isArray(updatedMatch.allowedLibraryIds) ? updatedMatch.allowedLibraryIds.slice() : [];

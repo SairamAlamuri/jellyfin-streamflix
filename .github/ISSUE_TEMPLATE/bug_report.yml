@@ -1,0 +1,70 @@
+name: "Bug / Stability Report"
+description: "Report a reproducible bug, regression, or compatibility issue in StreamFlix"
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > **StreamFlix `1.0.x` Stable:** The current stable release is `v1.0.0` (`1.0.1.0`), and the `1.0.x` line is focused on **bug fixes, stability, compatibility (`10.9`–`12.x`), and security hardening**. Before filing, check the **[`SF-*` Error Code Reference](https://github.com/streamflix-dev/jellyfin-streamflix/wiki/Error-Codes)** in the GitHub Wiki.
+
+  - type: dropdown
+    id: jellyfin_version
+    attributes:
+      label: Jellyfin Server Version
+      options:
+        - "Jellyfin 12.x (.NET 10)"
+        - "Jellyfin 10.11.x (.NET 9)"
+        - "Jellyfin 10.10.x (.NET 8)"
+        - "Jellyfin 10.9.x (.NET 8)"
+    validations:
+      required: true
+
+  - type: input
+    id: plugin_version
+    attributes:
+      label: StreamFlix Plugin Version
+      description: "Shown in Jellyfin Dashboard → Plugins → StreamFlix (e.g. 1.0.1.0 / v1.0.0 or 0.9.10.4)"
+      placeholder: "1.0.1.0"
+    validations:
+      required: true
+
+  - type: input
+    id: error_code
+    attributes:
+      label: SF-* Error Code (if shown)
+      description: "Optional canonical StreamFlix error code displayed in UI toasts or JSON responses"
+      placeholder: "SF-OIDC-202"
+
+  - type: dropdown
+    id: client_env
+    attributes:
+      label: Client / Browser Environment
+      options:
+        - "Desktop Browser (Chrome / Edge / Brave)"
+        - "Desktop Browser (Firefox)"
+        - "Desktop Browser (Safari macOS)"
+        - "Jellyfin Media Player / Jellyfin Desktop 2.0+"
+        - "Mobile Browser (iOS Safari / Android Chrome)"
+        - "Custom Client API (/StreamFlix/Api/v1)"
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: What happened & steps to reproduce
+      description: "Provide clear steps so we can reproduce and add an automated test."
+      placeholder: |
+        1. Go to ...
+        2. Click ...
+        3. Expected ... vs Actual ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Sanitized Server Diagnostic Summary (Optional)
+      description: "In StreamFlix Settings → Diagnostics & Error Code Guide (or Dashboard → StreamFlix → System & Backup), click 'Copy Server Diagnostic Summary' and paste here. Secrets and emails are automatically redacted."
+      render: json

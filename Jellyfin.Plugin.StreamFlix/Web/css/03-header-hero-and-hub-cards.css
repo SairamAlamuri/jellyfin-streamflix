@@ -44,12 +44,29 @@ body.bfx-active .MuiToolbar-root a[href="/web/#/home.html"]:not([href*="tab="]) 
     letter-spacing: 0.02em !important;
     text-shadow: none !important;
     color: var(--streamflix-red, #e50914) !important;
-    background: linear-gradient(180deg, var(--streamflix-red-hover, #ff3b46) 0%, var(--streamflix-red, #e50914) 72%, color-mix(in srgb, var(--streamflix-red, #e50914) 72%, #000) 100%) !important;
+    background: linear-gradient(180deg, var(--streamflix-red-hover, #ff3b46) 0%, var(--streamflix-red, #e50914) 100%) !important;
     -webkit-background-clip: text !important;
     background-clip: text !important;
     -webkit-text-fill-color: transparent !important;
     filter: drop-shadow(0 2px 6px rgba(0, 0, 0, 0.45)) !important;
     transition: transform 0.2s var(--bfx-ease), filter 0.2s ease !important;
+}
+@supports (color: color-mix(in srgb, red, blue)) {
+    body.bfx-active [data-streamflix-corner-brand="true"],
+    body.bfx-active .streamflix-toolbar-brand-link,
+    body.bfx-active .streamflix-inline-brand,
+    body.bfx-active .skinHeader .pageTitleWithDefaultLogo,
+    body.bfx-active .skinHeader .pageTitleWithLogo,
+    body.bfx-active .MuiToolbar-root a[href="#/"]:not([href*="tab="]),
+    body.bfx-active .MuiToolbar-root a[href="/web/#/"]:not([href*="tab="]),
+    body.bfx-active .MuiToolbar-root a[href="#/home"]:not([href*="tab="]),
+    body.bfx-active .MuiToolbar-root a[href="#/home.html"]:not([href*="tab="]),
+    body.bfx-active .MuiToolbar-root a[href="/web/#/home"]:not([href*="tab="]),
+    body.bfx-active .MuiToolbar-root a[href="/web/#/home.html"]:not([href*="tab="]) {
+        background: linear-gradient(180deg, var(--streamflix-red-hover, #ff3b46) 0%, var(--streamflix-red, #e50914) 72%, color-mix(in srgb, var(--streamflix-red, #e50914) 72%, #000) 100%) !important;
+        -webkit-background-clip: text !important;
+        background-clip: text !important;
+    }
 }
 [data-streamflix-corner-brand="true"]:hover,
 .streamflix-toolbar-brand-link:hover { transform: scale(1.03); }
@@ -837,7 +854,8 @@ video.bfx-modal-trailer-video {
     background: #fff;
     transform: scaleX(0);
     transform-origin: left center;
-    transition: transform 0.2s linear;
+    transition: transform 0.11s linear;
+    will-change: transform;
 }
 .streamflix-hero-dot.done .streamflix-hero-dot-fill { transform: scaleX(1); background: rgba(255, 255, 255, 0.6); }
 #streamflix-hero-billboard.is-paused .streamflix-hero-dot.active .streamflix-hero-dot-fill { opacity: 0.6; }
@@ -906,7 +924,8 @@ video.bfx-modal-trailer-video {
     top: 0;
     bottom: 8px;
     width: var(--bfx-gutter);
-    min-width: 44px;
+    min-width: 48px;
+    z-index: 40;
     background: transparent;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
@@ -1271,6 +1290,10 @@ img.is-broken { visibility: hidden; }
     align-self: flex-end;
     transition: -webkit-text-stroke-color 0.25s ease;
 }
+.streamflix-top10-card[data-rank="10"] .streamflix-top10-num {
+    letter-spacing: -0.14em;
+    margin-right: -0.25em;
+}
 .streamflix-top10-card:hover .streamflix-top10-num { -webkit-text-stroke-color: #fff; }
 .streamflix-top10-poster { width: clamp(118px, 10.5vw, 158px); border: none; }
 .streamflix-top10-poster img { transition: opacity 0.4s ease, transform 0.6s var(--bfx-ease); }
@@ -1434,20 +1457,30 @@ body.bfx-header-tucked:not(.streamflix-in-video-player) [data-bfx-native],
 body.bfx-header-tucked:not(.streamflix-in-video-player) .headerCastButton,
 body.bfx-header-tucked:not(.streamflix-in-video-player) .headerSyncButton {
     position: fixed !important;
-    top: 10px !important;
-    right: 18px !important;
+    top: 12px !important;
+    right: 24px !important;
     width: 40px !important;
     height: 40px !important;
     min-width: 0 !important;
     margin: 0 !important;
     padding: 0 !important;
     opacity: 0 !important;
-    visibility: hidden !important;
     pointer-events: none !important;
     z-index: -1 !important;
 }
 /* In the video player Jellyfin's own Cast / SyncPlay buttons stay in the top bar */
 body.bfx-header-tucked:not(.streamflix-in-video-player) .headerSelectedPlayer { display: none !important; }
+body.bfx-cast-probing .actionSheet,
+body.bfx-cast-probing .dialogContainer,
+body.bfx-cast-probing .dialogBackdrop,
+body.bfx-cast-probing #app-remote-play-menu,
+body.bfx-cast-probing .MuiPopover-root,
+body.bfx-cast-probing .MuiMenu-root {
+    opacity: 0 !important;
+    pointer-events: none !important;
+    animation-duration: 0.001s !important;
+    transition: none !important;
+}
 
 /* Live casting indicator on the profile pill */
 .streamflix-header-cast {
@@ -2182,7 +2215,7 @@ body.bfx-search-page-open .skinHeader:not(.osdHeader) {
     opacity: 0;
     visibility: hidden;
     pointer-events: none;
-    animation: streamflixSpin 0.75s linear infinite;
+    animation: streamflix-spin 0.75s linear infinite;
 }
 .bfx-sp-spinner.is-visible {
     opacity: 1;

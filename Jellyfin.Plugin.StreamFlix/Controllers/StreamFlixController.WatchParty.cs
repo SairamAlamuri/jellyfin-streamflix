@@ -187,7 +187,9 @@ public partial class StreamFlixController
             participant.ParticipantId,
             request?.CloseRoom == true,
             participant.ProfileId,
-            isLeaveAdmin);
+            isLeaveAdmin,
+            participant.OwnerScope,
+            participant.IsGuestSession);
         return Ok(new
         {
             active = false,
@@ -462,7 +464,7 @@ public partial class StreamFlixController
             return FindProfile(config, caller.Session?.LockedProfileId);
         }
 
-        if (!IsEffectiveActiveAdmin(caller))
+        if (!IsEffectiveActiveAdminForConfig(config, caller))
         {
             if (caller.JellyfinUser == null)
             {
@@ -508,9 +510,16 @@ public partial class StreamFlixController
         double? positionSeconds,
         bool? isBuffering)
     {
+        var isGuest = IsGuestSession(caller);
         var jfUid = caller.JellyfinUser != null
             ? caller.JellyfinUser.Id.ToString("N")
             : (profile?.JellyfinUserId ?? caller.Session?.JellyfinUserId ?? string.Empty);
+
+        var ownerScope = isGuest
+            ? ("guest:" + (caller.Session?.GuestPassId ?? "guest"))
+            : (!string.IsNullOrEmpty(jfUid)
+                ? ("user:" + jfUid.ToLowerInvariant())
+                : ("admin:" + (caller.Session?.Email ?? caller.Session?.Username ?? "admin").ToLowerInvariant()));
 
         var seed = !string.IsNullOrEmpty(profile?.Id)
             ? profile!.Id
@@ -532,6 +541,8 @@ public partial class StreamFlixController
         return new StreamFlixWatchPartyService.ParticipantUpdateInput
         {
             ParticipantId = participantId,
+            OwnerScope = ownerScope,
+            IsGuestSession = isGuest,
             JellyfinUserId = jfUid,
             ProfileId = profile?.Id ?? string.Empty,
             DisplayName = displayName,

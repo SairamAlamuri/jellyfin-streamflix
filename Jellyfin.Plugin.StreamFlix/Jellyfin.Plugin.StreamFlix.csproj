@@ -2,7 +2,7 @@
 
   <PropertyGroup>
     <JellyfinTarget Condition="'$(JellyfinTarget)' == ''">jf109</JellyfinTarget>
-    <StreamFlixVersion Condition="'$(StreamFlixVersion)' == ''">0.9.10.4</StreamFlixVersion>
+    <StreamFlixVersion Condition="'$(StreamFlixVersion)' == ''">1.0.1.0</StreamFlixVersion>
     <RootNamespace>Jellyfin.Plugin.StreamFlix</RootNamespace>
     <AssemblyName>Jellyfin.Plugin.StreamFlix</AssemblyName>
     <Version>$(StreamFlixVersion)</Version>
@@ -57,8 +57,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Remove="Configuration\configPage.html" />
-    <EmbeddedResource Include="Configuration\configPage.html" />
+    <None Remove="Configuration\configPage.*" />
     <None Remove="Web\css\*.css" />
     <EmbeddedResource Include="Web\css\*.css" />
     <None Remove="Web\js\*.js" />
@@ -66,5 +65,21 @@
     <None Remove="thumb.png" />
     <EmbeddedResource Include="thumb.png" />
   </ItemGroup>
+
+  <Target Name="AssembleStreamFlixConfigPage" BeforeTargets="BeforeBuild;AssignTargetPaths" Inputs="Configuration\configPage.html;Configuration\configPage.css;Configuration\configPage.js" Outputs="$(IntermediateOutputPath)configPage.assembled.html">
+    <MakeDir Directories="$(IntermediateOutputPath)" />
+    <PropertyGroup>
+      <_SfCfgHtml>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\Configuration\configPage.html'))</_SfCfgHtml>
+      <_SfCfgCss>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\Configuration\configPage.css'))</_SfCfgCss>
+      <_SfCfgJs>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\Configuration\configPage.js'))</_SfCfgJs>
+      <_SfCfgMerged>$(_SfCfgHtml.Replace('/*__STREAMFLIX_CONFIG_CSS__*/', $(_SfCfgCss)).Replace('/*__STREAMFLIX_CONFIG_JS__*/', $(_SfCfgJs)))</_SfCfgMerged>
+    </PropertyGroup>
+    <WriteLinesToFile File="$(IntermediateOutputPath)configPage.assembled.html" Lines="$(_SfCfgMerged)" Overwrite="true" WriteOnlyWhenDifferent="true" Encoding="UTF-8" />
+    <ItemGroup>
+      <EmbeddedResource Include="$(IntermediateOutputPath)configPage.assembled.html">
+        <LogicalName>Jellyfin.Plugin.StreamFlix.Configuration.configPage.html</LogicalName>
+      </EmbeddedResource>
+    </ItemGroup>
+  </Target>
 
 </Project>

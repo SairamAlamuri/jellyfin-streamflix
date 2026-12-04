@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "🔒 Report a Security Vulnerability Privately"
+    url: "https://github.com/streamflix-dev/jellyfin-streamflix/security/advisories/new"
+    about: "Do NOT open public issues for security vulnerabilities. Submit confidential security reports via GitHub Private Vulnerability Reporting."
+  - name: "📖 Official StreamFlix GitHub Wiki & SF-* Error Code Guide"
+    url: "https://github.com/streamflix-dev/jellyfin-streamflix/wiki"
+    about: "Setup guides for OIDC/Google SSO, Reverse Proxies & fail2ban, Custom Client API (/StreamFlix/Api/v1), and troubleshooting for every SF-* error code."

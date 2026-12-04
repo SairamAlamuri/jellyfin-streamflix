@@ -5,9 +5,14 @@
         }
         try {
             var u = new URL(rawUrl, window.location.origin);
-            var pathLower = (u.pathname || '').toLowerCase();
-            var isItems = pathLower === '/items' || (/^\/users\/[^/]+\/items$/i).test(u.pathname);
-            var isLatest = pathLower === '/items/latest' || (/^\/users\/[^/]+\/items\/latest$/i).test(u.pathname);
+            var subPrefix = (typeof resolveDetectedSubpathPrefix === 'function' ? resolveDetectedSubpathPrefix() : '').toLowerCase();
+            var rawPath = u.pathname || '';
+            var relPath = (subPrefix && rawPath.toLowerCase().indexOf(subPrefix + '/') === 0)
+                ? rawPath.slice(subPrefix.length)
+                : rawPath;
+            var pathLower = relPath.toLowerCase();
+            var isItems = pathLower === '/items' || (/^\/users\/[^/]+\/items$/i).test(relPath);
+            var isLatest = pathLower === '/items/latest' || (/^\/users\/[^/]+\/items\/latest$/i).test(relPath);
             var isNextUp = pathLower === '/shows/nextup';
             var isRecs = pathLower === '/movies/recommendations';
 
@@ -1060,6 +1065,8 @@
             name: p.name || ('Profile ' + (idx + 1)),
             color: color,
             icon: icon,
+            useCustomAvatarImage: Boolean(p.useCustomAvatarImage),
+            avatarImageTag: String(p.avatarImageTag || ''),
             avatarColorIndex: typeof p.avatarColorIndex === 'number' ? p.avatarColorIndex : 0,
             avatarIconIndex: typeof p.avatarIconIndex === 'number' ? p.avatarIconIndex : 0,
             isKids: Boolean(p.isKids),
@@ -1073,6 +1080,7 @@
             allowLiveTv: !p.isKids && p.allowLiveTv !== false,
             autoplayNextEpisode: p.autoplayNextEpisode !== false,
             autoplayPreviews: p.autoplayPreviews !== false,
+            autoSkipIntroMode: String(p.autoSkipIntroMode || 'off'),
             allowedLibraryIds: Array.isArray(p.allowedLibraryIds) ? p.allowedLibraryIds.slice() : [],
             seerrRequestQuota: typeof p.seerrRequestQuota === 'number' ? p.seerrRequestQuota : 0,
             bedtimeStart: String(p.bedtimeStart || ''),
@@ -1086,7 +1094,17 @@
             googleAccountHint: p.googleAccountHint || '',
             googleLockSatisfied: googleLocked ? Boolean(p.googleLockSatisfied) : true,
             jellyfinUserId: p.jellyfinUserId || '',
-            jellyfinUsername: p.jellyfinUsername || p.name || ''
+            jellyfinUsername: p.jellyfinUsername || p.name || '',
+            uiPrefsCustomized: Boolean(p.uiPrefsCustomized),
+            visualPresetOverride: String(p.visualPresetOverride || ''),
+            cardDensityOverride: String(p.cardDensityOverride || ''),
+            uiScaleOverride: String(p.uiScaleOverride || ''),
+            uiLanguageOverride: String(p.uiLanguageOverride || ''),
+            customHomeRowOrder: Array.isArray(p.customHomeRowOrder) ? p.customHomeRowOrder.slice() : [],
+            customHomeHiddenRows: Array.isArray(p.customHomeHiddenRows) ? p.customHomeHiddenRows.slice() : [],
+            customNavHiddenBuiltIns: Array.isArray(p.customNavHiddenBuiltIns) ? p.customNavHiddenBuiltIns.slice() : [],
+            customNavLibraryIds: Array.isArray(p.customNavLibraryIds) ? p.customNavLibraryIds.slice() : [],
+            customNavLibrariesConfigured: Boolean(p.customNavLibrariesConfigured)
         };
     }
 
@@ -1228,6 +1246,10 @@
             try { state.activeDetailModal.close(true); } catch (eDm) {}
             state.activeDetailModal = null;
         }
+        state.tvQrExpanded = false;
+        if (typeof stopTvPairSignInPolling === 'function') {
+            stopTvPairSignInPolling();
+        }
         clearHouseholdSession();
         var openAccess = isOpenWithoutLogin(state.config);
         if (!openAccess && typeof detachEndedWatchPartyCleanly === 'function') {
@@ -1313,12 +1335,20 @@
 
         var prevEnableHeroTrailer = prevCfg.enableHeroTrailerPreview !== false;
         var nextEnableHeroTrailer = cfg.enableHeroTrailerPreview !== false;
+        var nextHeroTrailerPreviewSeconds = cfg.heroTrailerPreviewSeconds !== undefined && cfg.heroTrailerPreviewSeconds !== null
+            ? Math.max(3, Math.min(30, Number(cfg.heroTrailerPreviewSeconds) || 6))
+            : 6;
+        var prevAllowHeroTrailerAudio = prevCfg.allowHeroTrailerAudio !== false;
+        var nextAllowHeroTrailerAudio = cfg.allowHeroTrailerAudio !== false;
         var nextEnableRichBadges = cfg.enableRichDetailBadges !== false;
         var nextEnableSkipIntro = cfg.enableSkipIntro !== false;
         var rawPreset = String(cfg.visualPreset || 'netflix').trim().toLowerCase();
         var nextVisualPreset = (rawPreset === 'oled' || rawPreset === 'glass' || rawPreset === 'midnight') ? rawPreset : 'netflix';
         var rawDensity = String(cfg.cardDensity || 'standard').trim().toLowerCase();
         var nextCardDensity = (rawDensity === 'compact' || rawDensity === 'large') ? rawDensity : 'standard';
+        var rawScale = String(cfg.uiScale || 'standard').trim().toLowerCase();
+        var nextUiScale = rawScale === 'large' ? 'large' : 'standard';
+        var nextUiLanguage = normalizeUiLanguageCode(cfg.uiLanguage || 'auto');
         var nextHomeRowOrder = Array.isArray(cfg.homeRowOrder)
             ? cfg.homeRowOrder.map(function (x) { return String(x || '').trim().toLowerCase(); }).filter(Boolean)
             : [];
@@ -1336,8 +1366,11 @@
             || prevCfg.heroContentType !== nextHeroType
             || prevHeroLibsSig !== nextHeroLibsSig
             || prevEnableHeroTrailer !== nextEnableHeroTrailer
+            || prevCfg.heroTrailerPreviewSeconds !== nextHeroTrailerPreviewSeconds
+            || prevAllowHeroTrailerAudio !== nextAllowHeroTrailerAudio
             || prevHomeRowsSig !== nextHomeRowsSig
-            || prevNavSig !== nextNavSig;
+            || prevNavSig !== nextNavSig
+            || prevCfg.uiLanguage !== nextUiLanguage;
 
         state.pluginDisabled = false;
         state.configFresh = true;
@@ -1390,10 +1423,24 @@
             heroContentType: nextHeroType,
             heroLibraryIds: nextHeroLibs,
             enableHeroTrailerPreview: nextEnableHeroTrailer,
+            heroTrailerPreviewSeconds: nextHeroTrailerPreviewSeconds,
+            allowHeroTrailerAudio: nextAllowHeroTrailerAudio,
             enableRichDetailBadges: nextEnableRichBadges,
             enableSkipIntro: nextEnableSkipIntro,
+            enableHoverVideoPreviews: cfg.enableHoverVideoPreviews !== false,
+            enableCommandPalette: cfg.enableCommandPalette !== false,
+            enableCollectionShowcase: cfg.enableCollectionShowcase !== false,
+            enableMyListTools: cfg.enableMyListTools !== false,
+            enablePlayerExtras: cfg.enablePlayerExtras !== false,
+            allowAutoSkipSegments: cfg.allowAutoSkipSegments !== false,
+            enablePlayerChapterStrip: cfg.enablePlayerChapterStrip !== false,
+            enableSeerrReadyBadge: cfg.enableSeerrReadyBadge !== false,
+            dismissedWelcomeV1Banner: Boolean(cfg.dismissedWelcomeV1Banner),
+            enableCustomClientApi: cfg.enableCustomClientApi !== false,
             visualPreset: nextVisualPreset,
             cardDensity: nextCardDensity,
+            uiScale: nextUiScale,
+            uiLanguage: nextUiLanguage,
             homeRowOrder: nextHomeRowOrder,
             homeHiddenRows: nextHomeHiddenRows,
             showLibrariesInNav: nextShowLibsInNav,
@@ -1413,6 +1460,9 @@
                     state.activeProfile.isAdmin = normalizedProfiles[apIdx].isAdmin;
                     state.activeProfile.canManageGuestPasses = normalizedProfiles[apIdx].canManageGuestPasses;
                     state.activeProfile.allowLiveTv = normalizedProfiles[apIdx].allowLiveTv;
+                    state.activeProfile.useCustomAvatarImage = normalizedProfiles[apIdx].useCustomAvatarImage;
+                    state.activeProfile.avatarImageTag = normalizedProfiles[apIdx].avatarImageTag;
+                    state.activeProfile.autoSkipIntroMode = normalizedProfiles[apIdx].autoSkipIntroMode;
                     saveJson(PROFILE_KEY, state.activeProfile);
                     if (typeof saveSessionJson === 'function') {
                         saveSessionJson(TAB_PROFILE_KEY, state.activeProfile);

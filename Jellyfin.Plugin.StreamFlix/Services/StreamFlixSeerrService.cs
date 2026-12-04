@@ -27,9 +27,12 @@ namespace Jellyfin.Plugin.StreamFlix.Services;
 /// </summary>
 public static class StreamFlixSeerrService
 {
+    private const long MaxSeerrHttpResponseBytes = 2L * 1024 * 1024;
+
     private static readonly HttpClient SeerrHttp = new(new SocketsHttpHandler
     {
         AllowAutoRedirect = false,
+        UseCookies = false,
         AutomaticDecompression = DecompressionMethods.GZip | DecompressionMethods.Deflate | DecompressionMethods.Brotli,
         PooledConnectionLifetime = TimeSpan.FromMinutes(2),
         PooledConnectionIdleTimeout = TimeSpan.FromSeconds(4), // Safely under Node.js 5s keepAliveTimeout
@@ -41,12 +44,18 @@ public static class StreamFlixSeerrService
         },
     })
     {
-        Timeout = Timeout.InfiniteTimeSpan,
+        // Finite per-request ceiling so a hung Seerr can never stall callers that pass no deadline of their own;
+        // shorter per-call linked CTS budgets (e.g. the 22s request list) still apply first.
+        Timeout = TimeSpan.FromSeconds(25),
+        MaxResponseContentBufferSize = MaxSeerrHttpResponseBytes,
         DefaultRequestVersion = HttpVersion.Version11,
         DefaultVersionPolicy = HttpVersionPolicy.RequestVersionOrLower,
     };
 
-    private static readonly Regex SafeTmdbImagePathRegex = new(@"^/[a-zA-Z0-9._-]+$", RegexOptions.Compiled);
+    private static readonly Regex SafeTmdbImagePathRegex = new(
+        @"^/[a-zA-Z0-9._-]+$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(250));
 
     private static readonly ConcurrentDictionary<string, CachedHostAddresses> DnsCache = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, CachedApiAuthContext> ApiAuthCache = new(StringComparer.Ordinal);
@@ -62,7 +71,7 @@ public static class StreamFlixSeerrService
 
     private sealed record CachedHostAddresses(IPAddress[] Addresses, DateTime ExpiresAtUtc);
 
-    private sealed record CachedApiAuthContext(string? ApiUserHeader, int AdminUserId, DateTime ExpiresAtUtc);
+    private sealed record CachedApiAuthContext(string? ApiUserHeader, int AdminUserId, DateTime ExpiresAtUtc, bool Verified = true);
 
     private sealed record SeerrUserSummary(int Id, string JellyfinUserIdNorm, string Username, string Email, int Permissions);
 
@@ -678,14 +687,6 @@ public static class StreamFlixSeerrService
             TvdbId: tvdbId);
     }
 
-    public static Task<SeerrMediaDetail> GetTvDetailsAsync(
-        PluginConfiguration config,
-        int tmdbId,
-        CancellationToken cancellationToken = default)
-    {
-        return GetMediaDetailsAsync(config, "tv", tmdbId, cancellationToken);
-    }
-
     public static async Task<List<SeerrRequestEntry>> GetRecentRequestsAsync(
         PluginConfiguration config,
         bool isKidsProfile,
@@ -1035,6 +1036,7 @@ public static class StreamFlixSeerrService
                 CanCancel: canCancelRow));
         }
 
+        PruneBoundedSeerrCache(RecentRequestsCache, 128, v => v.ExpiresAtUtc);
         RecentRequestsCache[reqCacheKey] = new CachedRequestsResult(entries, DateTime.UtcNow.AddSeconds(15));
         return entries;
     }
@@ -1449,7 +1451,7 @@ public static class StreamFlixSeerrService
         var cacheKey = $"{baseUrl}|{apiKey.GetHashCode(StringComparison.Ordinal)}";
         if (ApiAuthCache.TryGetValue(cacheKey, out var cached) && cached.ExpiresAtUtc > DateTime.UtcNow)
         {
-            return cached;
+            return cached.Verified ? cached : null;
         }
 
         // 1. Standard check without X-Api-User (works when Seerr user #1 exists)
@@ -1468,6 +1470,7 @@ public static class StreamFlixSeerrService
                 }
 
                 var okCtx = new CachedApiAuthContext(null, adminId, DateTime.UtcNow.AddMinutes(15));
+                PruneBoundedSeerrCache(ApiAuthCache, 32, v => v.ExpiresAtUtc);
                 ApiAuthCache[cacheKey] = okCtx;
                 return okCtx;
             }
@@ -1492,6 +1495,7 @@ public static class StreamFlixSeerrService
                         {
                             var headerVal = uid.ToString(CultureInfo.InvariantCulture);
                             var recoveredFromList = new CachedApiAuthContext(headerVal, uid, DateTime.UtcNow.AddMinutes(15));
+                            PruneBoundedSeerrCache(ApiAuthCache, 32, v => v.ExpiresAtUtc);
                             ApiAuthCache[cacheKey] = recoveredFromList;
                             return recoveredFromList;
                         }
@@ -1522,6 +1526,7 @@ public static class StreamFlixSeerrService
                 if ((perms & 2) != 0 || candidateId == 2)
                 {
                     var recovered = new CachedApiAuthContext(headerVal, foundId, DateTime.UtcNow.AddMinutes(15));
+                    PruneBoundedSeerrCache(ApiAuthCache, 32, v => v.ExpiresAtUtc);
                     ApiAuthCache[cacheKey] = recovered;
                     return recovered;
                 }
@@ -1531,9 +1536,10 @@ public static class StreamFlixSeerrService
             }
         }
 
-        var defaultFallback = new CachedApiAuthContext(null, 1, DateTime.UtcNow.AddMinutes(3));
-        ApiAuthCache[cacheKey] = defaultFallback;
-        return defaultFallback;
+        var unverifiedFallback = new CachedApiAuthContext(null, 1, DateTime.UtcNow.AddMinutes(1), Verified: false);
+        PruneBoundedSeerrCache(ApiAuthCache, 32, v => v.ExpiresAtUtc);
+        ApiAuthCache[cacheKey] = unverifiedFallback;
+        return null;
     }
 
     private static async Task<List<SeerrServiceServer>> GetServiceServersAsync(
@@ -1583,6 +1589,7 @@ public static class StreamFlixSeerrService
         {
         }
 
+        PruneBoundedSeerrCache(ServersCache, 32, v => v.ExpiresAtUtc);
         ServersCache[cacheKey] = new CachedServiceServers(list, DateTime.UtcNow.AddMinutes(2));
         return list;
     }
@@ -1618,6 +1625,7 @@ public static class StreamFlixSeerrService
         {
         }
 
+        PruneBoundedSeerrCache(PublicSettingsCache, 32, v => v.ExpiresAtUtc);
         PublicSettingsCache[baseUrl] = new CachedPublicSettings(partialEnabled, DateTime.UtcNow.AddMinutes(5));
         return partialEnabled;
     }
@@ -1742,6 +1750,7 @@ public static class StreamFlixSeerrService
         {
         }
 
+        PruneBoundedSeerrCache(UsersCache, 32, v => v.ExpiresAtUtc);
         UsersCache[baseUrl] = new CachedSeerrUsers(list, DateTime.UtcNow.AddMinutes(5));
         return list;
     }
@@ -1765,6 +1774,33 @@ public static class StreamFlixSeerrService
             .Replace("*", "%2A", StringComparison.Ordinal);
     }
 
+    internal static bool IsSelfSignedCertPermittedForTarget(string? targetHost, bool allowSelfSignedSetting, SslPolicyErrors sslPolicyErrors)
+    {
+        if (sslPolicyErrors == SslPolicyErrors.None)
+        {
+            return true;
+        }
+
+        if (!allowSelfSignedSetting || string.IsNullOrWhiteSpace(targetHost))
+        {
+            return false;
+        }
+
+        // Even when opt-in AllowSelfSignedSeerrCerts is enabled, restrict self-signed TLS acceptance strictly to private/loopback/local hosts
+        var host = targetHost.Trim();
+        if (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(host, "host.docker.internal", StringComparison.OrdinalIgnoreCase)
+            || !host.Contains('.', StringComparison.Ordinal)
+            || host.EndsWith(".local", StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith(".lan", StringComparison.OrdinalIgnoreCase)
+            || host.EndsWith(".internal", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        return IPAddress.TryParse(host, out var ip) && IsPrivateOrLoopbackIp(ip);
+    }
+
     private static bool ValidateSeerrCertificate(object sender, X509Certificate? certificate, X509Chain? chain, SslPolicyErrors sslPolicyErrors)
     {
         if (sslPolicyErrors == SslPolicyErrors.None)
@@ -1772,27 +1808,9 @@ public static class StreamFlixSeerrService
             return true;
         }
 
-        // Allow self-signed / local reverse-proxy certificates ONLY on private RFC1918, loopback, or internal single-label Docker hosts
-        if (sender is SslStream sslStream)
-        {
-            var targetHost = sslStream.TargetHostName ?? string.Empty;
-            if (string.Equals(targetHost, "localhost", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(targetHost, "host.docker.internal", StringComparison.OrdinalIgnoreCase)
-                || !targetHost.Contains('.', StringComparison.Ordinal)
-                || targetHost.EndsWith(".local", StringComparison.OrdinalIgnoreCase)
-                || targetHost.EndsWith(".lan", StringComparison.OrdinalIgnoreCase)
-                || targetHost.EndsWith(".internal", StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-
-            if (IPAddress.TryParse(targetHost, out var ip) && IsPrivateOrLoopbackIp(ip))
-            {
-                return true;
-            }
-        }
-
-        return false;
+        var allowSelfSigned = Plugin.Instance?.Configuration?.AllowSelfSignedSeerrCerts ?? false;
+        var targetHost = (sender as SslStream)?.TargetHostName;
+        return IsSelfSignedCertPermittedForTarget(targetHost, allowSelfSigned, sslPolicyErrors);
     }
 
     private static bool IsPrivateOrLoopbackIp(IPAddress rawIp)
@@ -1847,7 +1865,7 @@ public static class StreamFlixSeerrService
         if (IPAddress.TryParse(host, out var literalIp))
         {
             var norm = literalIp.IsIPv4MappedToIPv6 ? literalIp.MapToIPv4() : literalIp;
-            if (IsForbiddenMetadataOrUnspecifiedIp(norm))
+            if (StreamFlixSessionService.IsBlockedLinkLocalOrMetadataIp(norm))
             {
                 throw new InvalidOperationException("Seerr target IP is blocked by SSRF security policy.");
             }
@@ -1870,7 +1888,7 @@ public static class StreamFlixSeerrService
         foreach (var rawIp in rawAddrs)
         {
             var ip = rawIp.IsIPv4MappedToIPv6 ? rawIp.MapToIPv4() : rawIp;
-            if (IsForbiddenMetadataOrUnspecifiedIp(ip))
+            if (StreamFlixSessionService.IsBlockedLinkLocalOrMetadataIp(ip))
             {
                 throw new InvalidOperationException("Seerr target IP is blocked by SSRF security policy.");
             }
@@ -1882,11 +1900,7 @@ public static class StreamFlixSeerrService
             .OrderBy(a => a.AddressFamily == AddressFamily.InterNetwork ? 0 : 1)
             .ToArray();
 
-        if (DnsCache.Count > 64)
-        {
-            DnsCache.Clear();
-        }
-
+        PruneBoundedSeerrCache(DnsCache, 128, v => v.ExpiresAtUtc);
         DnsCache[host] = new CachedHostAddresses(sorted, DateTime.UtcNow.AddMinutes(2));
         return sorted;
     }
@@ -2026,7 +2040,7 @@ public static class StreamFlixSeerrService
                 req.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");
             }
 
-            var resp = await SeerrHttp.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cancellationToken).ConfigureAwait(false);
+            var resp = await SeerrHttp.SendAsync(req, HttpCompletionOption.ResponseContentRead, cancellationToken).ConfigureAwait(false);
             var code = (int)resp.StatusCode;
             if (code is not (301 or 302 or 303 or 307 or 308) || resp.Headers.Location == null || hop == 3)
             {
@@ -2072,22 +2086,37 @@ public static class StreamFlixSeerrService
         Interlocked.Exchange(ref _unreachableUntilTicks, DateTime.UtcNow.AddSeconds(12).Ticks);
     }
 
-    private static void PruneSearchCacheIfNeeded()
+    private static void PruneBoundedSeerrCache<TValue>(
+        ConcurrentDictionary<string, TValue> map,
+        int maxEntries,
+        Func<TValue, DateTime> getExpiresUtc)
     {
-        if (SearchCache.Count <= 96)
+        if (map.Count < maxEntries)
         {
             return;
         }
 
         var now = DateTime.UtcNow;
-        foreach (var kv in SearchCache)
+        foreach (var kv in map)
         {
-            if (kv.Value.ExpiresAtUtc <= now)
+            if (getExpiresUtc(kv.Value) <= now)
             {
-                SearchCache.TryRemove(kv.Key, out _);
+                map.TryRemove(kv.Key, out _);
+            }
+        }
+
+        if (map.Count >= maxEntries)
+        {
+            var excess = Math.Max(16, (map.Count - maxEntries) + (maxEntries / 4));
+            foreach (var oldestKey in map.OrderBy(kv => getExpiresUtc(kv.Value)).Take(excess).Select(kv => kv.Key).ToList())
+            {
+                map.TryRemove(oldestKey, out _);
             }
         }
     }
+
+    private static void PruneSearchCacheIfNeeded() =>
+        PruneBoundedSeerrCache(SearchCache, 256, v => v.ExpiresAtUtc);
 
     private static void StoreCachedMediaMeta(
         string mediaType,
@@ -2105,17 +2134,7 @@ public static class StreamFlixSeerrService
             return;
         }
 
-        if (MediaMetaCache.Count > 500)
-        {
-            var now = DateTime.UtcNow;
-            foreach (var kv in MediaMetaCache)
-            {
-                if (kv.Value.ExpiresAtUtc <= now)
-                {
-                    MediaMetaCache.TryRemove(kv.Key, out _);
-                }
-            }
-        }
+        PruneBoundedSeerrCache(MediaMetaCache, 1024, v => v.ExpiresAtUtc);
 
         var key = $"{mediaType}:{tmdbId.ToString(CultureInfo.InvariantCulture)}";
         MediaMetaCache.TryGetValue(key, out var existing);
@@ -2270,38 +2289,6 @@ public static class StreamFlixSeerrService
         }
 
         return null;
-    }
-
-    private static bool IsForbiddenMetadataOrUnspecifiedIp(IPAddress ip)
-    {
-        if (ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any) || ip.Equals(IPAddress.Broadcast))
-        {
-            return true;
-        }
-
-        if (ip.AddressFamily == AddressFamily.InterNetwork)
-        {
-            var b = ip.GetAddressBytes();
-            if (b[0] == 0 || (b[0] == 169 && b[1] == 254) || (b[0] == 100 && b[1] == 100 && b[2] == 100 && b[3] == 200))
-            {
-                return true;
-            }
-        }
-        else if (ip.AddressFamily == AddressFamily.InterNetworkV6)
-        {
-            if (ip.IsIPv6LinkLocal || ip.IsIPv6Multicast)
-            {
-                return true;
-            }
-
-            var b = ip.GetAddressBytes();
-            if (b[0] == 0xfd && b[1] == 0x00 && b[2] == 0x0e && b[3] == 0xc2)
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private static string JsonStr(JsonElement obj, string propName)

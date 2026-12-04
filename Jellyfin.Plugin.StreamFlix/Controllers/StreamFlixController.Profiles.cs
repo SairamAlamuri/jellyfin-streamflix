@@ -60,6 +60,7 @@ public partial class StreamFlixController
         }
 
         var isGuest = IsGuestSession(caller);
+        string suppliedPin = string.Empty;
         if (isGuest)
         {
             if (!string.Equals(profile.Id, caller.Session?.LockedProfileId, StringComparison.Ordinal)
@@ -80,24 +81,54 @@ public partial class StreamFlixController
                 return lockResult;
             }
 
-            var suppliedPin = (!string.IsNullOrWhiteSpace(request?.Pin) ? request!.Pin : request?.PinCode) ?? string.Empty;
+            suppliedPin = (!string.IsNullOrWhiteSpace(request?.Pin) ? request!.Pin : request?.PinCode) ?? string.Empty;
             var pinResult = CheckPin(profile, suppliedPin);
             if (pinResult != null)
             {
                 return pinResult;
             }
+        }
 
-            if (!profile.IsKids && !string.IsNullOrWhiteSpace(request?.ExitingKidsProfileId))
+        // SEC-03: Kids Bedtime applies to every non-admin caller, Guest Passes included (guests can never supply the adult PIN)
+        var adultPinVerified = false;
+        if (profile.IsKids && !caller.IsAdmin && IsProfileInBedtimeWindowLocalNow(profile, DateTime.Now))
+        {
+            var bedtimeOverridePin = isGuest ? string.Empty : (request?.AdultExitPin ?? string.Empty).Trim();
+            if (string.IsNullOrEmpty(bedtimeOverridePin))
             {
-                var exitingKids = FindProfile(config, request!.ExitingKidsProfileId);
-                if (exitingKids is { IsKids: true, KidsExitPinRequired: true } && string.IsNullOrWhiteSpace(profile.PinCode))
+                return BedtimeLocked(profile, allowAdultOverride: !isGuest);
+            }
+
+            var bedtimePinCheck = CheckAdultPin(config, bedtimeOverridePin);
+            if (bedtimePinCheck != null)
+            {
+                return bedtimePinCheck;
+            }
+
+            adultPinVerified = true;
+        }
+
+        if (!isGuest && !adultPinVerified)
+        {
+            // SEC-03: infer the exiting Kids profile server-side (caller.JellyfinUser) as well as from the client hint,
+            // and close the two-hop bypass (Kids A -> exit-unpinned Kids B -> Adult) by guarding the first hop too.
+            var exitingKids = FindProfile(config, request?.ExitingKidsProfileId);
+            if (exitingKids is not { IsKids: true, KidsExitPinRequired: true } && caller.JellyfinUser != null)
+            {
+                var callerUidNorm = caller.JellyfinUser.Id.ToString("N");
+                exitingKids = (config.Profiles ?? new List<StreamFlixProfileConfig>())
+                    .FirstOrDefault(p => p.IsKids
+                        && p.KidsExitPinRequired
+                        && string.Equals(p.JellyfinUserId, callerUidNorm, StringComparison.OrdinalIgnoreCase));
+            }
+
+            if (RequiresKidsExitAdultPin(exitingKids, profile))
+            {
+                var adultExitPin = !string.IsNullOrWhiteSpace(request?.AdultExitPin) ? request!.AdultExitPin! : suppliedPin;
+                var adultPinResult = CheckAdultPin(config, adultExitPin);
+                if (adultPinResult != null)
                 {
-                    var adultExitPin = !string.IsNullOrWhiteSpace(request.AdultExitPin) ? request.AdultExitPin! : suppliedPin;
-                    var adultPinResult = CheckAdultPin(config, adultExitPin);
-                    if (adultPinResult != null)
-                    {
-                        return adultPinResult;
-                    }
+                    return adultPinResult;
                 }
             }
         }
@@ -176,31 +207,7 @@ public partial class StreamFlixController
         var needsConfigSave = false;
         if (!isAdminUser && profile.IsPluginCreatedJellyfinUser)
         {
-            var desiredAge = StreamFlixStartupTask.ParentalAgeFromMaturity(profile.MaturityRating, profile.IsKids);
-            if (StreamFlixStartupTask.TryGetMaxParentalAge(user) != desiredAge && StreamFlixStartupTask.TrySetMaxParentalAge(user, desiredAge))
-            {
-                needsUserUpdate = true;
-            }
-
-            if (!profile.PermissionsInitialized)
-            {
-                if (StreamFlixStartupTask.InitializeNewPluginUserPermissions(user, primaryAdmin, profile.AllowedLibraryIds))
-                {
-                    needsUserUpdate = true;
-                }
-
-                profile.PermissionsInitialized = true;
-                needsConfigSave = true;
-            }
-            else if (JellyfinCompat.SyncUserLibraryRestriction(user, profile.AllowedLibraryIds))
-            {
-                needsUserUpdate = true;
-            }
-
-            if (StreamFlixStartupTask.EnsureUserSyncPlayAccess(user, allowCreateAndJoin: !profile.IsKids))
-            {
-                needsUserUpdate = true;
-            }
+            needsUserUpdate = SyncPluginUserPolicy(user, primaryAdmin, profile, out needsConfigSave);
         }
 
         if (needsUserUpdate)
@@ -318,8 +325,21 @@ public partial class StreamFlixController
             return StatusCode(403, new { code = "guest_pass_restricted", message = "Guest Pass sessions cannot unlock adult profiles." });
         }
 
-        return CheckAdultPin(config, request?.Pin ?? string.Empty) ?? Ok(new { ok = true });
+        var pinErr = CheckAdultPin(config, request?.Pin ?? string.Empty);
+        if (pinErr != null)
+        {
+            return pinErr;
+        }
+
+        var kidsExitToken = StreamFlixSessionService.SignShortLivedPayload(
+            config,
+            "kids_exit_v1",
+            new KidsExitGrantPayload("ok", config.SessionVersion),
+            TimeSpan.FromSeconds(120));
+        return Ok(new { ok = true, kidsExitToken });
     }
+
+    private sealed record KidsExitGrantPayload(string Status, int SessionVersion);
 
     [HttpPost("Profiles/Save")]
     [AllowAnonymous]
@@ -541,9 +561,19 @@ public partial class StreamFlixController
         }
 
         var autoRevokedPassIds = new List<string>();
+        var revokeUserIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         await SyncLock.WaitAsync().ConfigureAwait(false);
         try
         {
+            var prevPin = existing?.PinCode;
+            var prevLockEmail = existing?.GoogleAccountEmail;
+            var prevLockKind = existing?.AccountLockKind;
+            var prevIsKids = existing?.IsKids ?? false;
+            var prevLinkedUserId = existing?.JellyfinUserId;
+            var prevLibsSig = existing?.AllowedLibraryIds != null
+                ? string.Join(",", existing.AllowedLibraryIds.OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+                : string.Empty;
+
             if (existing == null)
             {
                 if (!effectiveAdmin)
@@ -619,13 +649,40 @@ public partial class StreamFlixController
                 }
             }
 
+            var pinChanged = false;
             if (cleanPin != null)
             {
-                existing.PinCode = cleanPin == "__CLEAR__" ? null : cleanPin;
+                if (cleanPin == "__CLEAR__")
+                {
+                    pinChanged = StreamFlixSessionService.IsConfiguredPin(prevPin);
+                    existing.PinCode = null;
+                }
+                else
+                {
+                    pinChanged = string.IsNullOrWhiteSpace(prevPin) || !StreamFlixSessionService.VerifyPin(prevPin, cleanPin);
+                    existing.PinCode = StreamFlixSessionService.HashPin(cleanPin);
+                }
+            }
+            else if (!string.IsNullOrWhiteSpace(existing.PinCode)
+                && !StreamFlixSessionService.IsHashedPin(existing.PinCode)
+                && StreamFlixSessionService.IsPlaintextPin(existing.PinCode))
+            {
+                existing.PinCode = StreamFlixSessionService.HashPin(existing.PinCode);
             }
 
             existing.AutoplayNextEpisode = request.AutoplayNextEpisode;
             existing.AutoplayPreviews = request.AutoplayPreviews;
+            if (request.AutoSkipIntroMode != null)
+            {
+                existing.AutoSkipIntroMode = NormalizeAutoSkipIntroMode(request.AutoSkipIntroMode);
+            }
+
+            if (request.ClearCustomAvatar == true)
+            {
+                existing.UseCustomAvatarImage = false;
+                existing.AvatarImageTag = string.Empty;
+                Plugin.Instance?.DeleteProfileAvatarBytes(existing.Id);
+            }
 
             if (effectiveAdmin)
             {
@@ -649,20 +706,14 @@ public partial class StreamFlixController
                 existing.BedtimeStart = string.Empty;
                 existing.BedtimeEnd = string.Empty;
             }
-            else if (request.BedtimeStart != null || request.BedtimeEnd != null)
+            else if (effectiveAdmin && (request.BedtimeStart != null || request.BedtimeEnd != null))
             {
+                // Non-admins are rejected for Kids profiles above; the effectiveAdmin guard keeps this fail-closed.
                 var nextStart = NormalizeTimeString(request.BedtimeStart ?? existing.BedtimeStart);
                 var nextEnd = NormalizeTimeString(request.BedtimeEnd ?? existing.BedtimeEnd);
-                var hadExistingKidsBedtime = !string.IsNullOrEmpty(existing.BedtimeStart)
-                    && !string.IsNullOrEmpty(existing.BedtimeEnd);
-                var canModifyKidsBedtime = effectiveAdmin
-                    || !hadExistingKidsBedtime
-                    || CheckAdultPin(config, request.CurrentPin ?? string.Empty) == null;
-                if (canModifyKidsBedtime)
-                {
-                    existing.BedtimeStart = string.IsNullOrEmpty(nextStart) || string.IsNullOrEmpty(nextEnd) ? string.Empty : nextStart;
-                    existing.BedtimeEnd = string.IsNullOrEmpty(nextStart) || string.IsNullOrEmpty(nextEnd) ? string.Empty : nextEnd;
-                }
+                var hasWindow = !string.IsNullOrEmpty(nextStart) && !string.IsNullOrEmpty(nextEnd);
+                existing.BedtimeStart = hasWindow ? nextStart : string.Empty;
+                existing.BedtimeEnd = hasWindow ? nextEnd : string.Empty;
             }
 
             if (effectiveAdmin && targetUser != null)
@@ -680,6 +731,30 @@ public partial class StreamFlixController
 
                 existing.JellyfinUserId = targetIdStr;
                 existing.JellyfinUsername = targetUser.Username;
+            }
+
+            if (!isNewProfile)
+            {
+                var lockChanged = !string.Equals(prevLockEmail ?? string.Empty, existing.GoogleAccountEmail ?? string.Empty, StringComparison.OrdinalIgnoreCase)
+                    || !string.Equals(prevLockKind ?? string.Empty, existing.AccountLockKind ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+                var kidsChanged = prevIsKids != existing.IsKids;
+                var linkChanged = !string.Equals(prevLinkedUserId ?? string.Empty, existing.JellyfinUserId ?? string.Empty, StringComparison.OrdinalIgnoreCase);
+                var nextLibsSig = existing.AllowedLibraryIds != null
+                    ? string.Join(",", existing.AllowedLibraryIds.OrderBy(x => x, StringComparer.OrdinalIgnoreCase))
+                    : string.Empty;
+                var libsChanged = !string.Equals(prevLibsSig, nextLibsSig, StringComparison.OrdinalIgnoreCase);
+                if (pinChanged || lockChanged || kidsChanged || linkChanged || libsChanged)
+                {
+                    if (!string.IsNullOrWhiteSpace(prevLinkedUserId))
+                    {
+                        revokeUserIds.Add(prevLinkedUserId);
+                    }
+
+                    if (!string.IsNullOrWhiteSpace(existing.JellyfinUserId))
+                    {
+                        revokeUserIds.Add(existing.JellyfinUserId);
+                    }
+                }
             }
 
             if ((existing.IsKids || IsProfileLinkedToAdmin(existing)) && config.GuestPassManagerProfileIds != null)
@@ -713,6 +788,31 @@ public partial class StreamFlixController
         foreach (var revokedId in autoRevokedPassIds)
         {
             await RevokeGuestJellyfinSessionsAsync(revokedId).ConfigureAwait(false);
+        }
+
+        if (revokeUserIds.Count > 0)
+        {
+            string? callerActiveToken = null;
+            try
+            {
+                var callerAuth = await _authContext.GetAuthorizationInfo(HttpContext).ConfigureAwait(false);
+                if (callerAuth != null && !callerAuth.IsApiKey && !string.IsNullOrWhiteSpace(callerAuth.Token))
+                {
+                    callerActiveToken = callerAuth.Token;
+                }
+            }
+            catch
+            {
+            }
+
+            var callerUidNorm = caller.JellyfinUser?.Id.ToString("N");
+            foreach (var rUid in revokeUserIds)
+            {
+                var preserve = !string.IsNullOrEmpty(callerUidNorm) && string.Equals(callerUidNorm, rUid, StringComparison.OrdinalIgnoreCase)
+                    ? callerActiveToken
+                    : null;
+                await RevokeProfileUserJellyfinSessionsAsync(rUid, preserve).ConfigureAwait(false);
+            }
         }
 
         return Ok(BuildPublicState(config, caller));
@@ -920,6 +1020,26 @@ public partial class StreamFlixController
         foreach (var passId in revokedForDeletedProfile)
         {
             await RevokeGuestJellyfinSessionsAsync(passId).ConfigureAwait(false);
+        }
+
+        if (!string.IsNullOrWhiteSpace(deletedUserId)
+            && !config.Profiles.Any(p => string.Equals(p.JellyfinUserId, deletedUserId, StringComparison.OrdinalIgnoreCase)))
+        {
+            var callerUidNorm = caller.JellyfinUser?.Id.ToString("N");
+            string? callerActiveToken = null;
+            if (!string.IsNullOrEmpty(callerUidNorm) && string.Equals(callerUidNorm, deletedUserId, StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    var callerAuth = await _authContext.GetAuthorizationInfo(HttpContext).ConfigureAwait(false);
+                    callerActiveToken = callerAuth?.Token;
+                }
+                catch
+                {
+                }
+            }
+
+            await RevokeProfileUserJellyfinSessionsAsync(deletedUserId, callerActiveToken).ConfigureAwait(false);
         }
 
         // Only delete the underlying Jellyfin user if an admin explicitly asked and it isn't shared by another profile
@@ -1199,7 +1319,7 @@ public partial class StreamFlixController
 
     private ObjectResult? CheckPin(StreamFlixProfileConfig profile, string suppliedPin)
     {
-        if (string.IsNullOrWhiteSpace(profile.PinCode))
+        if (!StreamFlixSessionService.IsConfiguredPin(profile.PinCode))
         {
             return null;
         }
@@ -1218,7 +1338,7 @@ public partial class StreamFlixController
             return StatusCode(403, new { code = "pin_required", message = "Enter the profile PIN." });
         }
 
-        if (!StreamFlixSessionService.ConstantTimePinEquals(profile.PinCode, suppliedPin))
+        if (!StreamFlixSessionService.VerifyPin(profile.PinCode, suppliedPin))
         {
             StreamFlixSessionService.RegisterPinFailure(lockKey);
             StreamFlixSessionService.RegisterPinTargetFailure(profile.Id);
@@ -1231,12 +1351,57 @@ public partial class StreamFlixController
         return null;
     }
 
+    /// <summary>
+    /// SEC-03: true when leaving <paramref name="exitingKids"/> (which requires the adult exit PIN) for
+    /// <paramref name="target"/> must be gated by the adult PIN: an unpinned non-Kids profile, or a Kids profile that
+    /// does not itself require the exit PIN (closing the two-hop Kids A → Kids B → Adult bypass).
+    /// </summary>
+    internal static bool RequiresKidsExitAdultPin(StreamFlixProfileConfig? exitingKids, StreamFlixProfileConfig target)
+    {
+        if (exitingKids is not { IsKids: true, KidsExitPinRequired: true }
+            || string.Equals(exitingKids.Id, target.Id, StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        return target.IsKids ? !target.KidsExitPinRequired : string.IsNullOrWhiteSpace(target.PinCode);
+    }
+
+    private ObjectResult BedtimeLocked(StreamFlixProfileConfig profile, bool allowAdultOverride) =>
+        StatusCode(StatusCodes.Status403Forbidden, new
+        {
+            code = "bedtime_locked",
+            errorCode = StreamFlixErrorCodes.ProfileBedtimeLocked,
+            bedtimeStart = NormalizeTimeString(profile.BedtimeStart),
+            bedtimeEnd = NormalizeTimeString(profile.BedtimeEnd),
+            message = $"\"{profile.Name}\" is currently in Kids Bedtime ({profile.BedtimeStart}–{profile.BedtimeEnd})."
+                + (allowAdultOverride ? " Supply an adult PIN to unlock." : string.Empty),
+        });
+
     private ObjectResult? CheckAdultPin(PluginConfiguration config, string suppliedPin)
     {
         var adultPinProfiles = (config.Profiles ?? new List<StreamFlixProfileConfig>())
-            .Where(p => !p.IsKids && !string.IsNullOrWhiteSpace(p.PinCode))
+            .Where(p => !p.IsKids && StreamFlixSessionService.IsConfiguredPin(p.PinCode))
             .ToList();
         if (adultPinProfiles.Count == 0)
+        {
+            return null;
+        }
+
+        var cleanPin = (suppliedPin ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(cleanPin))
+        {
+            return StatusCode(403, new { code = "adult_pin_required", message = "Enter an adult profile PIN to exit Kids mode." });
+        }
+
+        // SEC-05: Accept a server-signed short-lived kidsExitToken so Web Storage never caches raw adult PIN digits
+        var verifiedExitGrant = StreamFlixSessionService.VerifyShortLivedPayload<KidsExitGrantPayload>(
+            config,
+            "kids_exit_v1",
+            cleanPin);
+        if (verifiedExitGrant != null
+            && string.Equals(verifiedExitGrant.Status, "ok", StringComparison.Ordinal)
+            && verifiedExitGrant.SessionVersion == config.SessionVersion)
         {
             return null;
         }
@@ -1246,15 +1411,9 @@ public partial class StreamFlixController
         if (StreamFlixSessionService.IsPinLockedOut(lockKey, out var retryAfter)
             || StreamFlixSessionService.IsPinTargetLockedOut(targetKey, out retryAfter))
         {
-            var secs = (int)Math.Ceiling(retryAfter.TotalSeconds);
+            var secs = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
             Response.Headers["Retry-After"] = secs.ToString(CultureInfo.InvariantCulture);
             return StatusCode(429, new { code = "pin_locked", retryAfterSeconds = secs, message = $"Too many wrong PINs. Try again in {Math.Max(1, (secs + 59) / 60)} min." });
-        }
-
-        var cleanPin = (suppliedPin ?? string.Empty).Trim();
-        if (string.IsNullOrEmpty(cleanPin))
-        {
-            return StatusCode(403, new { code = "adult_pin_required", message = "Enter an adult profile PIN to exit Kids mode." });
         }
 
         var matched = false;
@@ -1481,6 +1640,35 @@ public partial class StreamFlixController
         }
     }
 
+    /// <summary>
+    /// Re-applies a plugin-created Jellyfin user's parental age, library restriction and SyncPlay policy from its profile.
+    /// Returns true when the user entity changed; <paramref name="permissionsInitialized"/> reports a first-time
+    /// permission initialization (the caller must persist the plugin configuration).
+    /// </summary>
+    private static bool SyncPluginUserPolicy(JUser user, JUser? primaryAdmin, StreamFlixProfileConfig profile, out bool permissionsInitialized)
+    {
+        var changed = false;
+        var desiredAge = StreamFlixStartupTask.ParentalAgeFromMaturity(profile.MaturityRating, profile.IsKids);
+        if (StreamFlixStartupTask.TryGetMaxParentalAge(user) != desiredAge && StreamFlixStartupTask.TrySetMaxParentalAge(user, desiredAge))
+        {
+            changed = true;
+        }
+
+        permissionsInitialized = !profile.PermissionsInitialized;
+        if (permissionsInitialized)
+        {
+            changed |= StreamFlixStartupTask.InitializeNewPluginUserPermissions(user, primaryAdmin, profile.AllowedLibraryIds);
+            profile.PermissionsInitialized = true;
+        }
+        else
+        {
+            changed |= JellyfinCompat.SyncUserLibraryRestriction(user, profile.AllowedLibraryIds);
+        }
+
+        changed |= StreamFlixStartupTask.EnsureUserSyncPlayAccess(user, allowCreateAndJoin: !profile.IsKids);
+        return changed;
+    }
+
     private static string SanitizeHexColor(string? raw)
     {
         if (!string.IsNullOrWhiteSpace(raw))
@@ -1598,7 +1786,7 @@ public partial class StreamFlixController
         {
             var hasOwnedExplicitLock = !string.IsNullOrWhiteSpace(profile.GoogleAccountEmail)
                 && DoesCallerOwnExplicitLock(config, profile.GoogleAccountEmail, profile.AccountLockKind, caller);
-            var hasConfiguredPin = !string.IsNullOrWhiteSpace(profile.PinCode);
+            var hasConfiguredPin = StreamFlixSessionService.IsConfiguredPin(profile.PinCode);
             if (!hasOwnedExplicitLock && !hasConfiguredPin)
             {
                 errorResult = StatusCode(403, new
@@ -1712,8 +1900,8 @@ public partial class StreamFlixController
             canManageGuestPasses,
             allowLiveTv = !p.IsKids && StreamFlixStartupTask.HasLiveTvAccessCompat(linkedUser),
             maturityRating = p.MaturityRating,
-            hasPin = !isGuest && !string.IsNullOrWhiteSpace(p.PinCode),
-            pinLength = isGuest || string.IsNullOrWhiteSpace(p.PinCode) ? 0 : p.PinCode.Trim().Length,
+            hasPin = !isGuest && StreamFlixSessionService.IsConfiguredPin(p.PinCode),
+            pinLength = isGuest ? 0 : StreamFlixSessionService.GetConfiguredPinLength(p.PinCode),
             googleLocked = !isGuest && lockEmail != null,
             accountLockKind = effectiveLockKind,
             googleAccountEmail = lockEmail != null && (IsEffectiveActiveAdmin(caller) || callerOwnsLock) ? lockEmail : null,
@@ -1721,12 +1909,406 @@ public partial class StreamFlixController
             googleLockSatisfied = isGuest || lockEmail == null || callerOwnsLock || caller.IsAdmin,
             autoplayNextEpisode = p.AutoplayNextEpisode,
             autoplayPreviews = p.AutoplayPreviews,
+            autoSkipIntroMode = NormalizeAutoSkipIntroMode(p.AutoSkipIntroMode),
+            useCustomAvatarImage = p.UseCustomAvatarImage && !string.IsNullOrWhiteSpace(p.AvatarImageTag),
+            avatarImageTag = p.UseCustomAvatarImage ? (p.AvatarImageTag ?? string.Empty) : string.Empty,
             allowedLibraryIds = (p.AllowedLibraryIds ?? new List<string>()).ToList(),
             seerrRequestQuota = p.SeerrRequestQuota,
             bedtimeStart = NormalizeTimeString(p.BedtimeStart),
             bedtimeEnd = NormalizeTimeString(p.BedtimeEnd),
             jellyfinUserId = p.JellyfinUserId,
             jellyfinUsername = p.JellyfinUsername,
+            uiPrefsCustomized = p.UiPrefsCustomized,
+            visualPresetOverride = string.IsNullOrWhiteSpace(p.VisualPresetOverride) ? string.Empty : NormalizeVisualPreset(p.VisualPresetOverride),
+            cardDensityOverride = string.IsNullOrWhiteSpace(p.CardDensityOverride) ? string.Empty : NormalizeCardDensity(p.CardDensityOverride),
+            uiScaleOverride = string.IsNullOrWhiteSpace(p.UiScaleOverride) ? string.Empty : NormalizeUiScale(p.UiScaleOverride),
+            uiLanguageOverride = string.IsNullOrWhiteSpace(p.UiLanguageOverride) ? string.Empty : NormalizeUiLanguage(p.UiLanguageOverride),
+            customHomeRowOrder = NormalizeHomeRowIds(p.CustomHomeRowOrder),
+            customHomeHiddenRows = NormalizeHomeRowIds(p.CustomHomeHiddenRows),
+            customNavHiddenBuiltIns = NormalizeNavHiddenBuiltIns(p.CustomNavHiddenBuiltIns),
+            customNavLibraryIds = (p.CustomNavLibraryIds ?? new List<string>()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(x => x.Trim()).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
+            customNavLibrariesConfigured = p.CustomNavLibrariesConfigured,
         };
+    }
+
+    [HttpPost("Profiles/{profileId}/UiPreferences")]
+    [AllowAnonymous]
+    [Produces(MediaTypeNames.Application.Json)]
+    public async Task<ActionResult<object>> SaveProfileUiPreferences([FromRoute] string profileId, [FromBody] SaveProfileUiPreferencesRequest? request)
+    {
+        SetNoStoreSecurityHeaders();
+        if (request == null)
+        {
+            return BadRequest(new { ok = false, message = "Missing preferences payload." });
+        }
+
+        var config = Config;
+        var caller = await GetCallerAsync(config).ConfigureAwait(false);
+        if (!HasHouseholdAccess(config, caller))
+        {
+            return GoogleRequired(config);
+        }
+
+        if (IsGuestSession(caller))
+        {
+            return StatusCode(403, new
+            {
+                ok = false,
+                code = "guest_pass_restricted",
+                message = "Temporary Guest Pass sessions cannot overwrite household profile layout preferences.",
+            });
+        }
+
+        await SyncLock.WaitAsync().ConfigureAwait(false);
+        StreamFlixProfileConfig? profile;
+        try
+        {
+            profile = FindProfile(config, profileId);
+            if (profile == null)
+            {
+                return NotFound(new { ok = false, code = "profile_not_found", message = "Profile not found." });
+            }
+
+            JUser? linkedUser = null;
+            var isAdminUser = StreamFlixStartupTask.IsOwnerProfile(profile);
+            if (!string.IsNullOrWhiteSpace(profile.JellyfinUserId) && Guid.TryParse(profile.JellyfinUserId, out var uid))
+            {
+                linkedUser = _userManager.GetUserById(uid);
+                if (linkedUser != null)
+                {
+                    isAdminUser = StreamFlixStartupTask.IsUserAdminCompat(linkedUser);
+                }
+            }
+
+            var effectiveAdmin = IsEffectiveActiveAdmin(caller);
+            if (!effectiveAdmin)
+            {
+                // SEC-02: Enforce the same ownership, Kids, Admin & Account Lock protections as SaveProfile
+                if (isAdminUser || IsProfileLinkedToAdmin(profile))
+                {
+                    return StatusCode(403, new { ok = false, code = "admin_required", message = "Switch to an administrator profile first to edit an administrator profile's preferences." });
+                }
+
+                if (profile.IsKids)
+                {
+                    return StatusCode(403, new { ok = false, code = "admin_required", message = "Only an administrator can edit a Kids profile's preferences." });
+                }
+
+                if (!CanCallerActivateProfile(config, profile, linkedUser, isAdminUser: false, caller, out var denyErr))
+                {
+                    return denyErr!;
+                }
+
+                if (caller.JellyfinUser == null || linkedUser == null || caller.JellyfinUser.Id != linkedUser.Id)
+                {
+                    return StatusCode(403, new { ok = false, code = "profile_account_mismatch", message = "Switch into this profile first before editing its preferences." });
+                }
+
+                var lockErr = CheckGoogleLock(config, profile, caller);
+                if (lockErr != null)
+                {
+                    return lockErr;
+                }
+            }
+
+            if (request.ResetToDefault)
+            {
+                profile.UiPrefsCustomized = false;
+                profile.VisualPresetOverride = string.Empty;
+                profile.CardDensityOverride = string.Empty;
+                profile.UiScaleOverride = string.Empty;
+                profile.UiLanguageOverride = string.Empty;
+                profile.CustomHomeRowOrder = new List<string>();
+                profile.CustomHomeHiddenRows = new List<string>();
+                profile.CustomNavHiddenBuiltIns = new List<string>();
+                profile.CustomNavLibraryIds = new List<string>();
+                profile.CustomNavLibrariesConfigured = false;
+            }
+            else
+            {
+                profile.UiPrefsCustomized = true;
+                if (request.VisualPreset != null)
+                {
+                    profile.VisualPresetOverride = string.IsNullOrWhiteSpace(request.VisualPreset)
+                        ? string.Empty
+                        : NormalizeVisualPreset(request.VisualPreset);
+                }
+
+                if (request.CardDensity != null)
+                {
+                    profile.CardDensityOverride = string.IsNullOrWhiteSpace(request.CardDensity)
+                        ? string.Empty
+                        : NormalizeCardDensity(request.CardDensity);
+                }
+
+                if (request.UiScale != null)
+                {
+                    profile.UiScaleOverride = string.IsNullOrWhiteSpace(request.UiScale)
+                        ? string.Empty
+                        : NormalizeUiScale(request.UiScale);
+                }
+
+                if (request.UiLanguage != null)
+                {
+                    profile.UiLanguageOverride = string.IsNullOrWhiteSpace(request.UiLanguage)
+                        ? string.Empty
+                        : NormalizeUiLanguage(request.UiLanguage);
+                }
+
+                if (request.HomeRowOrder != null)
+                {
+                    profile.CustomHomeRowOrder = NormalizeHomeRowIds(request.HomeRowOrder);
+                }
+
+                if (request.HomeHiddenRows != null)
+                {
+                    profile.CustomHomeHiddenRows = NormalizeHomeRowIds(request.HomeHiddenRows);
+                }
+
+                if (request.NavHiddenBuiltIns != null)
+                {
+                    profile.CustomNavHiddenBuiltIns = NormalizeNavHiddenBuiltIns(request.NavHiddenBuiltIns);
+                }
+
+                if (request.NavLibraryIds != null)
+                {
+                    profile.CustomNavLibraryIds = request.NavLibraryIds
+                        .Where(x => !string.IsNullOrWhiteSpace(x))
+                        .Select(x => x.Trim())
+                        .Distinct(StringComparer.OrdinalIgnoreCase)
+                        .Take(64)
+                        .ToList();
+                    profile.CustomNavLibrariesConfigured = request.NavLibrariesConfigured ?? true;
+                }
+
+                if (request.AutoSkipIntroMode != null)
+                {
+                    profile.AutoSkipIntroMode = NormalizeAutoSkipIntroMode(request.AutoSkipIntroMode);
+                }
+
+                if (request.AutoplayNextEpisode.HasValue)
+                {
+                    profile.AutoplayNextEpisode = request.AutoplayNextEpisode.Value;
+                }
+
+                if (request.AutoplayPreviews.HasValue)
+                {
+                    profile.AutoplayPreviews = request.AutoplayPreviews.Value;
+                }
+            }
+
+            Plugin.Instance?.SaveConfiguration();
+        }
+        finally
+        {
+            SyncLock.Release();
+        }
+
+        return Ok(new
+        {
+            ok = true,
+            profile = MapProfilePublic(config, profile, caller),
+        });
+    }
+
+    [HttpGet("Profiles/{profileId}/Avatar")]
+    [AllowAnonymous]
+    public async Task<IActionResult> GetProfileAvatar([FromRoute] string profileId)
+    {
+        var config = Config;
+        var caller = await GetCallerAsync(config).ConfigureAwait(false);
+        if (!HasHouseholdAccess(config, caller))
+        {
+            return GoogleRequired(config);
+        }
+
+        var profile = FindProfile(config, profileId);
+        if (profile == null || !profile.UseCustomAvatarImage || Plugin.Instance == null)
+        {
+            return NotFound();
+        }
+
+        if (IsGuestSession(caller) && !string.Equals(profile.Id, caller.Session?.LockedProfileId, StringComparison.Ordinal))
+        {
+            return StatusCode(403);
+        }
+
+        if (!Plugin.Instance.TryReadProfileAvatarBytes(profile.Id, out var bytes, out var contentType, out var etag))
+        {
+            return NotFound();
+        }
+
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        Response.Headers["X-Frame-Options"] = "DENY";
+        Response.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
+        Response.Headers["Content-Security-Policy"] = "default-src 'none'; sandbox";
+        Response.Headers["Cache-Control"] = "private, no-cache";
+        Response.Headers["ETag"] = etag;
+        var inm = Request.Headers["If-None-Match"].ToString();
+        if (!string.IsNullOrEmpty(inm) && inm.Contains(etag, StringComparison.Ordinal))
+        {
+            return StatusCode(StatusCodes.Status304NotModified);
+        }
+
+        return File(bytes, contentType);
+    }
+
+    [HttpPost("Profiles/{profileId}/Avatar")]
+    [AllowAnonymous]
+    [RequestSizeLimit(1_048_576)]
+    [Produces(MediaTypeNames.Application.Json)]
+    public async Task<ActionResult<object>> UploadProfileAvatar([FromRoute] string profileId, [FromBody] UploadProfileAvatarRequest? request)
+    {
+        SetNoStoreSecurityHeaders();
+        var config = Config;
+        var caller = await GetCallerAsync(config).ConfigureAwait(false);
+        if (!HasHouseholdAccess(config, caller))
+        {
+            return GoogleRequired(config);
+        }
+
+        if (IsGuestSession(caller))
+        {
+            return StatusCode(403, new { ok = false, code = "guest_pass_restricted", message = "Guest Pass sessions cannot change profile avatars." });
+        }
+
+        var rawData = (request?.DataUrl ?? string.Empty).Trim();
+        var commaIdx = rawData.IndexOf(',', StringComparison.Ordinal);
+        var b64 = commaIdx >= 0 ? rawData.Substring(commaIdx + 1).Trim() : rawData;
+        if (string.IsNullOrEmpty(b64) || b64.Length > 360000)
+        {
+            return BadRequest(new { ok = false, message = "Avatar image must be a valid PNG, JPEG, or WebP under 256 KB." });
+        }
+
+        byte[] decoded;
+        try
+        {
+            decoded = Convert.FromBase64String(b64);
+        }
+        catch
+        {
+            return BadRequest(new { ok = false, message = "Invalid base64 image payload." });
+        }
+
+        if (!Plugin.TryValidateAvatarImageBytes(decoded, out _, out _))
+        {
+            return BadRequest(new { ok = false, message = "Unsupported image format. Only PNG, JPEG, and WebP images are allowed." });
+        }
+
+        var effectiveAdmin = IsEffectiveActiveAdmin(caller);
+        await SyncLock.WaitAsync().ConfigureAwait(false);
+        StreamFlixProfileConfig? profile;
+        try
+        {
+            profile = FindProfile(config, profileId);
+            if (profile == null)
+            {
+                return NotFound(new { ok = false, code = "profile_not_found", message = "Profile not found." });
+            }
+
+            if (!effectiveAdmin)
+            {
+                if (IsProfileLinkedToAdmin(profile) || profile.IsKids)
+                {
+                    return StatusCode(403, new { ok = false, code = "admin_required", message = "Only an administrator can modify this profile's avatar." });
+                }
+
+                var linkedUser = (!string.IsNullOrWhiteSpace(profile.JellyfinUserId) && Guid.TryParse(profile.JellyfinUserId, out var uid))
+                    ? _userManager.GetUserById(uid)
+                    : null;
+                if (!CanCallerActivateProfile(config, profile, linkedUser, isAdminUser: false, caller, out var denyErr))
+                {
+                    return denyErr!;
+                }
+
+                if (caller.JellyfinUser == null || linkedUser == null || caller.JellyfinUser.Id != linkedUser.Id)
+                {
+                    return StatusCode(403, new { ok = false, code = "profile_account_mismatch", message = "Switch into this profile before uploading a photo." });
+                }
+            }
+
+            var tag = Plugin.Instance?.SaveProfileAvatarBytes(profile.Id, decoded);
+            if (string.IsNullOrEmpty(tag))
+            {
+                return BadRequest(new { ok = false, message = "Could not store profile avatar image." });
+            }
+
+            profile.UseCustomAvatarImage = true;
+            profile.AvatarImageTag = tag;
+            Plugin.Instance?.SaveConfiguration();
+        }
+        finally
+        {
+            SyncLock.Release();
+        }
+
+        return Ok(new
+        {
+            ok = true,
+            avatarImageTag = profile.AvatarImageTag,
+            profile = MapProfilePublic(config, profile, caller),
+        });
+    }
+
+    [HttpPost("Profiles/{profileId}/Avatar/Clear")]
+    [AllowAnonymous]
+    [Produces(MediaTypeNames.Application.Json)]
+    public async Task<ActionResult<object>> ClearProfileAvatar([FromRoute] string profileId)
+    {
+        SetNoStoreSecurityHeaders();
+        var config = Config;
+        var caller = await GetCallerAsync(config).ConfigureAwait(false);
+        if (!HasHouseholdAccess(config, caller))
+        {
+            return GoogleRequired(config);
+        }
+
+        if (IsGuestSession(caller))
+        {
+            return StatusCode(403, new { ok = false, code = "guest_pass_restricted", message = "Guest Pass sessions cannot change profile avatars." });
+        }
+
+        var effectiveAdmin = IsEffectiveActiveAdmin(caller);
+        await SyncLock.WaitAsync().ConfigureAwait(false);
+        StreamFlixProfileConfig? profile;
+        try
+        {
+            profile = FindProfile(config, profileId);
+            if (profile == null)
+            {
+                return NotFound(new { ok = false, code = "profile_not_found", message = "Profile not found." });
+            }
+
+            if (!effectiveAdmin)
+            {
+                if (IsProfileLinkedToAdmin(profile) || profile.IsKids)
+                {
+                    return StatusCode(403, new { ok = false, code = "admin_required", message = "Only an administrator can modify this profile's avatar." });
+                }
+
+                var linkedUser = (!string.IsNullOrWhiteSpace(profile.JellyfinUserId) && Guid.TryParse(profile.JellyfinUserId, out var uid))
+                    ? _userManager.GetUserById(uid)
+                    : null;
+                if (caller.JellyfinUser == null || linkedUser == null || caller.JellyfinUser.Id != linkedUser.Id)
+                {
+                    return StatusCode(403, new { ok = false, code = "profile_account_mismatch", message = "Switch into this profile before removing its photo." });
+                }
+            }
+
+            profile.UseCustomAvatarImage = false;
+            profile.AvatarImageTag = string.Empty;
+            Plugin.Instance?.DeleteProfileAvatarBytes(profile.Id);
+            Plugin.Instance?.SaveConfiguration();
+        }
+        finally
+        {
+            SyncLock.Release();
+        }
+
+        return Ok(new
+        {
+            ok = true,
+            profile = MapProfilePublic(config, profile, caller),
+        });
     }
 }

@@ -51,6 +51,8 @@ namespace Jellyfin.Plugin.StreamFlix.Controllers;
 /// </remarks>
 [ApiController]
 [Route("StreamFlix")]
+[RequestSizeLimit(65_536)]
+[StreamFlixSameOriginGuard]
 [StreamFlixErrorEnvelope]
 public partial class StreamFlixController : ControllerBase
 {
@@ -58,20 +60,31 @@ public partial class StreamFlixController : ControllerBase
     private const int MaxStoredGuestPasses = 100;
     private const int MaxActiveGuestPasses = 50;
 
-    private static readonly HttpClient HttpClient = new() { Timeout = TimeSpan.FromSeconds(8) };
+    private static readonly HttpClient HttpClient = new(new SocketsHttpHandler
+    {
+        AllowAutoRedirect = false,
+        UseCookies = false,
+        PooledConnectionLifetime = TimeSpan.FromMinutes(10),
+        ConnectTimeout = TimeSpan.FromSeconds(5),
+        ConnectCallback = StreamFlixSessionService.ConnectSafeExternalSocketAsync,
+    })
+    {
+        Timeout = TimeSpan.FromSeconds(8),
+        MaxResponseContentBufferSize = 2L * 1024 * 1024,
+    };
 
     private static readonly SemaphoreSlim SyncLock = new(1, 1);
 
     private static readonly ConcurrentDictionary<string, ConcurrentBag<string>> ActiveGuestTokens = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, (int Count, DateTimeOffset WindowReset)> SeerrRequestRateMap = new(StringComparer.OrdinalIgnoreCase);
 
-    private static readonly Regex EmailRegex = new(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", RegexOptions.Compiled);
+    private static readonly Regex EmailRegex = new(@"^[^@\s]+@[^@\s]+\.[^@\s]+$", RegexOptions.Compiled, TimeSpan.FromMilliseconds(250));
 
-    private static readonly Regex PinRegex = new(@"^\d{4,8}$", RegexOptions.Compiled);
+    private static readonly Regex PinRegex = new(@"^\d{4,8}$", RegexOptions.Compiled, TimeSpan.FromMilliseconds(250));
 
-    private static readonly Regex HexColorRegex = new(@"^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$", RegexOptions.Compiled);
+    private static readonly Regex HexColorRegex = new(@"^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$", RegexOptions.Compiled, TimeSpan.FromMilliseconds(250));
 
-    private static readonly Regex GoogleClientIdRegex = new(@"^[0-9]{6,}-[a-zA-Z0-9_-]{8,}\.apps\.googleusercontent\.com$", RegexOptions.Compiled);
+    private static readonly Regex GoogleClientIdRegex = new(@"^[0-9]{6,}-[a-zA-Z0-9_-]{8,}\.apps\.googleusercontent\.com$", RegexOptions.Compiled, TimeSpan.FromMilliseconds(250));
 
     private static readonly object PopularCacheLock = new();
 
@@ -120,29 +133,6 @@ public partial class StreamFlixController : ControllerBase
 
     private static PluginConfiguration Config => Plugin.Instance?.Configuration ?? new PluginConfiguration();
 
-    /// <summary>
-    /// Emits a native Jellyfin-compatible authentication-denied log line (<c>Authentication request for "{Name}" has been denied (IP: "{IP}").</c>)
-    /// so existing <c>fail2ban</c> <c>jellyfin</c> jails automatically track and ban brute-force / unapproved SSO / invalid password / invalid PIN attempts.
-    /// Reads <c>X-Forwarded-For</c> / <c>X-Real-IP</c> / <c>Forwarded</c> when behind a trusted reverse proxy (e.g. Nginx on <c>127.0.0.1</c>)
-    /// and strictly suppresses the Fail2Ban pattern if the resolved IP is loopback (<c>127.0.0.1</c> / <c>::1</c>) so Fail2Ban never bans localhost.
-    /// </summary>
-    private void LogFail2BanAuthDenied(string? rawIdentity, PluginConfiguration? config = null)
-    {
-        var cfg = config ?? Config;
-        var safeName = StreamFlixSessionService.SanitizeFail2BanIdentity(rawIdentity);
-        if (StreamFlixSessionService.TryResolveFail2BanClientIp(HttpContext, cfg.TreatTailscaleAsLocalLan, out var safeIp))
-        {
-            _logger.LogInformation(StreamFlixSessionService.Fail2BanAuthDeniedLogTemplate, safeName, safeIp);
-            return;
-        }
-
-        var rawSocketIp = HttpContext?.Connection?.RemoteIpAddress?.ToString() ?? "loopback";
-        _logger.LogWarning(
-            "StreamFlix: denied authentication attempt for {Name} from local socket {SocketIp} without forwarded client IP headers (ensure Nginx sets X-Real-IP / X-Forwarded-For so Fail2Ban sees the remote client IP).",
-            safeName,
-            rawSocketIp);
-    }
-
     [HttpGet("ClientScript")]
     [AllowAnonymous]
     public ActionResult GetClientScript()
@@ -155,6 +145,46 @@ public partial class StreamFlixController : ControllerBase
     public ActionResult GetClientStyles()
     {
         return ServeAsset(Plugin.GetEmbeddedStylesheetBundle(), "text/css; charset=utf-8");
+    }
+
+    [HttpGet("ErrorDocs")]
+    [AllowAnonymous]
+    public IActionResult RedirectToErrorDocs([FromQuery] string? code = null)
+    {
+        SetNoStoreSecurityHeaders();
+        return Redirect(StreamFlixErrorCodes.GetDocsUrl(code));
+    }
+
+    private void LogFail2BanAuthDenied(string? attemptedIdentity, PluginConfiguration? configOverride = null)
+    {
+        var cfg = configOverride ?? Config;
+        var safeIdentity = StreamFlixSessionService.SanitizeFail2BanIdentity(attemptedIdentity);
+        if (StreamFlixSessionService.TryResolveFail2BanClientIp(HttpContext, cfg.TreatTailscaleAsLocalLan, out var clientIp))
+        {
+            _logger.LogInformation(StreamFlixSessionService.Fail2BanAuthDeniedLogTemplate, safeIdentity, clientIp);
+            return;
+        }
+
+        // Never emit 127.0.0.1 / ::1 into Fail2Ban's failregex pattern (which would ban a local Nginx reverse proxy if X-Forwarded-For / X-Real-IP is missing)
+        var rawSocketIp = HttpContext?.Connection?.RemoteIpAddress?.ToString() ?? "loopback";
+        _logger.LogWarning(
+            "StreamFlix: denied authentication for '{Identity}' from loopback socket ({SocketIp}) without X-Forwarded-For / X-Real-IP; skipped Fail2Ban IP emission so localhost proxy is never banned.",
+            safeIdentity,
+            rawSocketIp);
+    }
+
+    [HttpGet("ErrorCatalog")]
+    [AllowAnonymous]
+    [Produces(MediaTypeNames.Application.Json)]
+    public ActionResult<object> GetErrorCatalog([FromQuery] string? code = null)
+    {
+        Response.Headers["Cache-Control"] = "no-cache";
+        return Ok(new
+        {
+            version = Plugin.VersionString,
+            external = true,
+            docsUrl = StreamFlixErrorCodes.GetDocsUrl(code),
+        });
     }
 
     [HttpGet("PublicConfig")]
@@ -209,6 +239,7 @@ public partial class StreamFlixController : ControllerBase
 
     [HttpPost("AdminConfig")]
     [AllowAnonymous]
+    [RequestSizeLimit(524_288)]
     [Produces(MediaTypeNames.Application.Json)]
     public async Task<ActionResult<object>> SaveAdminConfig([FromBody] SaveAdminConfigRequest? request)
     {
@@ -307,10 +338,170 @@ public partial class StreamFlixController : ControllerBase
             }
 
             config.EnableHeroTrailerPreview = request.EnableHeroTrailerPreview;
+            if (request.HeroTrailerPreviewSeconds.HasValue)
+            {
+                config.HeroTrailerPreviewSeconds = Math.Clamp(request.HeroTrailerPreviewSeconds.Value, 3, 30);
+            }
+            else if (config.HeroTrailerPreviewSeconds <= 0)
+            {
+                config.HeroTrailerPreviewSeconds = 6;
+            }
+
+            if (request.AllowHeroTrailerAudio.HasValue)
+            {
+                config.AllowHeroTrailerAudio = request.AllowHeroTrailerAudio.Value;
+            }
+
             config.EnableRichDetailBadges = request.EnableRichDetailBadges;
             config.EnableSkipIntro = request.EnableSkipIntro;
-            config.VisualPreset = NormalizeVisualPreset(request.VisualPreset);
-            config.CardDensity = NormalizeCardDensity(request.CardDensity);
+            if (request.EnableHoverVideoPreviews.HasValue)
+            {
+                config.EnableHoverVideoPreviews = request.EnableHoverVideoPreviews.Value;
+            }
+
+            if (request.EnableCommandPalette.HasValue)
+            {
+                config.EnableCommandPalette = request.EnableCommandPalette.Value;
+            }
+
+            if (request.EnableCollectionShowcase.HasValue)
+            {
+                config.EnableCollectionShowcase = request.EnableCollectionShowcase.Value;
+            }
+
+            if (request.EnableMyListTools.HasValue)
+            {
+                config.EnableMyListTools = request.EnableMyListTools.Value;
+            }
+
+            if (request.EnablePlayerExtras.HasValue)
+            {
+                config.EnablePlayerExtras = request.EnablePlayerExtras.Value;
+            }
+
+            if (request.AllowAutoSkipSegments.HasValue)
+            {
+                config.AllowAutoSkipSegments = request.AllowAutoSkipSegments.Value;
+            }
+
+            if (request.EnablePlayerChapterStrip.HasValue)
+            {
+                config.EnablePlayerChapterStrip = request.EnablePlayerChapterStrip.Value;
+            }
+
+            if (request.EnableSeerrReadyBadge.HasValue)
+            {
+                config.EnableSeerrReadyBadge = request.EnableSeerrReadyBadge.Value;
+            }
+
+            if (request.DismissedWelcomeV1Banner.HasValue)
+            {
+                config.DismissedWelcomeV1Banner = request.DismissedWelcomeV1Banner.Value;
+            }
+
+            if (request.EnableCustomClientApi.HasValue)
+            {
+                config.EnableCustomClientApi = request.EnableCustomClientApi.Value;
+            }
+
+            if (request.ClientApiAllowAuth.HasValue)
+            {
+                config.ClientApiAllowAuth = request.ClientApiAllowAuth.Value;
+            }
+
+            if (request.ClientApiAllowDiscovery.HasValue)
+            {
+                config.ClientApiAllowDiscovery = request.ClientApiAllowDiscovery.Value;
+            }
+
+            if (request.ClientApiAllowSegments.HasValue)
+            {
+                config.ClientApiAllowSegments = request.ClientApiAllowSegments.Value;
+            }
+
+            if (request.ClientApiAllowProfileSync.HasValue)
+            {
+                config.ClientApiAllowProfileSync = request.ClientApiAllowProfileSync.Value;
+            }
+
+            if (request.ClientApiAllowWatchParty.HasValue)
+            {
+                config.ClientApiAllowWatchParty = request.ClientApiAllowWatchParty.Value;
+            }
+
+            if (request.ClientApiAllowSeerr.HasValue)
+            {
+                config.ClientApiAllowSeerr = request.ClientApiAllowSeerr.Value;
+            }
+
+            if (request.CustomClientAllowedOrigins != null)
+            {
+                config.CustomClientAllowedOrigins = NormalizeClientAllowedOrigins(request.CustomClientAllowedOrigins);
+            }
+
+            var prevPreset = NormalizeVisualPreset(config.VisualPreset);
+            var prevDensity = NormalizeCardDensity(config.CardDensity);
+            var prevScale = NormalizeUiScale(config.UiScale);
+            var prevLang = NormalizeUiLanguage(config.UiLanguage);
+
+            var nextPreset = NormalizeVisualPreset(request.VisualPreset);
+            var nextDensity = NormalizeCardDensity(request.CardDensity);
+            var nextScale = NormalizeUiScale(request.UiScale);
+            var nextLang = NormalizeUiLanguage(request.UiLanguage);
+
+            config.VisualPreset = nextPreset;
+            config.CardDensity = nextDensity;
+            config.UiScale = nextScale;
+            config.UiLanguage = nextLang;
+
+            var forceResetVis = request.ResetVisualOverrides == true;
+            if (forceResetVis
+                || !string.Equals(prevScale, nextScale, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(prevDensity, nextDensity, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(prevPreset, nextPreset, StringComparison.OrdinalIgnoreCase)
+                || !string.Equals(prevLang, nextLang, StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (var p in config.Profiles)
+                {
+                    if (p == null || !p.UiPrefsCustomized)
+                    {
+                        continue;
+                    }
+
+                    if (forceResetVis || !string.Equals(prevScale, nextScale, StringComparison.OrdinalIgnoreCase))
+                    {
+                        p.UiScaleOverride = string.Empty;
+                    }
+
+                    if (forceResetVis || !string.Equals(prevDensity, nextDensity, StringComparison.OrdinalIgnoreCase))
+                    {
+                        p.CardDensityOverride = string.Empty;
+                    }
+
+                    if (forceResetVis || !string.Equals(prevPreset, nextPreset, StringComparison.OrdinalIgnoreCase))
+                    {
+                        p.VisualPresetOverride = string.Empty;
+                    }
+
+                    if (forceResetVis || !string.Equals(prevLang, nextLang, StringComparison.OrdinalIgnoreCase))
+                    {
+                        p.UiLanguageOverride = string.Empty;
+                    }
+
+                    var hasAnyRemainingCustom = !string.IsNullOrWhiteSpace(p.VisualPresetOverride)
+                        || !string.IsNullOrWhiteSpace(p.CardDensityOverride)
+                        || !string.IsNullOrWhiteSpace(p.UiScaleOverride)
+                        || !string.IsNullOrWhiteSpace(p.UiLanguageOverride)
+                        || (p.CustomHomeRowOrder != null && p.CustomHomeRowOrder.Count > 0)
+                        || (p.CustomHomeHiddenRows != null && p.CustomHomeHiddenRows.Count > 0)
+                        || (p.CustomNavHiddenBuiltIns != null && p.CustomNavHiddenBuiltIns.Count > 0)
+                        || p.CustomNavLibrariesConfigured;
+                    if (!hasAnyRemainingCustom)
+                    {
+                        p.UiPrefsCustomized = false;
+                    }
+                }
+            }
             config.MigratedHeroYouTubeTrailers = true;
             if (request.HomeRowOrder != null)
             {
@@ -322,20 +513,13 @@ public partial class StreamFlixController : ControllerBase
                 config.HomeHiddenRows = NormalizeHomeRowIds(request.HomeHiddenRows);
             }
 
+            var prevOidcIssuer = config.OidcIssuerUrl ?? string.Empty;
             config.EnableCustomOidc = request.EnableCustomOidc;
             var oidcName = (request.OidcProviderName ?? string.Empty).Trim();
             config.OidcProviderName = oidcName.Length > 32 ? oidcName.Substring(0, 32).Trim() : oidcName;
             config.OidcIssuerUrl = (request.OidcIssuerUrl ?? string.Empty).Trim();
             config.OidcClientId = (request.OidcClientId ?? string.Empty).Trim();
-            if (request.ClearOidcClientSecret)
-            {
-                config.OidcClientSecret = string.Empty;
-            }
-            else if (!string.IsNullOrWhiteSpace(request.OidcClientSecret)
-                && !string.Equals(request.OidcClientSecret.Trim(), "__KEEP__", StringComparison.Ordinal))
-            {
-                config.OidcClientSecret = request.OidcClientSecret.Trim();
-            }
+            config.OidcClientSecret = ResolveUrlBoundSecret(config.OidcClientSecret, request.OidcClientSecret, request.ClearOidcClientSecret, prevOidcIssuer, config.OidcIssuerUrl);
 
             config.OidcRequireAllowlist = request.OidcRequireAllowlist;
             if (request.ApprovedOidcUsers != null)
@@ -347,20 +531,14 @@ public partial class StreamFlixController : ControllerBase
                     .ToList();
             }
 
+            var prevSeerrUrl = config.SeerrUrl ?? string.Empty;
             config.EnableSeerr = request.EnableSeerr;
             config.SeerrUrl = StreamFlixSeerrService.NormalizeBaseUrl(request.SeerrUrl);
-            if (request.ClearSeerrApiKey)
-            {
-                config.SeerrApiKey = string.Empty;
-            }
-            else if (!string.IsNullOrWhiteSpace(request.SeerrApiKey)
-                && !string.Equals(request.SeerrApiKey.Trim(), "__KEEP__", StringComparison.Ordinal))
-            {
-                config.SeerrApiKey = request.SeerrApiKey.Trim();
-            }
+            config.SeerrApiKey = ResolveUrlBoundSecret(config.SeerrApiKey, request.SeerrApiKey, request.ClearSeerrApiKey, prevSeerrUrl, config.SeerrUrl);
 
             config.SeerrAllowKids = request.SeerrAllowKids;
             config.SeerrAllowGuests = request.SeerrAllowGuests;
+            config.AllowSelfSignedSeerrCerts = request.AllowSelfSignedSeerrCerts;
             StreamFlixSeerrService.ResetTransientCaches();
 
             var wasGuestPassesEnabled = config.EnableGuestPasses;
@@ -381,6 +559,7 @@ public partial class StreamFlixController : ControllerBase
 
             config.EnableWatchTogether = request.EnableWatchTogether;
             config.EnableLiveTv = request.EnableLiveTv;
+            config.SetupWizardCompleted = request.SetupWizardCompleted ?? true;
 
             Plugin.Instance?.SaveConfiguration();
             if (StreamFlixOidcService.IsConfigured(config))
@@ -413,56 +592,6 @@ public partial class StreamFlixController : ControllerBase
         return Ok(BuildAdminConfigResponse(config));
     }
 
-    [HttpPost("SetupSecrets")]
-    [AllowAnonymous]
-    [Produces(MediaTypeNames.Application.Json)]
-    public async Task<ActionResult<object>> SetupSecrets([FromBody] SetupSecretsRequest? request)
-    {
-        SetNoStoreSecurityHeaders();
-        if (request == null)
-        {
-            return BadRequest(new { message = "Missing request payload." });
-        }
-
-        var config = Config;
-        var caller = await GetCallerAsync(config).ConfigureAwait(false);
-        if (!IsEffectiveActiveAdmin(caller))
-        {
-            return StatusCode(403, new { code = "admin_required", message = "Only a Jellyfin administrator can change StreamFlix secrets." });
-        }
-
-        if (request.GoogleClientId != null)
-        {
-            config.GoogleClientId = request.GoogleClientId.Trim();
-        }
-
-        if (!string.IsNullOrWhiteSpace(request.GoogleClientSecret))
-        {
-            config.GoogleClientSecret = request.GoogleClientSecret.Trim();
-        }
-
-        config.RequireGoogleAuth = true;
-
-        if (request.ApprovedGoogleAccounts != null)
-        {
-            config.ApprovedGoogleAccounts = request.ApprovedGoogleAccounts
-                .Select(e => (e ?? string.Empty).Trim().ToLowerInvariant())
-                .Where(e => EmailRegex.IsMatch(e))
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .ToList();
-            if (config.ApprovedGoogleAccounts.Count > 0)
-            {
-                config.FirstGoogleAccountClaimed = true;
-            }
-        }
-
-        Plugin.Instance?.InjectScriptIntoDiskIndexIfWritable();
-        await SyncProfilesAsync(config, force: true).ConfigureAwait(false);
-        Plugin.Instance?.SaveConfiguration();
-
-        return Ok(BuildPublicState(config, caller));
-    }
-
     private static bool IsGateUnconfigured(PluginConfiguration config)
     {
         return (!config.EnableGoogleSignIn || string.IsNullOrWhiteSpace(config.GoogleClientId))
@@ -485,22 +614,14 @@ public partial class StreamFlixController : ControllerBase
         return isLocalLan || StreamFlixStartupTask.HasRemoteAccessCompat(user);
     }
 
-    private static bool IsJellyfinUserHouseholdMember(PluginConfiguration config, JUser? user)
+    internal static bool IsExternalUserProfile(StreamFlixProfileConfig? profile)
     {
-        if (user == null || StreamFlixStartupTask.IsUserDisabledCompat(user))
+        if (profile == null || StreamFlixStartupTask.IsOwnerProfile(profile))
         {
             return false;
         }
 
-        if (StreamFlixStartupTask.IsUserAdminCompat(user))
-        {
-            return true;
-        }
-
-        return (config.Profiles ?? new List<StreamFlixProfileConfig>())
-            .Any(p => !string.IsNullOrWhiteSpace(p.JellyfinUserId)
-                && Guid.TryParse(p.JellyfinUserId, out var linkedUid)
-                && linkedUid == user.Id);
+        return profile.HideFromHouseholdPicker || profile.AutoProvisionedFromJellyfinLogin;
     }
 
     private static bool HasHouseholdAccess(PluginConfiguration config, CallerContext caller)
@@ -533,16 +654,6 @@ public partial class StreamFlixController : ControllerBase
                 ? "Please sign in with your Jellyfin account to continue."
                 : "Please sign in to continue.");
         return StatusCode(401, new { code = "google_required", message = msg });
-    }
-
-    internal static bool IsExternalUserProfile(StreamFlixProfileConfig? profile)
-    {
-        if (profile == null || StreamFlixStartupTask.IsOwnerProfile(profile))
-        {
-            return false;
-        }
-
-        return profile.HideFromHouseholdPicker || profile.AutoProvisionedFromJellyfinLogin;
     }
 
     private async Task<CallerContext> GetCallerAsync(PluginConfiguration config)
@@ -656,10 +767,18 @@ public partial class StreamFlixController : ControllerBase
             var info = await _authContext.GetAuthorizationInfo(HttpContext).ConfigureAwait(false);
             if (info != null && info.IsAuthenticated && (info.IsApiKey || !StreamFlixStartupTask.IsUserDisabledCompat(info.User)))
             {
-                var isOrphanGuestDevice = !info.IsApiKey
-                    && session == null
+                var isGuestDeviceToken = !info.IsApiKey
                     && !string.IsNullOrEmpty(info.DeviceId)
                     && info.DeviceId.StartsWith("streamflix-guest-", StringComparison.OrdinalIgnoreCase);
+                var isMismatchedGuestSession = isGuestDeviceToken
+                    && session != null
+                    && string.Equals(session.AuthKind, StreamFlixSessionService.AuthKindGuestPass, StringComparison.Ordinal)
+                    && (!string.IsNullOrEmpty(session.GuestPassId)
+                        && !info.DeviceId!.StartsWith($"streamflix-guest-{session.GuestPassId}-", StringComparison.OrdinalIgnoreCase));
+                var isOrphanGuestDevice = isGuestDeviceToken
+                    && (session == null
+                        || !string.Equals(session.AuthKind, StreamFlixSessionService.AuthKindGuestPass, StringComparison.Ordinal)
+                        || isMismatchedGuestSession);
                 if (isOrphanGuestDevice)
                 {
                     if (!string.IsNullOrWhiteSpace(info.Token))
@@ -812,7 +931,7 @@ public partial class StreamFlixController : ControllerBase
             guestPassManagerProfileIds = hasAccess && effectiveAdmin ? (config.GuestPassManagerProfileIds ?? new List<string>()).ToList() : new List<string>(),
             enableWatchTogether = config.EnableWatchTogether,
             enableLiveTv = config.EnableLiveTv,
-            hasAnyAdultPin = hasAccess && !isGuestPass && (config.Profiles ?? new List<StreamFlixProfileConfig>()).Any(p => !p.IsKids && !string.IsNullOrWhiteSpace(p.PinCode)),
+            hasAnyAdultPin = hasAccess && !isGuestPass && (config.Profiles ?? new List<StreamFlixProfileConfig>()).Any(p => !p.IsKids && StreamFlixSessionService.IsConfiguredPin(p.PinCode)),
             isGuestPass,
             guestPassLabel = activeGuestPass?.Label,
             guestPassExpiresAt = activeGuestPass?.ExpiresAtUtc ?? caller.Session?.ExpiresAt.ToString("O"),
@@ -841,10 +960,23 @@ public partial class StreamFlixController : ControllerBase
             heroContentType = NormalizeHeroContentType(config.HeroContentType),
             heroLibraryIds = heroLibrariesSnapshot,
             enableHeroTrailerPreview = config.EnableHeroTrailerPreview,
+            heroTrailerPreviewSeconds = Math.Clamp(config.HeroTrailerPreviewSeconds <= 0 ? 6 : config.HeroTrailerPreviewSeconds, 3, 30),
+            allowHeroTrailerAudio = config.AllowHeroTrailerAudio,
             enableRichDetailBadges = config.EnableRichDetailBadges,
             enableSkipIntro = config.EnableSkipIntro,
+            enableHoverVideoPreviews = config.EnableHoverVideoPreviews,
+            enableCommandPalette = config.EnableCommandPalette,
+            enableCollectionShowcase = config.EnableCollectionShowcase,
+            enableMyListTools = config.EnableMyListTools,
+            enablePlayerExtras = config.EnablePlayerExtras,
+            allowAutoSkipSegments = config.AllowAutoSkipSegments,
+            enablePlayerChapterStrip = config.EnablePlayerChapterStrip,
+            enableSeerrReadyBadge = config.EnableSeerrReadyBadge,
+            enableCustomClientApi = config.EnableCustomClientApi,
             visualPreset = NormalizeVisualPreset(config.VisualPreset),
             cardDensity = NormalizeCardDensity(config.CardDensity),
+            uiScale = NormalizeUiScale(config.UiScale),
+            uiLanguage = NormalizeUiLanguage(config.UiLanguage),
             homeRowOrder = NormalizeHomeRowIds(config.HomeRowOrder),
             homeHiddenRows = NormalizeHomeRowIds(config.HomeHiddenRows),
             showLibrariesInNav = config.ShowLibrariesInNav,
@@ -882,6 +1014,67 @@ public partial class StreamFlixController : ControllerBase
         };
     }
 
+    internal static string NormalizeUiScale(string? raw)
+    {
+        var clean = (raw ?? string.Empty).Trim().ToLowerInvariant();
+        return clean == "large" ? "large" : "standard";
+    }
+
+    internal static string NormalizeUiLanguage(string? raw)
+    {
+        var clean = (raw ?? string.Empty).Trim().ToLowerInvariant();
+        if (clean.Length == 0 || clean == "auto")
+        {
+            return "auto";
+        }
+
+        var primary = clean.Split('-', '_')[0];
+        return primary switch
+        {
+            "en" => "en",
+            "es" => "es",
+            "fr" => "fr",
+            "de" => "de",
+            "pt" => "pt",
+            "it" => "it",
+            "nl" => "nl",
+            "pl" => "pl",
+            "ru" => "ru",
+            "tr" => "tr",
+            "ja" => "ja",
+            "ko" => "ko",
+            "zh" => "zh",
+            "ar" => "ar",
+            _ => "auto",
+        };
+    }
+
+    internal static string NormalizeAutoSkipIntroMode(string? raw)
+    {
+        var clean = (raw ?? string.Empty).Trim().ToLowerInvariant();
+        return clean switch
+        {
+            "intro" => "intro",
+            "intro_recap" => "intro_recap",
+            _ => "off",
+        };
+    }
+
+    internal static List<string> NormalizeClientAllowedOrigins(IEnumerable<string?>? raw)
+    {
+        if (raw == null)
+        {
+            return new List<string>();
+        }
+
+        return raw
+            .Select(StreamFlixSameOriginGuardAttribute.NormalizeOriginEntry)
+            .Where(o => !string.IsNullOrEmpty(o))
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Take(32)
+            .ToList();
+    }
+
     internal static List<string> NormalizeNavHiddenBuiltIns(IEnumerable<string?>? raw)
     {
         if (raw == null)
@@ -915,10 +1108,16 @@ public partial class StreamFlixController : ControllerBase
 
         var allowedRowIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
+            "mymedia",
             "resume",
             "nextup",
+            "latestmedia",
             "livetv",
+            "resumeaudio",
+            "resumebook",
+            "activerecordings",
             "personal",
+            "because",
             "top10",
             "mylist",
             "acclaimed",
@@ -935,10 +1134,159 @@ public partial class StreamFlixController : ControllerBase
             .ToList();
     }
 
+    internal static bool HasSameUrlOrigin(string? urlA, string? urlB)
+    {
+        if (!Uri.TryCreate((urlA ?? string.Empty).Trim(), UriKind.Absolute, out var a)
+            || !Uri.TryCreate((urlB ?? string.Empty).Trim(), UriKind.Absolute, out var b))
+        {
+            return false;
+        }
+
+        return string.Equals(a.Scheme, b.Scheme, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(a.DnsSafeHost, b.DnsSafeHost, StringComparison.OrdinalIgnoreCase)
+            && a.Port == b.Port;
+    }
+
+    /// <summary>SEC-04: true when a URL-bound secret must not follow the URL (any origin change, incl. empty ↔ non-empty).</summary>
+    internal static bool IsUrlOriginChange(string? previousUrl, string? nextUrl) =>
+        !string.Equals((previousUrl ?? string.Empty).Trim(), (nextUrl ?? string.Empty).Trim(), StringComparison.OrdinalIgnoreCase)
+        && !HasSameUrlOrigin(previousUrl, nextUrl);
+
+    /// <summary>
+    /// SEC-04: resolves a stored secret bound to a URL (OIDC client secret, Seerr API key). An explicitly supplied
+    /// secret (non-empty, not <c>__KEEP__</c>) wins; otherwise the stored secret is dropped on any origin change.
+    /// </summary>
+    internal static string ResolveUrlBoundSecret(string? storedSecret, string? suppliedSecret, bool clear, string? previousUrl, string? nextUrl)
+    {
+        var supplied = (suppliedSecret ?? string.Empty).Trim();
+        if (clear)
+        {
+            return string.Empty;
+        }
+
+        if (supplied.Length > 0 && !string.Equals(supplied, "__KEEP__", StringComparison.Ordinal))
+        {
+            return supplied;
+        }
+
+        return IsUrlOriginChange(previousUrl, nextUrl) ? string.Empty : storedSecret ?? string.Empty;
+    }
+
+    internal const string HostCookiePrefix = "__Host-";
+
+    internal static string StripHostCookiePrefix(string? cookieName)
+    {
+        var name = cookieName ?? string.Empty;
+        return name.StartsWith(HostCookiePrefix, StringComparison.Ordinal) ? name.Substring(HostCookiePrefix.Length) : name;
+    }
+
+    internal static string ResolveHandoffCookieName(string? baseName, bool isHttps)
+    {
+        var name = StripHostCookiePrefix(baseName);
+        return isHttps && name.Length > 0 ? HostCookiePrefix + name : name;
+    }
+
+    internal static CookieOptions BuildHandoffCookieOptions(string scopedPath, bool isHttps, TimeSpan? maxAge = null)
+    {
+        // RFC 6265bis: __Host- cookies require Secure, Path="/", and no Domain attribute.
+        return new CookieOptions
+        {
+            HttpOnly = true,
+            SameSite = SameSiteMode.Lax,
+            Secure = isHttps,
+            Path = isHttps ? "/" : scopedPath,
+            MaxAge = maxAge,
+            IsEssential = true,
+        };
+    }
+
+    private bool HasAnyHandoffCookie(string baseName)
+    {
+        var name = StripHostCookiePrefix(baseName);
+        return name.Length > 0
+            && (Request.Cookies.ContainsKey(HostCookiePrefix + name) || Request.Cookies.ContainsKey(name));
+    }
+
+    // Over HTTPS only the origin-bound __Host- cookie is accepted; unprefixed cookies may be injected by sibling subdomains or plain-HTTP origins.
+    internal string? ReadHandoffCookie(string baseName)
+    {
+        var name = ResolveHandoffCookieName(baseName, IsEffectiveHttps());
+        return name.Length > 0 && Request.Cookies.TryGetValue(name, out var value) ? value : null;
+    }
+
+    internal void AppendHandoffCookie(string baseName, string value, string scopedSubPath, TimeSpan maxAge)
+    {
+        var isHttps = IsEffectiveHttps();
+        var name = StripHostCookiePrefix(baseName);
+        var scopedPath = GetScopedCookiePath(scopedSubPath);
+        if (Request.Cookies.ContainsKey(name))
+        {
+            // Retire shadowing legacy variants without emitting a deletion for the cookie being written.
+            DeleteUnprefixedCookie(name, scopedPath, isHttps, includeScopedPath: isHttps);
+        }
+
+        Response.Cookies.Append(ResolveHandoffCookieName(name, isHttps), value, BuildHandoffCookieOptions(scopedPath, isHttps, maxAge));
+    }
+
+    internal void DeleteHandoffCookie(string baseName, string scopedSubPath)
+    {
+        var name = StripHostCookiePrefix(baseName);
+        if (name.Length == 0)
+        {
+            return;
+        }
+
+        var isHttps = IsEffectiveHttps();
+        var scopedPath = GetScopedCookiePath(scopedSubPath);
+        if (isHttps)
+        {
+            Response.Cookies.Delete(HostCookiePrefix + name, BuildHandoffCookieOptions(scopedPath, isHttps: true));
+        }
+
+        DeleteUnprefixedCookie(name, scopedPath, isHttps, includeScopedPath: true);
+    }
+
+    private void DeleteUnprefixedCookie(string name, string scopedPath, bool secure, bool includeScopedPath)
+    {
+        // ResponseCookies.Delete drops earlier Set-Cookie entries for the same name whose path contains the given path,
+        // so the broader base path must be deleted before the scoped path.
+        var rootPath = GetCookieBasePath();
+        if (!string.Equals(rootPath, scopedPath, StringComparison.Ordinal))
+        {
+            Response.Cookies.Delete(name, LegacyOptions(rootPath));
+        }
+
+        if (includeScopedPath)
+        {
+            Response.Cookies.Delete(name, LegacyOptions(scopedPath));
+        }
+
+        CookieOptions LegacyOptions(string path) => new()
+        {
+            HttpOnly = true,
+            SameSite = SameSiteMode.Lax,
+            Secure = secure,
+            Path = path,
+            IsEssential = true,
+        };
+    }
+
     private void SetNoStoreSecurityHeaders()
     {
-        Response.Headers["Cache-Control"] = "no-store";
+        Response.Headers["Cache-Control"] = "no-store, max-age=0";
+        Response.Headers["Pragma"] = "no-cache";
         Response.Headers["X-Content-Type-Options"] = "nosniff";
+        Response.Headers["Referrer-Policy"] = "no-referrer";
+        Response.Headers["X-Frame-Options"] = "SAMEORIGIN";
+        Response.Headers.TryAdd("Cross-Origin-Resource-Policy", "same-origin");
+        Response.Headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=(), payment=()";
+    }
+
+    private void SetStrictAuthHtmlHeaders()
+    {
+        SetNoStoreSecurityHeaders();
+        Response.Headers["X-Frame-Options"] = "DENY";
+        Response.Headers["Content-Security-Policy"] = "frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'";
     }
 
     private static object BuildAdminConfigResponse(PluginConfiguration config)
@@ -969,10 +1317,14 @@ public partial class StreamFlixController : ControllerBase
             heroContentType = NormalizeHeroContentType(config.HeroContentType),
             heroLibraryIds = (config.HeroLibraryIds ?? new List<string>()).ToList(),
             enableHeroTrailerPreview = config.EnableHeroTrailerPreview,
+            heroTrailerPreviewSeconds = Math.Clamp(config.HeroTrailerPreviewSeconds <= 0 ? 6 : config.HeroTrailerPreviewSeconds, 3, 30),
+            allowHeroTrailerAudio = config.AllowHeroTrailerAudio,
             enableRichDetailBadges = config.EnableRichDetailBadges,
             enableSkipIntro = config.EnableSkipIntro,
             visualPreset = NormalizeVisualPreset(config.VisualPreset),
             cardDensity = NormalizeCardDensity(config.CardDensity),
+            uiScale = NormalizeUiScale(config.UiScale),
+            uiLanguage = NormalizeUiLanguage(config.UiLanguage),
             homeRowOrder = NormalizeHomeRowIds(config.HomeRowOrder),
             homeHiddenRows = NormalizeHomeRowIds(config.HomeHiddenRows),
             showLibrariesInNav = config.ShowLibrariesInNav,
@@ -994,21 +1346,63 @@ public partial class StreamFlixController : ControllerBase
             hasSeerrApiKey = !string.IsNullOrWhiteSpace(config.SeerrApiKey),
             seerrAllowKids = config.SeerrAllowKids,
             seerrAllowGuests = config.SeerrAllowGuests,
+            allowSelfSignedSeerrCerts = config.AllowSelfSignedSeerrCerts,
+            enableHoverVideoPreviews = config.EnableHoverVideoPreviews,
+            enableCommandPalette = config.EnableCommandPalette,
+            enableCollectionShowcase = config.EnableCollectionShowcase,
+            enableMyListTools = config.EnableMyListTools,
+            enablePlayerExtras = config.EnablePlayerExtras,
+            allowAutoSkipSegments = config.AllowAutoSkipSegments,
+            enablePlayerChapterStrip = config.EnablePlayerChapterStrip,
+            enableSeerrReadyBadge = config.EnableSeerrReadyBadge,
+            dismissedWelcomeV1Banner = config.DismissedWelcomeV1Banner,
+            enableCustomClientApi = config.EnableCustomClientApi,
+            clientApiAllowAuth = config.ClientApiAllowAuth,
+            clientApiAllowDiscovery = config.ClientApiAllowDiscovery,
+            clientApiAllowSegments = config.ClientApiAllowSegments,
+            clientApiAllowProfileSync = config.ClientApiAllowProfileSync,
+            clientApiAllowWatchParty = config.ClientApiAllowWatchParty,
+            clientApiAllowSeerr = config.ClientApiAllowSeerr,
+            customClientAllowedOrigins = NormalizeClientAllowedOrigins(config.CustomClientAllowedOrigins),
+            setupWizardCompleted = config.SetupWizardCompleted,
         };
     }
 
-    private ActionResult ServeAsset((string Text, byte[] Bytes, string ETag) asset, string contentType)
+    private ActionResult ServeAsset(Plugin.EmbeddedAssetBundle asset, string contentType)
     {
         // Always use ETag revalidation ("no-cache") rather than long-lived immutable caching so disabling the plugin
         // in Jellyfin immediately causes browsers to revalidate and stop executing cached StreamFlix assets.
         Response.Headers["Cache-Control"] = "no-cache";
         Response.Headers["X-Content-Type-Options"] = "nosniff";
-        Response.Headers["ETag"] = asset.ETag;
+        Response.Headers["Vary"] = "Accept-Encoding";
+
+        var acceptEnc = Request.Headers["Accept-Encoding"].ToString();
+        var useBrotli = asset.BrotliBytes.Length > 0 && acceptEnc.Contains("br", StringComparison.OrdinalIgnoreCase);
+        var useGzip = !useBrotli && asset.GzipBytes.Length > 0 && acceptEnc.Contains("gzip", StringComparison.OrdinalIgnoreCase);
+        var baseTag = string.IsNullOrEmpty(asset.ETag) ? "\"sf-empty\"" : asset.ETag.Trim('"');
+        var variantEtag = useBrotli
+            ? $"\"{baseTag}-br\""
+            : (useGzip ? $"\"{baseTag}-gz\"" : $"\"{baseTag}\"");
+
+        Response.Headers["ETag"] = variantEtag;
 
         var ifNoneMatch = Request.Headers["If-None-Match"].ToString();
-        if (!string.IsNullOrEmpty(ifNoneMatch) && ifNoneMatch.Contains(asset.ETag, StringComparison.Ordinal))
+        if (!string.IsNullOrEmpty(ifNoneMatch)
+            && (ifNoneMatch.Contains(variantEtag, StringComparison.Ordinal) || ifNoneMatch.Contains($"\"{baseTag}\"", StringComparison.Ordinal)))
         {
             return StatusCode(StatusCodes.Status304NotModified);
+        }
+
+        if (useBrotli)
+        {
+            Response.Headers["Content-Encoding"] = "br";
+            return File(asset.BrotliBytes, contentType);
+        }
+
+        if (useGzip)
+        {
+            Response.Headers["Content-Encoding"] = "gzip";
+            return File(asset.GzipBytes, contentType);
         }
 
         return Content(asset.Text, contentType);

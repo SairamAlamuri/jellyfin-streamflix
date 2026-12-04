@@ -1,11 +1,15 @@
 using System;
 using System.Collections.Concurrent;
+using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.Http;
 using System.Net.Sockets;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using Jellyfin.Plugin.StreamFlix.Configuration;
 using Microsoft.AspNetCore.Http;
 
@@ -39,6 +43,12 @@ public static class StreamFlixSessionService
     private static readonly ConcurrentDictionary<string, PinAttemptState> PinTargetAttempts = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, PinAttemptState> LoginAttempts = new(StringComparer.OrdinalIgnoreCase);
     private static readonly ConcurrentDictionary<string, PinAttemptState> GuestAttempts = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly ConcurrentDictionary<string, RateWindowState> FlowRateWindows = new(StringComparer.OrdinalIgnoreCase);
+
+    private const int MaxAttemptMapEntries = 2048;
+    private const int MaxSignedTokenLength = 4096;
+    private const int MinSigningKeyBytes = 32;
+    private static readonly TimeSpan MaxAllowedTokenHorizon = TimeSpan.FromDays(366);
 
     private static readonly object KeyLock = new();
 
@@ -441,13 +451,15 @@ public static class StreamFlixSessionService
     public static T? VerifyShortLivedPayload<T>(PluginConfiguration config, string purpose, string? token)
         where T : class
     {
-        if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(config.SessionSigningKey))
+        if (string.IsNullOrWhiteSpace(token)
+            || token.Length > MaxSignedTokenLength
+            || string.IsNullOrWhiteSpace(config.SessionSigningKey))
         {
             return null;
         }
 
         var parts = token.Trim().Split('.');
-        if (parts.Length != 2)
+        if (parts.Length != 2 || parts[0].Length == 0 || parts[1].Length == 0)
         {
             return null;
         }
@@ -455,6 +467,11 @@ public static class StreamFlixSessionService
         try
         {
             var key = Convert.FromBase64String(config.SessionSigningKey);
+            if (key.Length < MinSigningKeyBytes)
+            {
+                return null;
+            }
+
             var expected = Sign(key, purpose + ":" + parts[0]);
             var provided = Base64UrlDecode(parts[1]);
             if (!CryptographicOperations.FixedTimeEquals(expected, provided))
@@ -484,13 +501,15 @@ public static class StreamFlixSessionService
     /// </summary>
     public static SessionInfo? Validate(PluginConfiguration config, string? token)
     {
-        if (string.IsNullOrWhiteSpace(token) || string.IsNullOrWhiteSpace(config.SessionSigningKey))
+        if (string.IsNullOrWhiteSpace(token)
+            || token.Length > MaxSignedTokenLength
+            || string.IsNullOrWhiteSpace(config.SessionSigningKey))
         {
             return null;
         }
 
         var parts = token.Trim().Split('.');
-        if (parts.Length != 2)
+        if (parts.Length != 2 || parts[0].Length == 0 || parts[1].Length == 0)
         {
             return null;
         }
@@ -498,6 +517,11 @@ public static class StreamFlixSessionService
         try
         {
             var key = Convert.FromBase64String(config.SessionSigningKey);
+            if (key.Length < MinSigningKeyBytes)
+            {
+                return null;
+            }
+
             var expected = Sign(key, parts[0]);
             var provided = Base64UrlDecode(parts[1]);
             if (!CryptographicOperations.FixedTimeEquals(expected, provided))
@@ -511,8 +535,9 @@ public static class StreamFlixSessionService
                 return null;
             }
 
+            var nowUtc = DateTimeOffset.UtcNow;
             var expires = DateTimeOffset.FromUnixTimeSeconds(payload.X);
-            if (expires <= DateTimeOffset.UtcNow)
+            if (expires <= nowUtc || expires > nowUtc.Add(MaxAllowedTokenHorizon))
             {
                 return null;
             }
@@ -520,7 +545,7 @@ public static class StreamFlixSessionService
             var kind = string.IsNullOrWhiteSpace(payload.K) ? AuthKindGoogle : payload.K;
             if (string.Equals(kind, AuthKindGoogle, StringComparison.Ordinal))
             {
-                if (string.IsNullOrWhiteSpace(payload.E) || !IsEmailApproved(config, payload.E))
+                if (!config.EnableGoogleSignIn || string.IsNullOrWhiteSpace(payload.E) || !IsEmailApproved(config, payload.E))
                 {
                     return null;
                 }
@@ -675,7 +700,37 @@ public static class StreamFlixSessionService
     /// for public/external connections (preventing header spoofing), and sub-keys on the rightmost external forwarded IP
     /// when Jellyfin sits behind a localhost, Docker bridge, or LAN reverse proxy.
     /// </summary>
+    /// <summary>
+    /// Normalizes a rate-limit IP key: maps IPv4-mapped IPv6 to IPv4, and aggregates global IPv6 addresses to their /64 prefix
+    /// so residential /64 address rotation cannot bypass brute-force or API rate limits.
+    /// </summary>
+    public static string NormalizeIpForRateLimitKey(IPAddress rawIp)
+    {
+        var ip = rawIp.IsIPv4MappedToIPv6 ? rawIp.MapToIPv4() : rawIp;
+        if (ip.AddressFamily == AddressFamily.InterNetworkV6 && !IPAddress.IsLoopback(ip))
+        {
+            var b = ip.GetAddressBytes();
+            if (b.Length == 16 && (b[0] & 0xe0) == 0x20) // Global unicast 2000::/3 -> mask to /64
+            {
+                for (var i = 8; i < 16; i++)
+                {
+                    b[i] = 0;
+                }
+
+                return new IPAddress(b) + "/64";
+            }
+        }
+
+        return ip.ToString();
+    }
+
     public static string GetRateLimitClientKey(HttpContext? httpContext)
+    {
+        var allowTailscale = Plugin.Instance?.Configuration?.TreatTailscaleAsLocalLan ?? true;
+        return GetRateLimitClientKey(httpContext, allowTailscale);
+    }
+
+    public static string GetRateLimitClientKey(HttpContext? httpContext, bool allowTailscaleCgnat)
     {
         var remoteIp = httpContext?.Connection?.RemoteIpAddress;
         if (remoteIp == null)
@@ -684,13 +739,35 @@ public static class StreamFlixSessionService
         }
 
         var normalizedRemote = remoteIp.IsIPv4MappedToIPv6 ? remoteIp.MapToIPv4() : remoteIp;
-        if (!IsPrivateOrLoopbackIp(normalizedRemote))
+        if (!IsPrivateOrLoopbackIp(normalizedRemote, allowTailscaleCgnat))
         {
-            return normalizedRemote.ToString();
+            return NormalizeIpForRateLimitKey(normalizedRemote);
         }
 
         var headers = httpContext!.Request.Headers;
-        foreach (var singleHeader in new[] { "CF-Connecting-IP", "True-Client-IP", "X-Real-IP" })
+        IPAddress? fallbackPrivate = null;
+        var xff = headers["X-Forwarded-For"].ToString();
+        if (!string.IsNullOrWhiteSpace(xff))
+        {
+            var parts = xff.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            for (var i = parts.Length - 1; i >= 0; i--)
+            {
+                if (!IPAddress.TryParse(StripOptionalPort(parts[i]), out var hopIp))
+                {
+                    continue;
+                }
+
+                var normHop = hopIp.IsIPv4MappedToIPv6 ? hopIp.MapToIPv4() : hopIp;
+                if (!IsPrivateOrLoopbackIp(normHop, allowTailscaleCgnat))
+                {
+                    return normalizedRemote + "|" + NormalizeIpForRateLimitKey(normHop);
+                }
+
+                fallbackPrivate ??= normHop;
+            }
+        }
+
+        foreach (var singleHeader in new[] { "X-Real-IP", "CF-Connecting-IP", "True-Client-IP" })
         {
             var raw = headers[singleHeader].ToString();
             if (string.IsNullOrWhiteSpace(raw))
@@ -702,15 +779,59 @@ public static class StreamFlixSessionService
             if (parts.Length > 0 && IPAddress.TryParse(StripOptionalPort(parts[^1]), out var fwdIp))
             {
                 var normFwd = fwdIp.IsIPv4MappedToIPv6 ? fwdIp.MapToIPv4() : fwdIp;
-                return normalizedRemote + "|" + normFwd;
+                return normalizedRemote + "|" + NormalizeIpForRateLimitKey(normFwd);
             }
         }
+
+        if (fallbackPrivate != null)
+        {
+            return normalizedRemote + "|" + NormalizeIpForRateLimitKey(fallbackPrivate);
+        }
+
+        return NormalizeIpForRateLimitKey(normalizedRemote);
+    }
+
+    /// <summary>
+    /// Returns true ONLY when the direct TCP peer is loopback, RFC 1918 LAN, RFC 4193 ULA, or CGNAT (when enabled),
+    /// ensuring public WAN connections cannot spoof <c>X-Forwarded-For</c>, <c>X-Real-IP</c>, <c>X-Forwarded-Host</c>, or <c>X-Forwarded-Prefix</c>.
+    /// Null <paramref name="remoteIp"/> (in-process synthetic contexts without a TCP socket) is permitted for local test harnesses.
+    /// </summary>
+    public static bool IsTrustedReverseProxyConnection(IPAddress? remoteIp, bool allowTailscaleCgnat = true)
+    {
+        if (remoteIp == null)
+        {
+            return true;
+        }
+
+        return IsPrivateOrLoopbackIp(remoteIp, allowTailscaleCgnat);
+    }
+
+    /// <summary>
+    /// Resolves the effective client IP string safely: returns the direct TCP socket IP when connecting from the public internet
+    /// (ignoring any spoofed forwarded headers), and extracts the rightmost untrusted forwarded IP when behind a local/Docker/LAN reverse proxy
+    /// (such as Nginx on <c>127.0.0.1</c> passing <c>X-Forwarded-For</c> or <c>X-Real-IP</c>).
+    /// </summary>
+    public static string GetTrustedClientIp(HttpContext? httpContext, bool allowTailscaleCgnat = true)
+    {
+        var remoteIp = httpContext?.Connection?.RemoteIpAddress;
+        if (remoteIp == null)
+        {
+            return "unknown";
+        }
+
+        var normalizedRemote = remoteIp.IsIPv4MappedToIPv6 ? remoteIp.MapToIPv4() : remoteIp;
+        if (!IsTrustedReverseProxyConnection(normalizedRemote, allowTailscaleCgnat))
+        {
+            return normalizedRemote.ToString();
+        }
+
+        var headers = httpContext!.Request.Headers;
+        IPAddress? fallbackNonLoopbackForwarded = null;
 
         var xff = headers["X-Forwarded-For"].ToString();
         if (!string.IsNullOrWhiteSpace(xff))
         {
             var parts = xff.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            IPAddress? fallbackPrivate = null;
             for (var i = parts.Length - 1; i >= 0; i--)
             {
                 if (!IPAddress.TryParse(StripOptionalPort(parts[i]), out var hopIp))
@@ -719,21 +840,244 @@ public static class StreamFlixSessionService
                 }
 
                 var normHop = hopIp.IsIPv4MappedToIPv6 ? hopIp.MapToIPv4() : hopIp;
-                if (!IsPrivateOrLoopbackIp(normHop))
+                if (!IsPrivateOrLoopbackIp(normHop, allowTailscaleCgnat))
                 {
-                    return normalizedRemote + "|" + normHop;
+                    return normHop.ToString();
                 }
 
-                fallbackPrivate ??= normHop;
-            }
-
-            if (fallbackPrivate != null)
-            {
-                return normalizedRemote + "|" + fallbackPrivate;
+                if (!IPAddress.IsLoopback(normHop))
+                {
+                    fallbackNonLoopbackForwarded ??= normHop;
+                }
             }
         }
 
+        foreach (var singleHeader in new[] { "X-Real-IP", "CF-Connecting-IP", "True-Client-IP", "X-Client-IP" })
+        {
+            var raw = headers[singleHeader].ToString();
+            if (string.IsNullOrWhiteSpace(raw))
+            {
+                continue;
+            }
+
+            var parts = raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            if (parts.Length > 0 && IPAddress.TryParse(StripOptionalPort(parts[^1]), out var fwdIp))
+            {
+                var normFwd = fwdIp.IsIPv4MappedToIPv6 ? fwdIp.MapToIPv4() : fwdIp;
+                if (!IsPrivateOrLoopbackIp(normFwd, allowTailscaleCgnat))
+                {
+                    return normFwd.ToString();
+                }
+
+                if (!IPAddress.IsLoopback(normFwd))
+                {
+                    fallbackNonLoopbackForwarded ??= normFwd;
+                }
+            }
+        }
+
+        var rfcForwarded = headers["Forwarded"].ToString();
+        if (!string.IsNullOrWhiteSpace(rfcForwarded))
+        {
+            var entries = rfcForwarded.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+            for (var i = entries.Length - 1; i >= 0; i--)
+            {
+                foreach (var param in entries[i].Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                {
+                    if (!param.StartsWith("for=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    var candidate = StripOptionalPort(param.Substring(4).Trim().Trim('"'));
+                    if (IPAddress.TryParse(candidate, out var rfcIp))
+                    {
+                        var normRfc = rfcIp.IsIPv4MappedToIPv6 ? rfcIp.MapToIPv4() : rfcIp;
+                        if (!IsPrivateOrLoopbackIp(normRfc, allowTailscaleCgnat))
+                        {
+                            return normRfc.ToString();
+                        }
+
+                        if (!IPAddress.IsLoopback(normRfc))
+                        {
+                            fallbackNonLoopbackForwarded ??= normRfc;
+                        }
+                    }
+                }
+            }
+        }
+
+        if (fallbackNonLoopbackForwarded != null)
+        {
+            return fallbackNonLoopbackForwarded.ToString();
+        }
+
         return normalizedRemote.ToString();
+    }
+
+    /// <summary>
+    /// Resolves a client IP that is safe to emit into Jellyfin's <c>fail2ban</c> log line:
+    /// honors <c>X-Forwarded-For</c> / <c>X-Real-IP</c> ONLY when the direct TCP socket comes from a trusted local/Docker/LAN proxy
+    /// (such as Nginx on <c>127.0.0.1</c>), ignores spoofed headers on direct public WAN connections, and strictly refuses to emit
+    /// loopback (<c>127.0.0.1</c> / <c>::1</c>) so <c>fail2ban</c> can never ban localhost/Nginx and take down web access.
+    /// </summary>
+    public static bool TryResolveFail2BanClientIp(HttpContext? httpContext, bool allowTailscaleCgnat, out string clientIp)
+    {
+        clientIp = string.Empty;
+        var resolved = GetTrustedClientIp(httpContext, allowTailscaleCgnat);
+        if (string.IsNullOrWhiteSpace(resolved)
+            || string.Equals(resolved, "unknown", StringComparison.OrdinalIgnoreCase)
+            || !IPAddress.TryParse(resolved, out var parsed))
+        {
+            return false;
+        }
+
+        var normalized = parsed.IsIPv4MappedToIPv6 ? parsed.MapToIPv4() : parsed;
+        if (IPAddress.IsLoopback(normalized)
+            || normalized.Equals(IPAddress.Any)
+            || normalized.Equals(IPAddress.IPv6Any))
+        {
+            return false;
+        }
+
+        clientIp = normalized.ToString();
+        return true;
+    }
+
+    /// <summary>
+    /// Blocks cloud-instance metadata services, link-local ranges, unspecified addresses, broadcast, and multicast targets
+    /// (<c>0.0.0.0/8</c>, <c>169.254.0.0/16</c>, <c>100.100.100.200</c>, <c>224.0.0.0/4</c>, <c>fe80::/10</c>, <c>fd00:ec2::254</c>, <c>ff00::/8</c>)
+    /// at the socket connection layer to prevent SSRF and DNS rebinding attacks.
+    /// </summary>
+    public static bool IsBlockedLinkLocalOrMetadataIp(IPAddress rawIp)
+    {
+        var ip = rawIp.IsIPv4MappedToIPv6 ? rawIp.MapToIPv4() : rawIp;
+        if (ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any) || ip.Equals(IPAddress.Broadcast))
+        {
+            return true;
+        }
+
+        if (ip.AddressFamily == AddressFamily.InterNetwork)
+        {
+            var b = ip.GetAddressBytes();
+            if (b[0] == 0
+                || (b[0] == 169 && b[1] == 254)
+                || (b[0] == 100 && b[1] == 100 && b[2] == 100 && b[3] == 200)
+                || (b[0] >= 224))
+            {
+                return true;
+            }
+        }
+        else if (ip.AddressFamily == AddressFamily.InterNetworkV6)
+        {
+            if (ip.IsIPv6LinkLocal || ip.IsIPv6Multicast)
+            {
+                return true;
+            }
+
+            var b = ip.GetAddressBytes();
+            if (b[0] == 0xfd && b[1] == 0x00 && b[2] == 0x0e && b[3] == 0xc2)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// DNS-rebinding-safe <see cref="SocketsHttpHandler.ConnectCallback"/> that validates every resolved IP against
+    /// <see cref="IsBlockedLinkLocalOrMetadataIp"/> immediately before opening the TCP socket.
+    /// </summary>
+    public static async ValueTask<Stream> ConnectSafeExternalSocketAsync(
+        SocketsHttpConnectionContext context,
+        CancellationToken cancellationToken)
+    {
+        var host = context.DnsEndPoint.Host;
+        var port = context.DnsEndPoint.Port;
+        IPAddress[] addresses;
+        if (IPAddress.TryParse(host, out var literal))
+        {
+            addresses = new[] { literal };
+        }
+        else
+        {
+            addresses = await Dns.GetHostAddressesAsync(host, cancellationToken).ConfigureAwait(false);
+        }
+
+        if (addresses.Length == 0)
+        {
+            throw new SocketException((int)SocketError.HostNotFound);
+        }
+
+        foreach (var raw in addresses)
+        {
+            if (IsBlockedLinkLocalOrMetadataIp(raw))
+            {
+                throw new InvalidOperationException("Outbound connection to link-local, multicast, or cloud metadata IP is blocked by StreamFlix SSRF policy.");
+            }
+        }
+
+        Exception? lastEx = null;
+        foreach (var raw in addresses.OrderBy(a => a.AddressFamily == AddressFamily.InterNetwork ? 0 : 1))
+        {
+            var ip = raw.IsIPv4MappedToIPv6 ? raw.MapToIPv4() : raw;
+            var socket = new Socket(ip.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
+            try
+            {
+                using var cts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                cts.CancelAfter(TimeSpan.FromSeconds(5));
+                await socket.ConnectAsync(new IPEndPoint(ip, port), cts.Token).ConfigureAwait(false);
+                return new NetworkStream(socket, ownsSocket: true);
+            }
+            catch (Exception ex)
+            {
+                socket.Dispose();
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+
+                lastEx = ex;
+            }
+        }
+
+        throw lastEx ?? new SocketException((int)SocketError.HostUnreachable);
+    }
+
+    /// <summary>
+    /// Exact structured log template emitted by Jellyfin's <c>SessionManager</c> on failed authentication
+    /// so standard Jellyfin <c>fail2ban</c> filters (<c>^.*Authentication request for .* has been denied \(IP: "&lt;ADDR&gt;"\)\.</c>)
+    /// match unapproved Google/OIDC accounts, failed logins, invalid Guest Passes, and failed PINs out of the box.
+    /// </summary>
+    public const string Fail2BanAuthDeniedLogTemplate = "Authentication request for {Name} has been denied (IP: {IP}).";
+
+    /// <summary>
+    /// Sanitizes an untrusted username/email before logging to prevent log-forging or <c>fail2ban</c> victim-IP framing attacks.
+    /// </summary>
+    public static string SanitizeFail2BanIdentity(string? rawIdentity, string fallback = "unknown")
+    {
+        if (string.IsNullOrWhiteSpace(rawIdentity))
+        {
+            return fallback;
+        }
+
+        var sb = new StringBuilder(Math.Min(96, rawIdentity.Length));
+        foreach (var ch in rawIdentity.Trim())
+        {
+            if (char.IsControl(ch) || ch is '"' or '\'' or '(' or ')' or '[' or ']' or '\\')
+            {
+                continue;
+            }
+
+            sb.Append(ch);
+            if (sb.Length >= 96)
+            {
+                break;
+            }
+        }
+
+        return sb.Length > 0 ? sb.ToString() : fallback;
     }
 
     public static bool IsPrivateOrLoopbackIp(IPAddress ip, bool allowTailscaleCgnat = true)
@@ -775,203 +1119,6 @@ public static class StreamFlixSessionService
     }
 
     /// <summary>
-    /// Exact Serilog message template matching upstream Jellyfin <c>SessionManager</c> authentication-denied logs
-    /// (<c>failregex = ^.*Authentication request for .* has been denied \(IP: "&lt;ADDR&gt;"\)\.</c>).
-    /// Note: Serilog automatically quotes scalar string arguments, producing <c>Authentication request for "..." has been denied (IP: "...").</c>.
-    /// </summary>
-    public const string Fail2BanAuthDeniedLogTemplate = "Authentication request for {Name} has been denied (IP: {IP}).";
-
-    /// <summary>
-    /// Sanitizes an untrusted username, email, or OIDC subject before logging it in a Fail2Ban-compatible message so an attacker
-    /// cannot inject newlines, quotes, or forged <c>(IP: "...")</c> tokens to frame an innocent IP address.
-    /// </summary>
-    public static string SanitizeFail2BanIdentity(string? rawIdentity, string fallback = "unknown")
-    {
-        if (string.IsNullOrWhiteSpace(rawIdentity))
-        {
-            return fallback;
-        }
-
-        var sb = new StringBuilder(Math.Min(rawIdentity.Length, 96));
-        foreach (var ch in rawIdentity.Trim())
-        {
-            if (sb.Length >= 96)
-            {
-                break;
-            }
-
-            if (char.IsControl(ch) || ch == '"' || ch == '\'' || ch == '\\' || ch == '(' || ch == ')' || ch == '[' || ch == ']')
-            {
-                continue;
-            }
-
-            sb.Append(ch);
-        }
-
-        var cleaned = sb.ToString().Trim();
-        return string.IsNullOrEmpty(cleaned) ? fallback : cleaned;
-    }
-
-    public static bool IsTrustedReverseProxyConnection(IPAddress? remoteIp, bool allowTailscaleCgnat = true)
-    {
-        if (remoteIp == null)
-        {
-            return false;
-        }
-
-        var normalized = remoteIp.IsIPv4MappedToIPv6 ? remoteIp.MapToIPv4() : remoteIp;
-        return IsPrivateOrLoopbackIp(normalized, allowTailscaleCgnat);
-    }
-
-    /// <summary>
-    /// Resolves the effective client IP string safely: returns the direct TCP socket IP when connecting from the public internet
-    /// (ignoring any spoofed forwarded headers), and extracts the rightmost untrusted forwarded IP when behind a trusted
-    /// local/Docker/LAN reverse proxy such as Nginx on <c>127.0.0.1</c> (<c>X-Forwarded-For</c>, <c>X-Real-IP</c>,
-    /// <c>CF-Connecting-IP</c>, <c>True-Client-IP</c>, <c>X-Client-IP</c>, or RFC 7239 <c>Forwarded</c>).
-    /// </summary>
-    public static string GetTrustedClientIp(HttpContext? httpContext, bool allowTailscaleCgnat = true)
-    {
-        var remoteIp = httpContext?.Connection?.RemoteIpAddress;
-        if (remoteIp == null)
-        {
-            return "unknown";
-        }
-
-        var normalizedRemote = remoteIp.IsIPv4MappedToIPv6 ? remoteIp.MapToIPv4() : remoteIp;
-        if (!IsTrustedReverseProxyConnection(normalizedRemote, allowTailscaleCgnat))
-        {
-            return normalizedRemote.ToString();
-        }
-
-        var headers = httpContext!.Request.Headers;
-        IPAddress? fallbackForwarded = null;
-
-        // 1. Check X-Forwarded-For first (rightmost non-private hop appended by Nginx $proxy_add_x_forwarded_for)
-        var xff = headers["X-Forwarded-For"].ToString();
-        if (!string.IsNullOrWhiteSpace(xff))
-        {
-            var parts = xff.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            for (var i = parts.Length - 1; i >= 0; i--)
-            {
-                if (!IPAddress.TryParse(StripOptionalPort(parts[i]), out var hopIp))
-                {
-                    continue;
-                }
-
-                var normHop = hopIp.IsIPv4MappedToIPv6 ? hopIp.MapToIPv4() : hopIp;
-                if (!IsPrivateOrLoopbackIp(normHop, allowTailscaleCgnat))
-                {
-                    return normHop.ToString();
-                }
-
-                if (!IPAddress.IsLoopback(normHop))
-                {
-                    fallbackForwarded ??= normHop;
-                }
-            }
-        }
-
-        // 2. Check single-IP proxy headers (Nginx proxy_set_header X-Real-IP $remote_addr, Cloudflare CF-Connecting-IP, etc.)
-        foreach (var singleHeader in new[] { "CF-Connecting-IP", "True-Client-IP", "X-Real-IP", "X-Client-IP" })
-        {
-            var raw = headers[singleHeader].ToString();
-            if (string.IsNullOrWhiteSpace(raw))
-            {
-                continue;
-            }
-
-            var parts = raw.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            for (var i = parts.Length - 1; i >= 0; i--)
-            {
-                if (!IPAddress.TryParse(StripOptionalPort(parts[i]), out var fwdIp))
-                {
-                    continue;
-                }
-
-                var normFwd = fwdIp.IsIPv4MappedToIPv6 ? fwdIp.MapToIPv4() : fwdIp;
-                if (!IsPrivateOrLoopbackIp(normFwd, allowTailscaleCgnat))
-                {
-                    return normFwd.ToString();
-                }
-
-                if (!IPAddress.IsLoopback(normFwd))
-                {
-                    fallbackForwarded ??= normFwd;
-                }
-            }
-        }
-
-        // 3. Check RFC 7239 Forwarded: for=...
-        var rfcForwarded = headers["Forwarded"].ToString();
-        if (!string.IsNullOrWhiteSpace(rfcForwarded))
-        {
-            var entries = rfcForwarded.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-            for (var i = entries.Length - 1; i >= 0; i--)
-            {
-                foreach (var param in entries[i].Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                {
-                    if (!param.StartsWith("for=", StringComparison.OrdinalIgnoreCase))
-                    {
-                        continue;
-                    }
-
-                    var rawVal = param.Substring(4).Trim().Trim('"');
-                    if (!IPAddress.TryParse(StripOptionalPort(rawVal), out var fwdIp))
-                    {
-                        continue;
-                    }
-
-                    var normFwd = fwdIp.IsIPv4MappedToIPv6 ? fwdIp.MapToIPv4() : fwdIp;
-                    if (!IsPrivateOrLoopbackIp(normFwd, allowTailscaleCgnat))
-                    {
-                        return normFwd.ToString();
-                    }
-
-                    if (!IPAddress.IsLoopback(normFwd))
-                    {
-                        fallbackForwarded ??= normFwd;
-                    }
-                }
-            }
-        }
-
-        if (fallbackForwarded != null)
-        {
-            return fallbackForwarded.ToString();
-        }
-
-        return normalizedRemote.ToString();
-    }
-
-    /// <summary>
-    /// Resolves a client IP that is safe to emit into a Fail2Ban-monitored <c>Authentication request ... has been denied</c> log line.
-    /// Strictly refuses to return loopback (<c>127.0.0.1</c> / <c>::1</c>) or unspecified (<c>0.0.0.0</c> / <c>::</c>) addresses so
-    /// Fail2Ban can NEVER ban localhost / local Nginx and take down all web access if proxy headers were omitted.
-    /// </summary>
-    public static bool TryResolveFail2BanClientIp(HttpContext? httpContext, bool allowTailscaleCgnat, out string clientIp)
-    {
-        clientIp = string.Empty;
-        var candidate = GetTrustedClientIp(httpContext, allowTailscaleCgnat);
-        if (string.IsNullOrWhiteSpace(candidate)
-            || string.Equals(candidate, "unknown", StringComparison.OrdinalIgnoreCase)
-            || !IPAddress.TryParse(candidate, out var parsed))
-        {
-            return false;
-        }
-
-        var norm = parsed.IsIPv4MappedToIPv6 ? parsed.MapToIPv4() : parsed;
-        if (IPAddress.IsLoopback(norm)
-            || norm.Equals(IPAddress.Any)
-            || norm.Equals(IPAddress.IPv6Any))
-        {
-            return false;
-        }
-
-        clientIp = norm.ToString();
-        return true;
-    }
-
-    /// <summary>
     /// Masks an email for display to users who are not signed in as it, e.g. <c>u•••r@example.com</c>.
     /// </summary>
     public static string MaskEmail(string? email)
@@ -997,14 +1144,192 @@ public static class StreamFlixSessionService
             : local[0] + "•••" + local[^1] + domain;
     }
 
+    public const string HashedPinPrefix = "sfpin$v1$";
+    private const int PinPbkdf2Iterations = 100_000;
+    private const int PinSaltBytes = 16;
+    private const int PinHashBytes = 32;
+
     /// <summary>
-    /// Compares two PIN strings in constant time without leaking PIN length (4-8 digits).
+    /// Returns true when <paramref name="raw"/> is a valid salted PBKDF2-SHA256 PIN hash (<c>sfpin$v1$&lt;saltB64&gt;$&lt;hashB64&gt;$&lt;len&gt;</c>).
+    /// </summary>
+    public static bool IsHashedPin(string? raw) =>
+        TryParseHashedPin(raw, out _, out _, out _);
+
+    /// <summary>
+    /// Returns true when <paramref name="raw"/> is a legacy 4-to-8 ASCII digit plaintext PIN.
+    /// </summary>
+    public static bool IsPlaintextPin(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return false;
+        }
+
+        var s = raw.Trim();
+        if (s.Length < 4 || s.Length > 8)
+        {
+            return false;
+        }
+
+        for (var i = 0; i < s.Length; i++)
+        {
+            if (s[i] < '0' || s[i] > '9')
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /// <summary>
+    /// Returns true when a profile has either a valid PBKDF2 PIN hash or a legacy 4-to-8 digit PIN configured.
+    /// </summary>
+    public static bool IsConfiguredPin(string? raw) =>
+        IsHashedPin(raw) || IsPlaintextPin(raw);
+
+    /// <summary>
+    /// Returns the configured PIN digit length (<c>4</c>–<c>8</c>) for UI auto-submit without exposing any PIN digits.
+    /// </summary>
+    public static int GetConfiguredPinLength(string? raw)
+    {
+        if (TryParseHashedPin(raw, out _, out _, out var digitLen))
+        {
+            return digitLen;
+        }
+
+        return IsPlaintextPin(raw) ? raw!.Trim().Length : 0;
+    }
+
+    /// <summary>
+    /// Hashes a 4-to-8 digit profile PIN with a unique 128-bit CSPRNG salt and 100,000 PBKDF2-SHA256 iterations.
+    /// </summary>
+    public static string HashPin(string plainPin)
+    {
+        if (string.IsNullOrWhiteSpace(plainPin))
+        {
+            throw new ArgumentException("PIN cannot be empty.", nameof(plainPin));
+        }
+
+        var trimmed = plainPin.Trim();
+        if (IsHashedPin(trimmed))
+        {
+            return trimmed;
+        }
+
+        if (!IsPlaintextPin(trimmed))
+        {
+            throw new ArgumentException("PIN must be 4 to 8 ASCII digits.", nameof(plainPin));
+        }
+
+        var salt = RandomNumberGenerator.GetBytes(PinSaltBytes);
+        var hash = Rfc2898DeriveBytes.Pbkdf2(
+            Encoding.UTF8.GetBytes(trimmed),
+            salt,
+            PinPbkdf2Iterations,
+            HashAlgorithmName.SHA256,
+            PinHashBytes);
+        return $"{HashedPinPrefix}{Convert.ToBase64String(salt)}${Convert.ToBase64String(hash)}${trimmed.Length}";
+    }
+
+    /// <summary>
+    /// Verifies a candidate PIN against a stored PBKDF2 hash (or legacy plaintext PIN) in constant time.
+    /// </summary>
+    public static bool VerifyPin(string? storedPinOrHash, string? suppliedPin)
+    {
+        if (string.IsNullOrWhiteSpace(storedPinOrHash) || string.IsNullOrWhiteSpace(suppliedPin))
+        {
+            return false;
+        }
+
+        var cleanSupplied = suppliedPin.Trim();
+        if (cleanSupplied.Length > 16 || !IsPlaintextPin(cleanSupplied))
+        {
+            return false;
+        }
+
+        if (TryParseHashedPin(storedPinOrHash, out var salt, out var expectedHash, out _))
+        {
+            var derived = Rfc2898DeriveBytes.Pbkdf2(
+                Encoding.UTF8.GetBytes(cleanSupplied),
+                salt,
+                PinPbkdf2Iterations,
+                HashAlgorithmName.SHA256,
+                expectedHash.Length);
+            return CryptographicOperations.FixedTimeEquals(expectedHash, derived);
+        }
+
+        if (!IsPlaintextPin(storedPinOrHash))
+        {
+            return false;
+        }
+
+        var expectedPlainHash = SHA256.HashData(Encoding.UTF8.GetBytes(storedPinOrHash.Trim()));
+        var suppliedPlainHash = SHA256.HashData(Encoding.UTF8.GetBytes(cleanSupplied));
+        return CryptographicOperations.FixedTimeEquals(expectedPlainHash, suppliedPlainHash);
+    }
+
+    /// <summary>
+    /// Compares a stored PIN/hash and supplied PIN in constant time without leaking PIN digits.
     /// </summary>
     public static bool ConstantTimePinEquals(string expectedPin, string suppliedPin)
     {
-        var expectedHash = SHA256.HashData(Encoding.UTF8.GetBytes(expectedPin.Trim()));
-        var suppliedHash = SHA256.HashData(Encoding.UTF8.GetBytes(suppliedPin.Trim()));
+        if (IsHashedPin(expectedPin))
+        {
+            return VerifyPin(expectedPin, suppliedPin);
+        }
+
+        var expectedHash = SHA256.HashData(Encoding.UTF8.GetBytes((expectedPin ?? string.Empty).Trim()));
+        var suppliedHash = SHA256.HashData(Encoding.UTF8.GetBytes((suppliedPin ?? string.Empty).Trim()));
         return CryptographicOperations.FixedTimeEquals(expectedHash, suppliedHash);
+    }
+
+    private static bool TryParseHashedPin(string? raw, out byte[] salt, out byte[] hash, out int digitLen)
+    {
+        salt = Array.Empty<byte>();
+        hash = Array.Empty<byte>();
+        digitLen = 0;
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return false;
+        }
+
+        var trimmed = raw.Trim();
+        if (!trimmed.StartsWith(HashedPinPrefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var parts = trimmed.Split('$');
+        // Format: sfpin $ v1 $ <saltB64> $ <hashB64> $ <digitLen>
+        if (parts.Length != 5
+            || !string.Equals(parts[0], "sfpin", StringComparison.Ordinal)
+            || !string.Equals(parts[1], "v1", StringComparison.Ordinal)
+            || !int.TryParse(parts[4], out var parsedLen)
+            || parsedLen < 4
+            || parsedLen > 8)
+        {
+            return false;
+        }
+
+        try
+        {
+            var sBytes = Convert.FromBase64String(parts[2]);
+            var hBytes = Convert.FromBase64String(parts[3]);
+            if (sBytes.Length < 12 || sBytes.Length > 64 || hBytes.Length != PinHashBytes)
+            {
+                return false;
+            }
+
+            salt = sBytes;
+            hash = hBytes;
+            digitLen = parsedLen;
+            return true;
+        }
+        catch (FormatException)
+        {
+            return false;
+        }
     }
 
     public static bool IsPinLockedOut(string key, out TimeSpan retryAfter) =>
@@ -1042,6 +1367,45 @@ public static class StreamFlixSessionService
 
     public static void ResetGuestFailures(string key) =>
         GuestAttempts.TryRemove(key, out _);
+
+    public static bool TryConsumeRateWindow(string key, int maxRequests, TimeSpan window, out TimeSpan retryAfter)
+    {
+        retryAfter = TimeSpan.Zero;
+        var now = DateTimeOffset.UtcNow;
+        if (FlowRateWindows.Count >= 256)
+        {
+            foreach (var kvp in FlowRateWindows)
+            {
+                if (kvp.Value.WindowReset <= now)
+                {
+                    FlowRateWindows.TryRemove(kvp.Key, out _);
+                }
+            }
+
+            if (FlowRateWindows.Count >= MaxAttemptMapEntries)
+            {
+                foreach (var oldKey in FlowRateWindows.OrderBy(k => k.Value.WindowReset).Take(512).Select(k => k.Key).ToList())
+                {
+                    FlowRateWindows.TryRemove(oldKey, out _);
+                }
+            }
+        }
+
+        var updated = FlowRateWindows.AddOrUpdate(
+            key,
+            _ => new RateWindowState(1, now.Add(window)),
+            (_, existing) => existing.WindowReset <= now
+                ? new RateWindowState(1, now.Add(window))
+                : new RateWindowState(existing.Count + 1, existing.WindowReset));
+
+        if (updated.Count > maxRequests)
+        {
+            retryAfter = updated.WindowReset > now ? (updated.WindowReset - now) : TimeSpan.FromSeconds(5);
+            return false;
+        }
+
+        return true;
+    }
 
     private static bool IsAttemptLockedOut(ConcurrentDictionary<string, PinAttemptState> map, string key, out TimeSpan retryAfter)
     {
@@ -1098,6 +1462,15 @@ public static class StreamFlixSessionService
                 map.TryRemove(kvp.Key, out _);
             }
         }
+
+        if (map.Count >= MaxAttemptMapEntries)
+        {
+            var excess = (map.Count - MaxAttemptMapEntries) + 256;
+            foreach (var oldKey in map.OrderBy(k => k.Value.UpdatedAt).Take(excess).Select(k => k.Key).ToList())
+            {
+                map.TryRemove(oldKey, out _);
+            }
+        }
     }
 
     private static string StripOptionalPort(string raw)
@@ -1131,9 +1504,27 @@ public static class StreamFlixSessionService
     {
         lock (KeyLock)
         {
-            if (string.IsNullOrWhiteSpace(config.SessionSigningKey))
+            byte[]? decoded = null;
+            if (!string.IsNullOrWhiteSpace(config.SessionSigningKey))
             {
-                config.SessionSigningKey = Convert.ToBase64String(RandomNumberGenerator.GetBytes(32));
+                try
+                {
+                    var candidate = Convert.FromBase64String(config.SessionSigningKey);
+                    if (candidate.Length >= MinSigningKeyBytes)
+                    {
+                        decoded = candidate;
+                    }
+                }
+                catch (FormatException)
+                {
+                    decoded = null;
+                }
+            }
+
+            if (decoded == null)
+            {
+                decoded = RandomNumberGenerator.GetBytes(32);
+                config.SessionSigningKey = Convert.ToBase64String(decoded);
                 if (config.SessionVersion <= 0)
                 {
                     config.SessionVersion = 1;
@@ -1142,7 +1533,7 @@ public static class StreamFlixSessionService
                 Plugin.Instance?.SaveConfiguration();
             }
 
-            return Convert.FromBase64String(config.SessionSigningKey);
+            return decoded;
         }
     }
 
@@ -1170,6 +1561,8 @@ public static class StreamFlixSessionService
     }
 
     private sealed record PinAttemptState(int Failures, DateTimeOffset LockedUntil, DateTimeOffset UpdatedAt);
+
+    private sealed record RateWindowState(int Count, DateTimeOffset WindowReset);
 
     private sealed class SessionPayload
     {

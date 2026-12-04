@@ -615,9 +615,537 @@ public class StreamFlixCoreTests
     }
 
     [Fact]
-    public void Fail2BanNginxTrustedProxy_LoopbackSuppression_AndExternalHouseholdIsolation_Enforced()
+    public void TvPairService_BeginApproveAndOneTimePollClaim_WorksEndToEnd()
     {
-        // 1. Fail2Ban log template parity & log-injection sanitization
+        var started = StreamFlixTvPairService.BeginPair("https://cinema.example.com");
+        Assert.Equal(7, started.Code.Length);
+        Assert.Contains("-", started.Code);
+        Assert.Contains("<svg", started.QrSvg);
+        Assert.True(StreamFlixTvPairService.IsCodePending(started.Code, out var formatted));
+        Assert.Equal(started.Code, formatted);
+
+        var pendingPoll = StreamFlixTvPairService.PollPair(started.PairId, started.PollSecret);
+        Assert.Equal("pending", pendingPoll.Status);
+
+        // Wrong secret must be rejected without consuming the pending code
+        var badSecretPoll = StreamFlixTvPairService.PollPair(started.PairId, "wrong_secret_value_0123456789abcdef");
+        Assert.Equal("invalid", badSecretPoll.Status);
+        Assert.True(StreamFlixTvPairService.IsCodePending(started.Code, out _));
+
+        // Approve using unhyphenated lowercase code
+        var rawEntered = started.Code.Replace("-", string.Empty).ToLowerInvariant();
+        var approvedSession = new StreamFlixTvPairService.TvPairApprovedSession(
+            SessionToken: "tv_session_tok_xyz",
+            AuthKind: "google",
+            ProviderName: string.Empty,
+            Email: "smith@example.com",
+            Username: string.Empty,
+            UserId: string.Empty,
+            Name: "smith@example.com",
+            Picture: string.Empty,
+            IsAdmin: true,
+            ExpiresAt: DateTimeOffset.UtcNow.AddDays(30));
+        Assert.True(StreamFlixTvPairService.ApprovePair(rawEntered, approvedSession));
+        Assert.False(StreamFlixTvPairService.IsCodePending(started.Code, out _));
+
+        // First TV poll claims the session; second poll sees expired (one-time claim)
+        var completePoll = StreamFlixTvPairService.PollPair(started.PairId, started.PollSecret);
+        Assert.Equal("complete", completePoll.Status);
+        Assert.Equal("tv_session_tok_xyz", completePoll.Session?.SessionToken);
+
+        var replayPoll = StreamFlixTvPairService.PollPair(started.PairId, started.PollSecret);
+        Assert.Equal("expired", replayPoll.Status);
+    }
+
+    [Fact]
+    public void TvPairSecurity_RejectsUntrustedOriginAndBlocksLanBypassKidsOrUnallowedDirectUsers()
+    {
+        // 1. Untrusted phishing clientOrigin must NEVER override server base URL in minted QR codes
+        Assert.Equal(
+            "https://cinema.example.com",
+            StreamFlixController.ResolveTrustedTvPairBaseUrl("https://cinema.example.com", "https://evil-phishing.example"));
+        Assert.Equal(
+            "http://192.168.1.50:8096",
+            StreamFlixController.ResolveTrustedTvPairBaseUrl("http://192.168.1.50:8096", "https://attacker.example:8443"));
+
+        // Same-authority HTTPS upgrade behind TLS-terminating proxy without X-Forwarded-Proto is permitted
+        Assert.Equal(
+            "https://cinema.example.com/jellyfin",
+            StreamFlixController.ResolveTrustedTvPairBaseUrl("http://cinema.example.com/jellyfin/", "https://cinema.example.com"));
+
+        // 2. Direct Jellyfin token approval rules
+        var adminUid = Guid.NewGuid();
+        var pluginMemberUid = Guid.NewGuid();
+        var kidsUid = Guid.NewGuid();
+        var realJfUid = Guid.NewGuid();
+
+        var cfg = new PluginConfiguration
+        {
+            AllowStandardJellyfinLogin = false,
+            Profiles = new List<StreamFlixProfileConfig>
+            {
+                new() { Id = "streamflix_owner", Name = "Owner", JellyfinUserId = adminUid.ToString("N"), IsPluginCreatedJellyfinUser = false },
+                new() { Id = "streamflix_member", Name = "Living Room", JellyfinUserId = pluginMemberUid.ToString("N"), IsPluginCreatedJellyfinUser = true },
+                new() { Id = "streamflix_kids", Name = "Kids", IsKids = true, JellyfinUserId = kidsUid.ToString("N"), IsPluginCreatedJellyfinUser = false },
+                new() { Id = "streamflix_friend", Name = "Friend", JellyfinUserId = realJfUid.ToString("N"), IsPluginCreatedJellyfinUser = false },
+            },
+        };
+
+        // Active Jellyfin Administrator is allowed even when Standard Login is off
+        Assert.True(StreamFlixController.CanDirectJellyfinUserApproveTvPair(cfg, adminUid, isUserAdmin: true, isUserDisabled: false, hasRemoteAccess: true, isLocalLan: false));
+
+        // Disabled user or Kids profile user is strictly blocked
+        Assert.False(StreamFlixController.CanDirectJellyfinUserApproveTvPair(cfg, adminUid, isUserAdmin: true, isUserDisabled: true, hasRemoteAccess: true, isLocalLan: true));
+        Assert.False(StreamFlixController.CanDirectJellyfinUserApproveTvPair(cfg, kidsUid, isUserAdmin: false, isUserDisabled: false, hasRemoteAccess: true, isLocalLan: true));
+
+        // Non-admin direct Jellyfin user is blocked when AllowStandardJellyfinLogin == false (prevents burning QR codes with unvalidatable tokens)
+        Assert.False(StreamFlixController.CanDirectJellyfinUserApproveTvPair(cfg, realJfUid, isUserAdmin: false, isUserDisabled: false, hasRemoteAccess: true, isLocalLan: true));
+
+        // When Standard Login is enabled, real Jellyfin accounts are allowed (subject to remote access), while LAN-bypass plugin-created profile tokens stay blocked
+        cfg.AllowStandardJellyfinLogin = true;
+        Assert.False(StreamFlixController.CanDirectJellyfinUserApproveTvPair(cfg, pluginMemberUid, isUserAdmin: false, isUserDisabled: false, hasRemoteAccess: true, isLocalLan: true));
+        Assert.True(StreamFlixController.CanDirectJellyfinUserApproveTvPair(cfg, realJfUid, isUserAdmin: false, isUserDisabled: false, hasRemoteAccess: true, isLocalLan: false));
+        Assert.False(StreamFlixController.CanDirectJellyfinUserApproveTvPair(cfg, realJfUid, isUserAdmin: false, isUserDisabled: false, hasRemoteAccess: false, isLocalLan: false));
+        Assert.True(StreamFlixController.CanDirectJellyfinUserApproveTvPair(cfg, realJfUid, isUserAdmin: false, isUserDisabled: false, hasRemoteAccess: false, isLocalLan: true));
+
+        // 3. Error code mappings for TV Pair endpoints
+        Assert.Equal(StreamFlixErrorCodes.HouseholdSignInRequired, StreamFlixErrorCodes.Resolve("auth_required", 401, "/StreamFlix/Auth/TvPair/Approve"));
+        Assert.Equal(StreamFlixErrorCodes.LoginRateLimited, StreamFlixErrorCodes.Resolve("login_locked", 429, "/StreamFlix/Auth/TvPair/Begin"));
+        Assert.Equal(StreamFlixErrorCodes.LoginRateLimited, StreamFlixErrorCodes.Resolve(null, 429, "/StreamFlix/Auth/TvPair/Approve"));
+        Assert.Equal(StreamFlixErrorCodes.BadRequestPayload, StreamFlixErrorCodes.Resolve("invalid_code", 400, "/StreamFlix/Auth/TvPair/Approve"));
+        Assert.Equal(StreamFlixErrorCodes.NotFoundGeneric, StreamFlixErrorCodes.Resolve("code_expired", 404, "/StreamFlix/Auth/TvPair/Approve"));
+    }
+
+    [Fact]
+    public void EffectiveActiveAdmin_BlocksUnactivatedHouseholdSessionWhenOwnerHasPin()
+    {
+        var cfg = new PluginConfiguration
+        {
+            Profiles = new List<StreamFlixProfileConfig>
+            {
+                new() { Id = "streamflix_owner", Name = "Owner", PinCode = "4829" },
+                new() { Id = "streamflix_kids", Name = "Kids", IsKids = true },
+            },
+        };
+
+        var adminHouseholdSession = new StreamFlixSessionService.SessionInfo(
+            Email: "owner@example.com",
+            ExpiresAt: DateTimeOffset.UtcNow.AddDays(7),
+            AuthKind: StreamFlixSessionService.AuthKindGoogle);
+
+        var unactivatedCaller = new StreamFlixController.CallerContext(
+            Session: adminHouseholdSession,
+            IsJellyfinAuthenticated: false,
+            IsAdmin: true);
+
+        // Must NOT grant admin privileges before activating the PIN-protected Owner profile
+        Assert.False(StreamFlixController.IsEffectiveActiveAdminForConfig(cfg, unactivatedCaller));
+
+        // Server API key (IsJellyfinAuthenticated == true, JellyfinUser == null, IsAdmin == true) still succeeds
+        var apiKeyCaller = new StreamFlixController.CallerContext(
+            Session: null,
+            IsJellyfinAuthenticated: true,
+            IsAdmin: true);
+        Assert.True(StreamFlixController.IsEffectiveActiveAdminForConfig(cfg, apiKeyCaller));
+
+        // When the Owner profile has no PIN configured, unactivated admin household session may manage profiles
+        cfg.Profiles[0].PinCode = string.Empty;
+        Assert.True(StreamFlixController.IsEffectiveActiveAdminForConfig(cfg, unactivatedCaller));
+    }
+
+    [Fact]
+    public void WatchParty_OwnerScope_PreventsHostParticipantIdImpersonationAcrossCallers()
+    {
+        var hostActor = new StreamFlixWatchPartyService.ParticipantUpdateInput
+        {
+            ParticipantId = "wp-host-tab-0001",
+            OwnerScope = "jf:11111111111111111111111111111111",
+            IsGuestSession = false,
+            JellyfinUserId = "11111111111111111111111111111111",
+            ProfileId = "streamflix_owner",
+            DisplayName = "Owner",
+        };
+
+        var (created, createErr) = StreamFlixWatchPartyService.CreateRoom(
+            new StreamFlixWatchPartyService.CreateRoomInput
+            {
+                Name = "Movie Night",
+                HostControlOnly = true,
+                ItemId = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+                ItemName = "Sintel",
+                IsPlaying = true,
+            },
+            hostActor);
+
+        Assert.Null(createErr);
+        Assert.NotNull(created);
+        var roomId = created!.RoomId;
+
+        // Spoofing viewer / Guest Pass sends the exact HostParticipantId under a different OwnerScope
+        var spoofingGuest = new StreamFlixWatchPartyService.ParticipantUpdateInput
+        {
+            ParticipantId = created.HostParticipantId,
+            OwnerScope = "gp:pass_999",
+            IsGuestSession = true,
+            JellyfinUserId = "22222222222222222222222222222222",
+            ProfileId = "streamflix_owner",
+            DisplayName = "GuestViewer",
+        };
+
+        var (joined, joinErr) = StreamFlixWatchPartyService.JoinRoom(roomId, spoofingGuest);
+        Assert.Null(joinErr);
+        Assert.NotNull(joined);
+        Assert.Equal(2, joined!.ParticipantCount);
+        Assert.NotEqual(created.HostParticipantId, spoofingGuest.ParticipantId);
+
+        // Spoofing guest cannot pause or unlock HostControlOnly even when resending HostParticipantId
+        var spoofCmdActor = new StreamFlixWatchPartyService.ParticipantUpdateInput
+        {
+            ParticipantId = created.HostParticipantId,
+            OwnerScope = "gp:pass_999",
+            IsGuestSession = true,
+            ProfileId = "streamflix_owner",
+            DisplayName = "GuestViewer",
+        };
+        var (_, cmdStatus, _) = StreamFlixWatchPartyService.ApplyCommand(
+            roomId,
+            spoofCmdActor,
+            new StreamFlixWatchPartyService.CommandInput { Action = "pause", PositionSeconds = 42 },
+            isHouseholdAdmin: false);
+        Assert.Equal(403, cmdStatus);
+
+        // Spoofing guest cannot delete the room or kick the real host via LeaveRoom
+        var spoofDeleteActor = new StreamFlixWatchPartyService.ParticipantUpdateInput
+        {
+            ParticipantId = created.HostParticipantId,
+            OwnerScope = "gp:pass_999",
+            IsGuestSession = true,
+            ProfileId = "streamflix_owner",
+            DisplayName = "GuestViewer",
+        };
+        var (deletedBySpoof, delStatus, _) = StreamFlixWatchPartyService.DeleteRoom(
+            roomId,
+            spoofDeleteActor,
+            isHouseholdAdmin: false,
+            isGuestSession: true);
+        Assert.False(deletedBySpoof);
+        Assert.Equal(403, delStatus);
+
+        StreamFlixWatchPartyService.LeaveRoom(
+            roomId,
+            created.HostParticipantId,
+            closeRoomIfHost: true,
+            profileId: "streamflix_owner",
+            isHouseholdAdmin: false,
+            ownerScope: "gp:pass_999",
+            isGuestSession: true);
+
+        // Real host is still in the room and can cleanly delete it
+        var realHostDelete = new StreamFlixWatchPartyService.ParticipantUpdateInput
+        {
+            ParticipantId = created.HostParticipantId,
+            OwnerScope = "jf:11111111111111111111111111111111",
+            IsGuestSession = false,
+            ProfileId = "streamflix_owner",
+            DisplayName = "Owner",
+        };
+        var (deletedByHost, hostDelStatus, _) = StreamFlixWatchPartyService.DeleteRoom(
+            roomId,
+            realHostDelete,
+            isHouseholdAdmin: false,
+            isGuestSession: false);
+        Assert.True(deletedByHost);
+        Assert.Equal(200, hostDelStatus);
+    }
+
+    [Fact]
+    public void RateLimitClientKey_PrefersXffOverSpoofedCfHeaderAndEnforcesRateWindow()
+    {
+        var ctx = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        ctx.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("172.18.0.2");
+        ctx.Request.Headers["X-Forwarded-For"] = "198.51.100.77";
+        ctx.Request.Headers["CF-Connecting-IP"] = "203.0.113.1";
+
+        // Reverse proxies that append X-Forwarded-For without stripping CF-Connecting-IP must key on XFF's rightmost public IP
+        var key1 = StreamFlixSessionService.GetRateLimitClientKey(ctx);
+        ctx.Request.Headers["CF-Connecting-IP"] = "203.0.113.2";
+        var key2 = StreamFlixSessionService.GetRateLimitClientKey(ctx);
+        Assert.Equal("172.18.0.2|198.51.100.77", key1);
+        Assert.Equal(key1, key2);
+
+        var windowKey = "test_window|" + Guid.NewGuid().ToString("N");
+        Assert.True(StreamFlixSessionService.TryConsumeRateWindow(windowKey, maxRequests: 2, TimeSpan.FromMinutes(1), out _));
+        Assert.True(StreamFlixSessionService.TryConsumeRateWindow(windowKey, maxRequests: 2, TimeSpan.FromMinutes(1), out _));
+        Assert.False(StreamFlixSessionService.TryConsumeRateWindow(windowKey, maxRequests: 2, TimeSpan.FromMinutes(1), out var retryAfter));
+        Assert.True(retryAfter > TimeSpan.Zero);
+    }
+
+    [Fact]
+    public void OidcDesktopRelay_StoreCompletedFlow_IgnoresUnknownOrAlreadyClaimedStates()
+    {
+        var unknownState = "deadbeefcafebabe0123456789abcdef";
+        StreamFlixOidcService.StoreCompletedFlow(
+            unknownState,
+            new StreamFlixOidcService.OidcHandoffPayload("tok", "OIDC", "a@b.com", "a", "A", string.Empty, "2030-01-01T00:00:00Z", string.Empty),
+            errorMessage: null);
+        Assert.Equal("expired", StreamFlixOidcService.PeekDesktopRelayStatus(unknownState).Status);
+
+        var (stateId, pollSecret) = StreamFlixOidcService.CreateDesktopRelayFlow(pendingProfileId: null);
+        Assert.Equal("pending", StreamFlixOidcService.PeekDesktopRelayStatus(stateId).Status);
+
+        var handoff = new StreamFlixOidcService.OidcHandoffPayload("valid_tok", "Google", "owner@example.com", "owner", "Owner", string.Empty, "2030-01-01T00:00:00Z", string.Empty);
+        StreamFlixOidcService.StoreCompletedFlow(stateId, handoff, errorMessage: null);
+        Assert.Equal("complete", StreamFlixOidcService.PeekDesktopRelayStatus(stateId).Status);
+
+        // Overwrite attempt with an error after completion must be ignored
+        StreamFlixOidcService.StoreCompletedFlow(stateId, handoff: null, errorMessage: "forged error");
+        var claimed = StreamFlixOidcService.PollOrClaimFlow(stateId, pollSecret);
+        Assert.Equal("complete", claimed.Status);
+        Assert.Equal("valid_tok", claimed.Handoff?.SessionToken);
+    }
+
+    [Fact]
+    public void SubpathInjection_ZeroFlashCloak_BootGuard_AndBrotliAssets_WorkEndToEnd()
+    {
+        Assert.Equal("/jellyfin", StreamFlixStartupFilter.ResolveSubpathPrefix("/jellyfin/", "/web/index.html", null));
+        Assert.Equal("/media/jf", StreamFlixStartupFilter.ResolveSubpathPrefix(null, "/media/jf/web/index.html", null));
+        Assert.Equal("/cinema", StreamFlixStartupFilter.ResolveSubpathPrefix(null, "/web/index.html", "/cinema, /other"));
+        Assert.Equal(string.Empty, StreamFlixStartupFilter.ResolveSubpathPrefix(null, "/web/index.html", "../evil"));
+
+        var rawHtml = "<!DOCTYPE html><html><head><title>Jellyfin</title></head><body><div id=\"app\"></div></body></html>";
+        var injected = StreamFlixStartupFilter.InjectBundleIfNeeded(rawHtml, "/jellyfin");
+        Assert.Contains("id=\"sf-boot-cloak\"", injected);
+        Assert.Contains("data-sf-base=\"/jellyfin\"", injected);
+        Assert.Contains("href=\"/jellyfin/StreamFlix/ClientStyles?v=", injected);
+        Assert.Contains("src=\"/jellyfin/StreamFlix/BootGuard?v=", injected);
+        Assert.Contains("src=\"/jellyfin/StreamFlix/ClientScript?v=", injected);
+
+        // Idempotent when re-injected with same subpath, and cleanly replaces when subpath changes
+        var reinjectedSame = StreamFlixStartupFilter.InjectBundleIfNeeded(injected, "/jellyfin");
+        Assert.Equal(injected, reinjectedSame);
+        var reinjectedRoot = StreamFlixStartupFilter.InjectBundleIfNeeded(injected, string.Empty);
+        Assert.Contains("href=\"/StreamFlix/ClientStyles?v=", reinjectedRoot);
+        Assert.DoesNotContain("/jellyfin/StreamFlix/", reinjectedRoot);
+
+        // Pre-compressed Brotli & Gzip bundles must be smaller than raw UTF-8 bytes
+        var jsBundle = Plugin.GetEmbeddedScriptBundle();
+        var cssBundle = Plugin.GetEmbeddedStylesheetBundle();
+        Assert.True(jsBundle.Bytes.Length > 100_000);
+        Assert.True(jsBundle.BrotliBytes.Length > 0 && jsBundle.BrotliBytes.Length < jsBundle.Bytes.Length / 2);
+        Assert.True(jsBundle.GzipBytes.Length > 0 && jsBundle.GzipBytes.Length < jsBundle.Bytes.Length / 2);
+        Assert.True(cssBundle.BrotliBytes.Length > 0 && cssBundle.BrotliBytes.Length < cssBundle.Bytes.Length);
+    }
+
+    [Fact]
+    public void ErrorCodeDocs_AndV1ProfilePrefs_HaveExternalGitHubRedirectsAndSafeDefaults()
+    {
+        Assert.Equal(StreamFlixErrorCodes.GitHubErrorDocsBaseUrl, StreamFlixErrorCodes.GetDocsUrl(null));
+        Assert.Equal(
+            StreamFlixErrorCodes.GitHubErrorDocsBaseUrl + "#sf-boot-001",
+            StreamFlixErrorCodes.GetDocsUrl(StreamFlixErrorCodes.BootBundleBlocked));
+        Assert.Equal(
+            StreamFlixErrorCodes.GitHubErrorDocsBaseUrl + "#sf-oidc-208",
+            StreamFlixErrorCodes.GetDocsUrl("sf-oidc-208"));
+        Assert.Equal(
+            StreamFlixErrorCodes.GitHubErrorDocsBaseUrl + "#sf-pin-312",
+            StreamFlixErrorCodes.GetDocsUrl("pin_invalid"));
+        // Reject untrusted / injected strings and fall back strictly to canonical GitHub docs base URL
+        Assert.Equal(
+            StreamFlixErrorCodes.GitHubErrorDocsBaseUrl,
+            StreamFlixErrorCodes.GetDocsUrl("https://evil.example/#payload"));
+        Assert.Equal(StreamFlixErrorCodes.BootBundleBlocked, StreamFlixErrorCodes.Resolve("boot_blocked", 500, "/StreamFlix/BootGuard"));
+        Assert.Equal(StreamFlixErrorCodes.UiRenderFault, StreamFlixErrorCodes.Resolve("ui_render_fault", 400, "/StreamFlix/ClientScript"));
+
+        // Regression test: non-loopback public URLs remain untouched, while loopback URLs stay valid HTTP URIs
+        Assert.Equal("https://cinema.example.com", StreamFlixController.RewriteLoopbackBaseUrlToLanIp("https://cinema.example.com"));
+        var rewrittenLocal = StreamFlixController.RewriteLoopbackBaseUrlToLanIp("http://localhost:8096");
+        Assert.StartsWith("http://", rewrittenLocal);
+        Assert.EndsWith(":8096", rewrittenLocal);
+
+        var freshCfg = new PluginConfiguration();
+        Assert.False(freshCfg.SetupWizardCompleted);
+        Assert.False(Plugin.HasMeaningfulUserConfig(freshCfg));
+
+        var wizCfg = new PluginConfiguration { SetupWizardCompleted = true };
+        Assert.True(Plugin.HasMeaningfulUserConfig(wizCfg));
+
+        var prof = new StreamFlixProfileConfig
+        {
+            Id = "p1",
+            Name = "Viewer",
+            UiPrefsCustomized = true,
+            VisualPresetOverride = "oled",
+            CardDensityOverride = "large",
+            CustomHomeRowOrder = new List<string> { "top10", "resume", "mymedia" },
+        };
+        Assert.Equal(new[] { "top10", "resume", "mymedia" }, StreamFlixController.NormalizeHomeRowIds(prof.CustomHomeRowOrder));
+    }
+
+    [Fact]
+    public void AuthSecurityHardening_SameOriginGuard_SessionBounds_AndSelfDestructingPollCounters_Enforced()
+    {
+        // 1. Same-origin / CSRF guard blocks cross-site POSTs while permitting same-origin, X-Forwarded-Host, and native schemes
+        Assert.False(StreamFlixSameOriginGuardAttribute.IsSameOriginOrNativeRequest("cinema.example.com", null, null, "cross-site"));
+        Assert.False(StreamFlixSameOriginGuardAttribute.IsSameOriginOrNativeRequest("cinema.example.com", null, "null", null));
+        Assert.False(StreamFlixSameOriginGuardAttribute.IsSameOriginOrNativeRequest("cinema.example.com", null, "https://evil.example", null));
+        Assert.True(StreamFlixSameOriginGuardAttribute.IsSameOriginOrNativeRequest("cinema.example.com", null, "https://cinema.example.com", "same-origin"));
+        Assert.True(StreamFlixSameOriginGuardAttribute.IsSameOriginOrNativeRequest("127.0.0.1:8096", "cinema.example.com", "https://cinema.example.com", "same-origin"));
+        Assert.True(StreamFlixSameOriginGuardAttribute.IsSameOriginOrNativeRequest("192.168.1.50:8096", null, "qrc://jellyfin", null));
+        Assert.True(StreamFlixSameOriginGuardAttribute.IsSameOriginOrNativeRequest("192.168.1.50:8096", null, null, null));
+
+        // 2. Session signing enforces 256-bit key minimum and 4096-char token bound
+        var weakCfg = new PluginConfiguration
+        {
+            SessionSigningKey = Convert.ToBase64String(new byte[16]), // 128-bit weak key must be auto-rotated
+            ApprovedGoogleAccounts = new List<string> { "owner@example.com" },
+        };
+        _ = StreamFlixSessionService.Issue(weakCfg, "owner@example.com", out var validToken);
+        Assert.True(Convert.FromBase64String(weakCfg.SessionSigningKey).Length >= 32);
+        Assert.NotNull(StreamFlixSessionService.Validate(weakCfg, validToken));
+        Assert.Null(StreamFlixSessionService.Validate(weakCfg, new string('A', 4097) + "." + new string('B', 43)));
+
+        // 3. Pending TV QR pairing and OIDC desktop relay flows self-destruct after 5 invalid pollSecret attempts
+        var pair = StreamFlixTvPairService.BeginPair("https://cinema.example.com");
+        for (var i = 0; i < 5; i++)
+        {
+            var wrongPoll = StreamFlixTvPairService.PollPair(pair.PairId, new string('x', 36));
+            Assert.Equal("invalid", wrongPoll.Status);
+        }
+
+        Assert.Equal("expired", StreamFlixTvPairService.PollPair(pair.PairId, pair.PollSecret).Status);
+
+        var (oidcStateId, oidcPollSecret) = StreamFlixOidcService.CreateDesktopRelayFlow(pendingProfileId: null);
+        for (var i = 0; i < 5; i++)
+        {
+            var wrongOidc = StreamFlixOidcService.PollOrClaimFlow(oidcStateId, new string('y', 36));
+            Assert.Equal("invalid", wrongOidc.Status);
+        }
+
+        Assert.Equal("expired", StreamFlixOidcService.PollOrClaimFlow(oidcStateId, oidcPollSecret).Status);
+
+        // 4. UI Size ("standard" | "large") and Multi-Language normalization
+        Assert.Equal("standard", StreamFlixController.NormalizeUiScale(null));
+        Assert.Equal("standard", StreamFlixController.NormalizeUiScale("compact"));
+        Assert.Equal("large", StreamFlixController.NormalizeUiScale("LARGE"));
+        Assert.Equal("auto", StreamFlixController.NormalizeUiLanguage(null));
+        Assert.Equal("es", StreamFlixController.NormalizeUiLanguage("es-MX"));
+        Assert.Equal("pt", StreamFlixController.NormalizeUiLanguage("pt_BR"));
+        Assert.Equal("ja", StreamFlixController.NormalizeUiLanguage("ja-JP"));
+        Assert.Equal("zh", StreamFlixController.NormalizeUiLanguage("zh-CN"));
+        Assert.Equal("auto", StreamFlixController.NormalizeUiLanguage("xx-UNKNOWN"));
+    }
+
+    [Fact]
+    public void HeroTrailerAudio_BecauseRow_AndYouTubeRelaySecurity_Enforced()
+    {
+        var defCfg = new PluginConfiguration();
+        Assert.Equal(6, defCfg.HeroTrailerPreviewSeconds);
+        Assert.True(defCfg.AllowHeroTrailerAudio);
+        Assert.False(Plugin.HasMeaningfulUserConfig(defCfg));
+
+        var silentHeroCfg = new PluginConfiguration { AllowHeroTrailerAudio = false };
+        Assert.True(Plugin.HasMeaningfulUserConfig(silentHeroCfg));
+
+        var customPreviewCfg = new PluginConfiguration { HeroTrailerPreviewSeconds = 10 };
+        Assert.True(Plugin.HasMeaningfulUserConfig(customPreviewCfg));
+
+        var rows = StreamFlixController.NormalizeHomeRowIds(new[] { "resume", "because", "personal", "top10", "unknown_row" });
+        Assert.Equal(new[] { "resume", "because", "personal", "top10" }, rows);
+
+        var silentRelayHtml = StreamFlixController.BuildYouTubeEmbedRelayHtml("dQw4w9WgXcQ", autoplay: true, mute: false, controls: false, loop: false, startSeconds: 10, allowAudio: false, isHero: true);
+        Assert.Contains("mute=1", silentRelayHtml);
+        Assert.Contains("var allowAudio = false;", silentRelayHtml);
+        Assert.Contains("var isHero = true;", silentRelayHtml);
+        Assert.Contains("if (isHero && fn === 'pauseVideo') return;", silentRelayHtml);
+        Assert.Contains("pointer-events:none;", silentRelayHtml);
+        Assert.Contains("if (ev.source !== window.parent) return;", silentRelayHtml);
+    }
+
+    [Fact]
+    public void Pbkdf2PinHashing_TrustedProxyGate_SsrfGuards_SelfSignedTls_AndAtomicWrites_Enforced()
+    {
+        // 1. Salted PBKDF2-SHA256 PIN hashing preserves 4-8 digit length, uses unique salts, and verifies in constant time
+        var hash4 = StreamFlixSessionService.HashPin("2580");
+        var hash4Second = StreamFlixSessionService.HashPin("2580");
+        var hash6 = StreamFlixSessionService.HashPin("918273");
+        Assert.StartsWith(StreamFlixSessionService.HashedPinPrefix, hash4);
+        Assert.NotEqual(hash4, hash4Second); // Unique CSPRNG salt per hash
+        Assert.DoesNotContain("2580", hash4);
+        Assert.True(StreamFlixSessionService.IsHashedPin(hash4));
+        Assert.True(StreamFlixSessionService.IsConfiguredPin(hash4));
+        Assert.Equal(4, StreamFlixSessionService.GetConfiguredPinLength(hash4));
+        Assert.Equal(6, StreamFlixSessionService.GetConfiguredPinLength(hash6));
+        Assert.True(StreamFlixSessionService.VerifyPin(hash4, "2580"));
+        Assert.False(StreamFlixSessionService.VerifyPin(hash4, "2581"));
+        Assert.False(StreamFlixSessionService.VerifyPin(hash4, "000000"));
+        Assert.True(StreamFlixSessionService.ConstantTimePinEquals(hash6, "918273"));
+        // Legacy unmigrated plaintext fallback remains compatible until migrated
+        Assert.True(StreamFlixSessionService.VerifyPin("1234", "1234"));
+        Assert.False(StreamFlixSessionService.VerifyPin("1234", "9999"));
+
+        // 2. Trusted-proxy gate ignores spoofed X-Forwarded-For / X-Real-IP on direct public WAN connections
+        var wanCtx = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        wanCtx.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("203.0.113.55");
+        wanCtx.Request.Headers["X-Forwarded-For"] = "192.168.1.10";
+        wanCtx.Request.Headers["X-Real-IP"] = "127.0.0.1";
+        Assert.False(StreamFlixSessionService.IsTrustedReverseProxyConnection(wanCtx.Connection.RemoteIpAddress));
+        Assert.False(StreamFlixSessionService.IsLocalLanRequest(wanCtx));
+        Assert.Equal("203.0.113.55", StreamFlixSessionService.GetTrustedClientIp(wanCtx));
+        Assert.Equal("203.0.113.55", StreamFlixSessionService.GetRateLimitClientKey(wanCtx));
+
+        var proxyCtx = new Microsoft.AspNetCore.Http.DefaultHttpContext();
+        proxyCtx.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("172.18.0.2");
+        proxyCtx.Request.Headers["X-Forwarded-For"] = "1.2.3.4, 198.51.100.77";
+        Assert.True(StreamFlixSessionService.IsTrustedReverseProxyConnection(proxyCtx.Connection.RemoteIpAddress));
+        Assert.Equal("198.51.100.77", StreamFlixSessionService.GetTrustedClientIp(proxyCtx));
+
+        // 3. Socket SSRF metadata & link-local IP blocking
+        Assert.True(StreamFlixSessionService.IsBlockedLinkLocalOrMetadataIp(System.Net.IPAddress.Parse("169.254.169.254")));
+        Assert.True(StreamFlixSessionService.IsBlockedLinkLocalOrMetadataIp(System.Net.IPAddress.Parse("100.100.100.200")));
+        Assert.True(StreamFlixSessionService.IsBlockedLinkLocalOrMetadataIp(System.Net.IPAddress.Parse("0.0.0.0")));
+        Assert.True(StreamFlixSessionService.IsBlockedLinkLocalOrMetadataIp(System.Net.IPAddress.Parse("fe80::1")));
+        Assert.True(StreamFlixSessionService.IsBlockedLinkLocalOrMetadataIp(System.Net.IPAddress.Parse("fd00:ec2::254")));
+        Assert.False(StreamFlixSessionService.IsBlockedLinkLocalOrMetadataIp(System.Net.IPAddress.Parse("192.168.1.50")));
+        Assert.False(StreamFlixSessionService.IsBlockedLinkLocalOrMetadataIp(System.Net.IPAddress.Parse("100.80.10.5")));
+
+        // 4. Explicit AllowSelfSignedSeerrCerts opt-in (rejected by default; permitted only on local/LAN targets when enabled)
+        Assert.False(new PluginConfiguration().AllowSelfSignedSeerrCerts);
+        Assert.False(StreamFlixSeerrService.IsSelfSignedCertPermittedForTarget(
+            "jellyseerr.local",
+            allowSelfSignedSetting: false,
+            System.Net.Security.SslPolicyErrors.RemoteCertificateChainErrors));
+        Assert.True(StreamFlixSeerrService.IsSelfSignedCertPermittedForTarget(
+            "jellyseerr.local",
+            allowSelfSignedSetting: true,
+            System.Net.Security.SslPolicyErrors.RemoteCertificateChainErrors));
+        Assert.True(StreamFlixSeerrService.IsSelfSignedCertPermittedForTarget(
+            "192.168.1.25",
+            allowSelfSignedSetting: true,
+            System.Net.Security.SslPolicyErrors.RemoteCertificateNameMismatch));
+        Assert.False(StreamFlixSeerrService.IsSelfSignedCertPermittedForTarget(
+            "requests.public-domain.example.com",
+            allowSelfSignedSetting: true,
+            System.Net.Security.SslPolicyErrors.RemoteCertificateChainErrors));
+
+        // 5. Durable atomic write leaves zero lingering .tmp files and overwrites atomically without BOM
+        var tempDir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "sf_atomic_test_" + Guid.NewGuid().ToString("N"));
+        try
+        {
+            var targetPath = System.IO.Path.Combine(tempDir, "index.html");
+            Plugin.WriteFileAtomicallyDurable(targetPath, "<html>v1</html>", restrictUnixPermissions: false);
+            Plugin.WriteFileAtomicallyDurable(targetPath, "<html>v2-durable</html>", restrictUnixPermissions: true);
+            Assert.Equal("<html>v2-durable</html>", System.IO.File.ReadAllText(targetPath));
+            Assert.Empty(System.IO.Directory.GetFiles(tempDir, "*.tmp"));
+        }
+        finally
+        {
+            if (System.IO.Directory.Exists(tempDir))
+            {
+                System.IO.Directory.Delete(tempDir, recursive: true);
+            }
+        }
+
+        // 6. Fail2Ban log template parity & log-injection / victim-IP framing sanitization
         Assert.Equal("Authentication request for {Name} has been denied (IP: {IP}).", StreamFlixSessionService.Fail2BanAuthDeniedLogTemplate);
         var cleanEmail = StreamFlixSessionService.SanitizeFail2BanIdentity("intruder@gmail.com");
         Assert.Equal("intruder@gmail.com", cleanEmail);
@@ -629,38 +1157,39 @@ public class StreamFlixCoreTests
         Assert.DoesNotContain("\r", sanitizedForged);
         Assert.DoesNotContain("\n", sanitizedForged);
 
+        // Verify exact match against official Jellyfin fail2ban filter regex when rendered by Serilog
         var renderedSerilogLine = $"[2026-11-30 15:45:00.000 +00:00] [INF] [1] Jellyfin.Plugin.StreamFlix.Controllers.StreamFlixController: Authentication request for \"{cleanEmail}\" has been denied (IP: \"203.0.113.55\").";
         var officialFail2BanRegex = new System.Text.RegularExpressions.Regex(@"^.*Authentication request for .* has been denied \(IP: ""(?<addr>[^""]+)""\)\.$");
         var m = officialFail2BanRegex.Match(renderedSerilogLine);
         Assert.True(m.Success);
         Assert.Equal("203.0.113.55", m.Groups["addr"].Value);
 
-        // 2. Nginx reverse-proxy (127.0.0.1) X-Forwarded-For / X-Real-IP extraction & loopback Fail2Ban lockout prevention
+        // 7. Nginx reverse-proxy (127.0.0.1) X-Forwarded-For / X-Real-IP extraction & loopback Fail2Ban lockout prevention
         var nginxXffCtx = new Microsoft.AspNetCore.Http.DefaultHttpContext();
-        nginxXffCtx.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
-        nginxXffCtx.Request.Headers["X-Forwarded-For"] = "8.8.8.8, 198.51.100.99";
+        nginxXffCtx.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback; // Nginx on 127.0.0.1
+        nginxXffCtx.Request.Headers["X-Forwarded-For"] = "8.8.8.8, 198.51.100.99"; // Spoofed leftmost + real rightmost $remote_addr
         Assert.True(StreamFlixSessionService.TryResolveFail2BanClientIp(nginxXffCtx, allowTailscaleCgnat: true, out var resolvedFromXff));
         Assert.Equal("198.51.100.99", resolvedFromXff);
 
         var nginxRealIpCtx = new Microsoft.AspNetCore.Http.DefaultHttpContext();
-        nginxRealIpCtx.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+        nginxRealIpCtx.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback; // Nginx on 127.0.0.1
         nginxRealIpCtx.Request.Headers["X-Real-IP"] = "198.51.100.42";
         Assert.True(StreamFlixSessionService.TryResolveFail2BanClientIp(nginxRealIpCtx, allowTailscaleCgnat: true, out var resolvedFromRealIp));
         Assert.Equal("198.51.100.42", resolvedFromRealIp);
 
         var directWanSpoofCtx = new Microsoft.AspNetCore.Http.DefaultHttpContext();
-        directWanSpoofCtx.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("203.0.113.88");
+        directWanSpoofCtx.Connection.RemoteIpAddress = System.Net.IPAddress.Parse("203.0.113.88"); // Direct WAN attacker
         directWanSpoofCtx.Request.Headers["X-Real-IP"] = "127.0.0.1";
         directWanSpoofCtx.Request.Headers["X-Forwarded-For"] = "127.0.0.1";
         Assert.True(StreamFlixSessionService.TryResolveFail2BanClientIp(directWanSpoofCtx, allowTailscaleCgnat: true, out var resolvedDirectWan));
         Assert.Equal("203.0.113.88", resolvedDirectWan);
 
         var bareLoopbackCtx = new Microsoft.AspNetCore.Http.DefaultHttpContext();
-        bareLoopbackCtx.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback;
+        bareLoopbackCtx.Connection.RemoteIpAddress = System.Net.IPAddress.Loopback; // 127.0.0.1 with NO forwarded headers
         Assert.False(StreamFlixSessionService.TryResolveFail2BanClientIp(bareLoopbackCtx, allowTailscaleCgnat: true, out var blockedLoopbackIp));
         Assert.Equal(string.Empty, blockedLoopbackIp);
 
-        // 3. Issue #38: External Jellyfin user profiles default to hidden from Household "Who's watching?" picker while Owner/Household stay visible
+        // 8. Issue #38: External Jellyfin user profiles default to hidden from Household "Who's watching?" picker while Owner/Household stay visible
         var extTestCfg = new PluginConfiguration();
         extTestCfg.Profiles.Add(new StreamFlixProfileConfig { Id = "streamflix_owner", Name = "Owner", HideFromHouseholdPicker = true, AutoProvisionedFromJellyfinLogin = true });
         var (extProf, extCreated) = StreamFlixController.EnsureProfileForJellyfinUserNoLock(extTestCfg, Guid.NewGuid(), "family_friend", isAdminUser: false);
@@ -668,6 +1197,393 @@ public class StreamFlixCoreTests
         Assert.True(extProf.AutoProvisionedFromJellyfinLogin);
         Assert.True(extProf.HideFromHouseholdPicker);
         Assert.True(StreamFlixController.IsExternalUserProfile(extProf));
-        Assert.False(StreamFlixController.IsExternalUserProfile(extTestCfg.Profiles[0]));
+        Assert.False(StreamFlixController.IsExternalUserProfile(extTestCfg.Profiles[0])); // Owner profile can never be hidden
+    }
+
+    [Fact]
+    public void ClientApi_OriginAllowlist_EnforcesExactOriginAndRejectsWildcards()
+    {
+        var allowlist = new[] { "https://tv.example.com", "https://app.example.org:8443/", "*", "http://evil-wildcard.*" };
+
+        Assert.True(StreamFlixSameOriginGuardAttribute.IsExplicitlyAllowedClientOrigin("https://tv.example.com", allowlist));
+        Assert.True(StreamFlixSameOriginGuardAttribute.IsExplicitlyAllowedClientOrigin("HTTPS://TV.EXAMPLE.COM/", allowlist));
+        Assert.True(StreamFlixSameOriginGuardAttribute.IsExplicitlyAllowedClientOrigin("https://app.example.org:8443", allowlist));
+
+        // Wildcard '*' in config must NEVER allow arbitrary external origins
+        Assert.False(StreamFlixSameOriginGuardAttribute.IsExplicitlyAllowedClientOrigin("https://attacker.example.com", allowlist));
+        Assert.False(StreamFlixSameOriginGuardAttribute.IsExplicitlyAllowedClientOrigin("http://tv.example.com", allowlist));
+        Assert.False(StreamFlixSameOriginGuardAttribute.IsExplicitlyAllowedClientOrigin(string.Empty, allowlist));
+        Assert.False(StreamFlixSameOriginGuardAttribute.IsExplicitlyAllowedClientOrigin("https://tv.example.com", Array.Empty<string>()));
+    }
+
+    [Fact]
+    public void BedtimeLock_IsProfileInBedtimeWindowLocalNow_HandlesOvernightAndDaytimeSpans()
+    {
+        var kidsOvernight = new StreamFlixProfileConfig
+        {
+            Id = "kids_1",
+            IsKids = true,
+            BedtimeStart = "20:30",
+            BedtimeEnd = "06:30",
+        };
+
+        Assert.True(StreamFlixController.IsProfileInBedtimeWindowLocalNow(kidsOvernight, new DateTime(2026, 12, 1, 21, 15, 0)));
+        Assert.True(StreamFlixController.IsProfileInBedtimeWindowLocalNow(kidsOvernight, new DateTime(2026, 12, 2, 5, 45, 0)));
+        Assert.False(StreamFlixController.IsProfileInBedtimeWindowLocalNow(kidsOvernight, new DateTime(2026, 12, 1, 15, 0, 0)));
+
+        // Adult profile with leftover bedtime strings must never lock
+        var adultProf = new StreamFlixProfileConfig
+        {
+            Id = "adult_1",
+            IsKids = false,
+            BedtimeStart = "20:30",
+            BedtimeEnd = "06:30",
+        };
+        Assert.False(StreamFlixController.IsProfileInBedtimeWindowLocalNow(adultProf, new DateTime(2026, 12, 1, 22, 0, 0)));
+    }
+
+    [Fact]
+    public void AvatarValidator_AcceptsBinaryImagesAndRejectsSvgAndOversizedPayloads()
+    {
+        var validPng = new byte[32];
+        validPng[0] = 0x89; validPng[1] = 0x50; validPng[2] = 0x4E; validPng[3] = 0x47;
+        validPng[4] = 0x0D; validPng[5] = 0x0A; validPng[6] = 0x1A; validPng[7] = 0x0A;
+        Assert.True(Plugin.TryValidateAvatarImageBytes(validPng, out var pngMime, out var pngExt));
+        Assert.Equal("image/png", pngMime);
+        Assert.Equal("png", pngExt);
+
+        var validJpeg = new byte[32];
+        validJpeg[0] = 0xFF; validJpeg[1] = 0xD8; validJpeg[2] = 0xFF;
+        Assert.True(Plugin.TryValidateAvatarImageBytes(validJpeg, out var jpgMime, out var jpgExt));
+        Assert.Equal("image/jpeg", jpgMime);
+        Assert.Equal("jpg", jpgExt);
+
+        var validWebp = new byte[32];
+        System.Text.Encoding.ASCII.GetBytes("RIFF").CopyTo(validWebp, 0);
+        System.Text.Encoding.ASCII.GetBytes("WEBP").CopyTo(validWebp, 8);
+        Assert.True(Plugin.TryValidateAvatarImageBytes(validWebp, out var webpMime, out var webpExt));
+        Assert.Equal("image/webp", webpMime);
+        Assert.Equal("webp", webpExt);
+
+        // SVG XSS payload must be strictly rejected
+        var svgXss = System.Text.Encoding.UTF8.GetBytes("<svg xmlns=\"http://www.w3.org/2000/svg\" onload=\"alert(1)\"></svg>");
+        Assert.False(Plugin.TryValidateAvatarImageBytes(svgXss, out _, out _));
+
+        // Oversized (> 256 KB) payload must be rejected
+        var oversized = new byte[270_000];
+        oversized[0] = 0xFF; oversized[1] = 0xD8; oversized[2] = 0xFF;
+        Assert.False(Plugin.TryValidateAvatarImageBytes(oversized, out _, out _));
+    }
+
+    [Fact]
+    public void ErrorCodes_WikiUrlAndClientApiCodes_AreCanonical()
+    {
+        Assert.Equal("https://github.com/streamflix-dev/jellyfin-streamflix/wiki/Error-Codes", StreamFlixErrorCodes.GitHubErrorDocsBaseUrl);
+        Assert.Equal("SF-PROF-308", StreamFlixErrorCodes.Resolve("profile_bedtime_locked", 403, "/StreamFlix/Api/v1/Profiles/p1/Activate"));
+        Assert.Equal("SF-API-901", StreamFlixErrorCodes.Resolve("client_api_disabled", 403, "/StreamFlix/Api/v1/Capabilities"));
+        Assert.Equal("SF-API-902", StreamFlixErrorCodes.Resolve("client_api_auth_required", 401, "/StreamFlix/Api/v1/Profiles"));
+        Assert.Equal("SF-API-903", StreamFlixErrorCodes.Resolve("client_api_scope_disabled", 403, "/StreamFlix/Api/v1/Seerr/Search"));
+        Assert.Equal("SF-API-904", StreamFlixErrorCodes.Resolve("client_api_rate_limited", 429, "/StreamFlix/Api/v1/Items/x/Segments"));
+        Assert.Equal("SF-API-905", StreamFlixErrorCodes.Resolve("client_api_origin_denied", 403, "/StreamFlix/Api/v1/Capabilities"));
+    }
+
+    [Fact]
+    public void ClientApi_RateLimiter_EvictionNeverFlushesActiveBlockedCallerAndReturnsRetryAfter()
+    {
+        StreamFlixController.ResetClientApiRateLimiterForTests();
+        const string attackerBucket = "203.0.113.77:auth";
+
+        for (var i = 0; i < 5; i++)
+        {
+            Assert.True(StreamFlixController.AllowClientApiRate(attackerBucket, maxPerMinute: 5, out var okRetry));
+            Assert.Equal(0, okRetry);
+        }
+
+        Assert.False(StreamFlixController.AllowClientApiRate(attackerBucket, maxPerMinute: 5, out var retrySecs));
+        Assert.InRange(retrySecs, 1, 61);
+
+        // Churning 4,200 distinct bucket keys must NEVER wipe the active attacker bucket via .Clear()
+        for (var k = 0; k < 4200; k++)
+        {
+            Assert.True(StreamFlixController.AllowClientApiRate($"198.51.100.{k % 250}:churn-{k}", maxPerMinute: 10, out _));
+        }
+
+        // Attacker bucket must STILL remain rate-limited after >4,096 keys!
+        Assert.False(StreamFlixController.AllowClientApiRate(attackerBucket, maxPerMinute: 5, out var retryAfterChurn));
+        Assert.InRange(retryAfterChurn, 1, 61);
+        StreamFlixController.ResetClientApiRateLimiterForTests();
+    }
+
+    [Fact]
+    public void UrlOriginGuard_HasSameUrlOrigin_EnforcesExactSchemeHostAndPort()
+    {
+        Assert.True(StreamFlixController.HasSameUrlOrigin("http://192.168.1.50:5055", "http://192.168.1.50:5055/"));
+        Assert.True(StreamFlixController.HasSameUrlOrigin("https://SEERR.EXAMPLE.COM/api", "https://seerr.example.com:443/other"));
+
+        // Different host, scheme, or port must NEVER match (prevents forwarding __KEEP__ secrets cross-host)
+        Assert.False(StreamFlixController.HasSameUrlOrigin("https://seerr.example.com", "https://attacker.example.com"));
+        Assert.False(StreamFlixController.HasSameUrlOrigin("https://seerr.example.com", "http://seerr.example.com"));
+        Assert.False(StreamFlixController.HasSameUrlOrigin("http://192.168.1.50:5055", "http://192.168.1.50:5056"));
+        Assert.False(StreamFlixController.HasSameUrlOrigin(string.Empty, "https://seerr.example.com"));
+    }
+
+    [Fact]
+    public void RateLimitIp_NormalizeIpForRateLimitKey_AggregatesGlobalIpv6ToSlash64()
+    {
+        var ipv6A = System.Net.IPAddress.Parse("2001:db8:abcd:1234:1111:2222:3333:4444");
+        var ipv6B = System.Net.IPAddress.Parse("2001:db8:abcd:1234:ffff:eeee:dddd:cccc");
+        var keyA = StreamFlixSessionService.NormalizeIpForRateLimitKey(ipv6A);
+        var keyB = StreamFlixSessionService.NormalizeIpForRateLimitKey(ipv6B);
+        Assert.Equal("2001:db8:abcd:1234::/64", keyA);
+        Assert.Equal(keyA, keyB);
+
+        var ipv4 = System.Net.IPAddress.Parse("203.0.113.42");
+        Assert.Equal("203.0.113.42", StreamFlixSessionService.NormalizeIpForRateLimitKey(ipv4));
+    }
+
+    [Fact]
+    public void ProfileIdValidator_AndEmbeddedConfigPageAssembler_AreValid()
+    {
+        Assert.True(Plugin.IsSafeProfileId("streamflix_0123456789abcdef"));
+        Assert.True(Plugin.IsSafeProfileId("owner-1"));
+        Assert.False(Plugin.IsSafeProfileId("../etc/passwd"));
+        Assert.False(Plugin.IsSafeProfileId("bad/id"));
+        Assert.False(Plugin.IsSafeProfileId("bad id"));
+        Assert.False(Plugin.IsSafeProfileId(string.Empty));
+
+        var assembledCfg = Plugin.GetEmbeddedConfigPageBundle().Text;
+        Assert.False(string.IsNullOrWhiteSpace(assembledCfg));
+        Assert.DoesNotContain("/*__STREAMFLIX_CONFIG_CSS__*/", assembledCfg, StringComparison.Ordinal);
+        Assert.DoesNotContain("/*__STREAMFLIX_CONFIG_JS__*/", assembledCfg, StringComparison.Ordinal);
+        Assert.Contains("id=\"StreamFlixConfigPage\"", assembledCfg, StringComparison.Ordinal);
+        Assert.Contains("buildAdminPayloadFromForm", assembledCfg, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BrandingCssCleanup_PreservesUserCustomCssAndStripsOnlyStreamFlixBlocks()
+    {
+        // 1. User CSS mentioning "streamflix" in comments, selectors, or custom properties must NEVER be touched (#43)
+        const string userCss = "/* streamflix tweak */\n#streamflix-cinema-hub { padding-top: 8px; }\n:root { --streamflix-red: #ff0055; }";
+        var kept = Plugin.StripStreamFlixBrandingCssBlocks(userCss, out var removedUser);
+        Assert.False(removedUser);
+        Assert.Equal(userCss, kept);
+
+        var userBrandingXml = "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<BrandingOptions>\n  <LoginDisclaimer />\n  <CustomCss>/* streamflix tweak */ body { background: #000; }</CustomCss>\n</BrandingOptions>";
+        Assert.False(Plugin.TryCleanStreamFlixBrandingXml(userBrandingXml, out var unchangedXml, out _));
+        Assert.Equal(userBrandingXml, unchangedXml);
+
+        // 2. Delimited /* STREAMFLIX-BEGIN */ ... /* STREAMFLIX-END */ block is stripped while user CSS around it is preserved
+        const string mixedCss = "/* my header */\n.custom-card { border-radius: 12px; }\n/* STREAMFLIX-BEGIN */\nbody.bfx-active { background: #141414; }\n/* STREAMFLIX-END */\n.custom-footer { opacity: 0.9; }";
+        var mixedBrandingXml = $"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<BrandingOptions>\n  <CustomCss>{System.Security.SecurityElement.Escape(mixedCss)}</CustomCss>\n</BrandingOptions>";
+        Assert.True(Plugin.TryCleanStreamFlixBrandingXml(mixedBrandingXml, out var cleanedMixedXml, out var backupCss));
+        Assert.Equal(mixedCss, backupCss);
+        Assert.DoesNotContain("STREAMFLIX-BEGIN", cleanedMixedXml, StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(".custom-card { border-radius: 12px; }", cleanedMixedXml, StringComparison.Ordinal);
+        Assert.Contains(".custom-footer { opacity: 0.9; }", cleanedMixedXml, StringComparison.Ordinal);
+
+        // 3. Legacy pre-v0.9.2.7 standalone embedded StreamFlix stylesheet (including CRLF vs LF XML normalization)
+        //    is removed while trailing user CSS is preserved (#43)
+        var legacyCss = Plugin.GetEmbeddedStylesheetContent();
+        var legacyWithTrailingUser = legacyCss + "\r\n/* streamflix tweak */\r\n.user-after-legacy { color: #ff0055; }";
+        var legacyXml = $"<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<BrandingOptions>\n  <CustomCss>{System.Security.SecurityElement.Escape(legacyWithTrailingUser)}</CustomCss>\n</BrandingOptions>";
+        Assert.True(Plugin.TryCleanStreamFlixBrandingXml(legacyXml, out var cleanedLegacyXml, out _));
+        Assert.DoesNotContain("#streamflix-overlay-root", cleanedLegacyXml, StringComparison.Ordinal);
+        Assert.Contains(".user-after-legacy { color: #ff0055; }", cleanedLegacyXml, StringComparison.Ordinal);
+
+        // 4. Older pre-v0.9.2.7 legacy stylesheet (differs from current bundle) followed by user CSS removes only the legacy block
+        const string oldLegacyPlusUser = "/* ===\n   STREAMFLIX v7.1\n   Inspired by Automationxperts/jellyflix\n=== */\n#streamflix-overlay-root { display: block; }\n@media (prefers-reduced-motion: reduce) {\n  #streamflix-osd-upnext { animation: none !important; }\n}\n/* streamflix tweak */\n.my-tail-css { opacity: 0.85; }";
+        var oldLegacyCleaned = Plugin.StripStreamFlixBrandingCssBlocks(oldLegacyPlusUser, out var removedOldLegacy);
+        Assert.True(removedOldLegacy);
+        Assert.DoesNotContain("#streamflix-overlay-root", oldLegacyCleaned, StringComparison.Ordinal);
+        Assert.Contains(".my-tail-css { opacity: 0.85; }", oldLegacyCleaned, StringComparison.Ordinal);
+
+        // 5. Malformed or DTD-bearing XML is rejected safely without throwing
+        const string dtdXml = "<?xml version=\"1.0\"?><!DOCTYPE foo [<!ENTITY xxe \"boom\">]><BrandingOptions><CustomCss>/* STREAMFLIX-BEGIN */a{}/* STREAMFLIX-END */</CustomCss></BrandingOptions>";
+        Assert.False(Plugin.TryCleanStreamFlixBrandingXml(dtdXml, out _, out _));
+    }
+
+    private const string LegacyBundleHeader = "/* ==========================================================================\n   STREAMFLIX v7.1\n   Inspired by Automationxperts/jellyflix\n   ========================================================================== */\n";
+
+    private const string UserTailCss = "/* my overrides */\n#streamflix-cinema-hub { padding-top: 8px; }\n.my-tail-css { opacity: 0.85; }";
+
+    [Fact]
+    public void BrandingCssCleanup_RepeatedAnchorSelectors_RemovesWholeLegacyBundleOnly()
+    {
+        // #43: #streamflix-osd-upnext repeats throughout the bundle; anchoring on the first hit used to leave
+        // everything after it behind. The LAST occurrence (inside the final rule) must define the end.
+        const string oldBundle = LegacyBundleHeader
+            + "#streamflix-overlay-root { position: fixed; }\n"
+            + "#streamflix-osd-upnext { right: 24px; }\n"
+            + ".bfx-osd-drawer-panel { width: 420px; }\n"
+            + "#streamflix-osd-upnext .bfx-upnext-title { font-weight: 700; }\n"
+            + "body.bfx-tv-mode #streamflix-osd-upnext { right: 48px; }\n"
+            + "#streamflix-toast-host { bottom: 24px; }\n"
+            + ".bfx-tracks-card { padding: 18px; }\n"
+            + "@media (prefers-reduced-motion: reduce) {\n    .bfx-osd-drawer-panel,\n    #streamflix-osd-upnext {\n        animation: none !important;\n    }\n}\n";
+        var cleaned = Plugin.StripStreamFlixBrandingCssBlocks(oldBundle + UserTailCss, out var removed);
+        Assert.True(removed);
+        Assert.Equal(UserTailCss, cleaned);
+
+        // CRLF-stored legacy bundle behaves identically
+        var crlf = (oldBundle + UserTailCss).Replace("\n", "\r\n", StringComparison.Ordinal);
+        Assert.Equal(UserTailCss, Plugin.StripStreamFlixBrandingCssBlocks(crlf, out var removedCrlf));
+        Assert.True(removedCrlf);
+
+        // Full current bundle (CRLF) followed by user CSS that also targets #streamflix-* selectors
+        var currentBundle = Plugin.GetEmbeddedStylesheetContent().Replace("\r\n", "\n", StringComparison.Ordinal);
+        var userWithOverrides = UserTailCss + "\n#streamflix-osd-upnext { right: 64px; }";
+        var currentPlusUser = (currentBundle + "\n" + userWithOverrides).Replace("\n", "\r\n", StringComparison.Ordinal);
+        Assert.Equal(userWithOverrides, Plugin.StripStreamFlixBrandingCssBlocks(currentPlusUser, out var removedCurrent));
+        Assert.True(removedCurrent);
+    }
+
+    [Fact]
+    public void BrandingCssCleanup_UnclosedLegacyBlock_LeavesCssUntouched()
+    {
+        var unclosed = LegacyBundleHeader
+            + "#streamflix-overlay-root { position: fixed; }\n"
+            + "#streamflix-osd-upnext { right: 24px;\n"
+            + UserTailCss;
+        Assert.Equal(unclosed, Plugin.StripStreamFlixBrandingCssBlocks(unclosed, out var removed));
+        Assert.False(removed);
+
+        // Legacy-looking header without any known end-of-bundle selector is also left alone (no broad #streamflix- fallback)
+        var noAnchor = LegacyBundleHeader + "#streamflix-overlay-root { position: fixed; }\n" + UserTailCss;
+        Assert.Equal(noAnchor, Plugin.StripStreamFlixBrandingCssBlocks(noAnchor, out var removedNoAnchor));
+        Assert.False(removedNoAnchor);
+        Assert.Equal(-1, Plugin.FindLegacyStylesheetEndIndex(noAnchor, 0));
+    }
+
+    [Fact]
+    public void BrandingCssCleanup_IgnoresBracesInsideCommentsAndStrings()
+    {
+        const string bundle = LegacyBundleHeader
+            + "#streamflix-overlay-root { position: fixed; }\n"
+            + "/* stray } brace { in a comment */\n"
+            + ".bfx-quote::before { content: \"}\"; }\n"
+            + ".bfx-quote::after { content: '{'; }\n"
+            + "#streamflix-osd-upnext { /* } */ content: \"} \\\" {\"; right: 24px; }\n";
+        var cleaned = Plugin.StripStreamFlixBrandingCssBlocks(bundle + UserTailCss, out var removed);
+        Assert.True(removed);
+        Assert.Equal(UserTailCss, cleaned);
+        Assert.Equal(bundle.Length - 1, Plugin.FindLegacyStylesheetEndIndex(bundle + UserTailCss, 0));
+    }
+
+    [Fact]
+    public void SessionService_GoogleSessionsInvalidWhenGoogleSignInDisabled()
+    {
+        var cfg = new PluginConfiguration
+        {
+            SessionSigningKey = Convert.ToBase64String(new byte[32] { 3, 1, 4, 1, 5, 9, 2, 6, 5, 3, 5, 8, 9, 7, 9, 3, 2, 3, 8, 4, 6, 2, 6, 4, 3, 3, 8, 3, 2, 7, 9, 5 }),
+            ApprovedGoogleAccounts = new List<string> { "viewer@example.com" },
+        };
+
+        StreamFlixSessionService.Issue(cfg, "viewer@example.com", out var token);
+        Assert.NotNull(StreamFlixSessionService.Validate(cfg, token));
+
+        cfg.EnableGoogleSignIn = false;
+        Assert.Null(StreamFlixSessionService.Validate(cfg, token));
+
+        cfg.EnableGoogleSignIn = true;
+        Assert.NotNull(StreamFlixSessionService.Validate(cfg, token));
+    }
+
+    private interface IFakeSegmentManagerJf1011
+    {
+        Task<IEnumerable<object>> GetSegmentsAsync(MediaBrowser.Controller.Entities.BaseItem item, IEnumerable<int>? typeFilter, MediaBrowser.Model.Configuration.LibraryOptions libraryOptions, bool filterByProvider = true);
+    }
+
+    private interface IFakeSegmentManagerJf1010
+    {
+        Task<IEnumerable<object>> GetSegmentsAsync(Guid itemId, IEnumerable<int>? typeFilter, bool filterByProvider = true);
+    }
+
+    private interface IFakeSegmentManagerNoDefaults
+    {
+        Task GetSegmentsAsync(MediaBrowser.Controller.Entities.BaseItem item, bool filterByProvider, int limit, string? name, int? offset);
+
+        Task GetSegmentsAsync(string unsupported);
+    }
+
+    private static System.Reflection.ParameterInfo[] SegmentParams(Type t, Type firstParam) =>
+        Array.Find(t.GetMethods(), m => m.GetParameters()[0].ParameterType == firstParam)!.GetParameters();
+
+    [Fact]
+    public void BuildSegmentQueryArgs_MatchesEachJellyfinAbiSignature()
+    {
+        var item = new MediaBrowser.Controller.Entities.Movies.Movie { Id = Guid.NewGuid() };
+        var baseItem = typeof(MediaBrowser.Controller.Entities.BaseItem);
+        var libOpts = new MediaBrowser.Model.Configuration.LibraryOptions();
+
+        // 10.11 / 12.x: BaseItem + resolved LibraryOptions + default filterByProvider
+        var a1011 = JellyfinCompat.BuildSegmentQueryArgs(SegmentParams(typeof(IFakeSegmentManagerJf1011), baseItem), item, () => libOpts)!;
+        Assert.Same(item, a1011[0]);
+        Assert.Null(a1011[1]);
+        Assert.Same(libOpts, a1011[2]);
+        Assert.True((bool)a1011[3]!);
+
+        // LibraryOptions unavailable: provider filtering (which dereferences it) is disabled instead of throwing
+        var a1011NoOpts = JellyfinCompat.BuildSegmentQueryArgs(SegmentParams(typeof(IFakeSegmentManagerJf1011), baseItem), item, () => null)!;
+        Assert.Null(a1011NoOpts[2]);
+        Assert.False((bool)a1011NoOpts[3]!);
+
+        // 10.10: Guid itemId
+        var a1010 = JellyfinCompat.BuildSegmentQueryArgs(SegmentParams(typeof(IFakeSegmentManagerJf1010), typeof(Guid)), item, () => throw new InvalidOperationException())!;
+        Assert.Equal(item.Id, a1010[0]);
+        Assert.True((bool)a1010[2]!);
+
+        // No defaults: non-nullable value types get default(T), reference/nullable types get null
+        var aNoDef = JellyfinCompat.BuildSegmentQueryArgs(SegmentParams(typeof(IFakeSegmentManagerNoDefaults), baseItem), item, () => null)!;
+        Assert.Equal(new object?[] { item, false, 0, null, null }, aNoDef);
+
+        // Unsupported first parameter shape is skipped
+        Assert.Null(JellyfinCompat.BuildSegmentQueryArgs(SegmentParams(typeof(IFakeSegmentManagerNoDefaults), typeof(string)), item, () => null));
+    }
+
+    public class FakeLibraryManagerProxy : System.Reflection.DispatchProxy
+    {
+        public Func<System.Reflection.MethodInfo, object?[]?, object?>? Handler { get; set; }
+
+        protected override object? Invoke(System.Reflection.MethodInfo? targetMethod, object?[]? args)
+        {
+            var result = Handler?.Invoke(targetMethod!, args);
+            if (result != null)
+            {
+                return result;
+            }
+
+            var rt = targetMethod!.ReturnType;
+            return rt.IsValueType && rt != typeof(void) ? Activator.CreateInstance(rt) : null;
+        }
+    }
+
+    [Fact]
+    public void IsItemInAllowedLibraries_FailsClosedWhenCollectionFoldersUnavailable()
+    {
+        var libraryManager = System.Reflection.DispatchProxy.Create<MediaBrowser.Controller.Library.ILibraryManager, FakeLibraryManagerProxy>();
+        var proxy = (FakeLibraryManagerProxy)(object)libraryManager;
+        var userType = typeof(JellyfinCompat).GetMethod(nameof(JellyfinCompat.IsItemInAllowedLibraries))!.GetParameters()[1].ParameterType;
+        var user = Activator.CreateInstance(userType, "kid", "provider", "reset")!;
+        var item = new MediaBrowser.Controller.Entities.Movies.Movie { Id = Guid.NewGuid() };
+        var allowedLib = Guid.NewGuid();
+        var allowed = new[] { allowedLib.ToString("N") };
+
+        bool Check(IReadOnlyList<string>? ids) =>
+            (bool)typeof(JellyfinCompat).GetMethod(nameof(JellyfinCompat.IsItemInAllowedLibraries))!
+                .Invoke(null, new object?[] { libraryManager, user, item, ids })!;
+
+        // No profile restriction: always allowed
+        Assert.True(Check(null));
+
+        // Collection-folder lookup throws: fail closed instead of allowing any item
+        proxy.Handler = (m, _) => m.Name == "GetCollectionFolders" ? throw new InvalidOperationException("boom") : null;
+        Assert.False(Check(allowed));
+
+        // Item resolves into an allowed / a different library
+        proxy.Handler = (m, _) => m.Name == "GetCollectionFolders"
+            ? new List<MediaBrowser.Controller.Entities.Folder> { new MediaBrowser.Controller.Entities.CollectionFolder { Id = allowedLib } }
+            : null;
+        Assert.True(Check(allowed));
+        Assert.False(Check(new[] { Guid.NewGuid().ToString("N") }));
     }
 }

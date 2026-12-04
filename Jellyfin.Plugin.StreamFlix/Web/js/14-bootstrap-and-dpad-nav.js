@@ -5,7 +5,25 @@
     var configFetchInFlight = null;
     var lastConfigFetchAt = 0;
 
+    function dismissStreamFlixBootCurtain() {
+        try {
+            if (document.documentElement && document.documentElement.getAttribute('data-sf-ready') !== '1') {
+                document.documentElement.setAttribute('data-sf-ready', '1');
+            }
+            var curtain = document.getElementById('sf-boot-curtain');
+            if (curtain && !curtain.getAttribute('data-sf-deadman-mounted')) {
+                curtain.classList.add('sf-curtain-done');
+                setTimeout(function () {
+                    if (curtain.parentNode && !curtain.getAttribute('data-sf-deadman-mounted')) {
+                        curtain.parentNode.removeChild(curtain);
+                    }
+                }, 240);
+            }
+        } catch (eCur) {}
+    }
+
     function teardownStreamFlixUi() {
+        dismissStreamFlixBootCurtain();
         try {
             clearUserPreferencesEnhancements();
         } catch (ePref) {}
@@ -13,19 +31,30 @@
             if (typeof stopHeroVideoPreview === 'function') {
                 stopHeroVideoPreview(false);
             }
+            if (typeof stopTvPairSignInPolling === 'function') {
+                stopTvPairSignInPolling();
+            }
             if (typeof stopWatchPartySyncEngine === 'function') {
                 stopWatchPartySyncEngine();
+            }
+            if (typeof hideOsdUpNextCard === 'function') {
+                hideOsdUpNextCard();
+            }
+            if (typeof hideOsdPaused === 'function') {
+                hideOsdPaused();
             }
             if (state.heroTimer) {
                 clearInterval(state.heroTimer);
                 state.heroTimer = null;
             }
             if (document.documentElement) {
-                document.documentElement.classList.remove('bfx-active-html', 'bfx-in-video');
+                document.documentElement.classList.remove('bfx-active-html', 'bfx-in-video', 'bfx-native-exo-playing');
             }
             if (document.body) {
                 [
                     'bfx-active',
+                    'bfx-native-exo-playing',
+                    'streamflix-osd-paused-on',
                     'streamflix-gate-locked',
                     'streamflix-hub-filtered',
                     'streamflix-hub-active',
@@ -46,9 +75,15 @@
             if (typeof stopStreamFlixAudioMiniPlayer === 'function') {
                 stopStreamFlixAudioMiniPlayer();
             }
+            if (typeof closeEmbeddedStreamFlixSettingsModal === 'function') {
+                closeEmbeddedStreamFlixSettingsModal(true);
+            }
+            state.embeddedAdminModalOpen = false;
             if (document.body) {
                 document.body.removeAttribute('data-bfx-preset');
                 document.body.removeAttribute('data-bfx-density');
+                document.body.removeAttribute('data-bfx-ui-size');
+                document.body.removeAttribute('data-bfx-lang');
             }
             [
                 '#streamflix-overlay-root',
@@ -61,14 +96,19 @@
                 '#bfx-exit-kids-btn',
                 '#bfx-kids-brand-pill',
                 '#bfx-bedtime-lock-overlay',
+                '#bfx-embedded-admin-modal',
                 '#bfx-fixed-corner-brand',
                 '#streamflix-mobile-dock',
                 '#streamflix-playback-loader',
                 '#bfx-wp-osd-banner',
                 '#bfx-wp-autoplay-unlock',
                 '#streamflix-osd-skip-pill',
+                '#streamflix-osd-upnext',
+                '#streamflix-osd-paused',
+                '#streamflix-osd-flash',
                 '#bfx-audio-miniplayer',
                 '#bfx-audio-engine',
+                '#bfx-net-status-pill',
                 '#bfx-touch-select-backdrop'
             ].forEach(function (sel) {
                 var el = document.querySelector(sel);
@@ -92,13 +132,191 @@
         } catch (eTd) {}
     }
 
+    var swSkewCheckRan = false;
+    var netStatusHideTimer = null;
+    var netRetryTimer = null;
+    var netOfflineActive = false;
+    var netListenersBound = false;
+
+    function renderNetworkConnectivityPill(mode) {
+        if (!document.body || state.pluginDisabled || isAdminConfigRoute()) {
+            return;
+        }
+        if (netStatusHideTimer) {
+            clearTimeout(netStatusHideTimer);
+            netStatusHideTimer = null;
+        }
+        var pill = document.getElementById('bfx-net-status-pill');
+        if (!mode) {
+            if (pill && pill.parentNode) {
+                pill.parentNode.removeChild(pill);
+            }
+            return;
+        }
+        if (!pill) {
+            pill = document.createElement('div');
+            pill.id = 'bfx-net-status-pill';
+            pill.setAttribute('role', 'status');
+            pill.setAttribute('aria-live', 'polite');
+            document.body.appendChild(pill);
+        }
+        if (mode === 'offline') {
+            pill.className = 'bfx-net-pill is-offline';
+            pill.innerHTML = '<span class="bfx-net-dot"></span><span>Connection lost — reconnecting…</span>';
+        } else if (mode === 'online') {
+            pill.className = 'bfx-net-pill is-online';
+            pill.innerHTML = '<span class="bfx-net-dot"></span><span>Back online</span>';
+            netStatusHideTimer = setTimeout(function () {
+                netStatusHideTimer = null;
+                renderNetworkConnectivityPill('');
+            }, 1800);
+        } else if (mode === 'update') {
+            pill.className = 'bfx-net-pill is-update';
+            pill.innerHTML = '<span class="bfx-net-dot"></span><span>StreamFlix updated — reloading…</span>';
+        }
+    }
+
+    function setNetworkOfflineState(isOffline) {
+        if (isOffline) {
+            if (!netOfflineActive) {
+                netOfflineActive = true;
+                renderNetworkConnectivityPill('offline');
+            }
+            if (!netRetryTimer) {
+                netRetryTimer = setTimeout(function () {
+                    netRetryTimer = null;
+                    if (netOfflineActive && (typeof navigator === 'undefined' || navigator.onLine !== false)) {
+                        fetchPublicConfig();
+                    }
+                }, 6000);
+            }
+            return;
+        }
+        if (netRetryTimer) {
+            clearTimeout(netRetryTimer);
+            netRetryTimer = null;
+        }
+        if (netOfflineActive) {
+            netOfflineActive = false;
+            renderNetworkConnectivityPill('online');
+            if (state.activeProfile && typeof loadCinemaHubData === 'function') {
+                loadCinemaHubData(false);
+            }
+        }
+    }
+
+    function bindNetworkConnectivityListenersOnce() {
+        if (netListenersBound || typeof window === 'undefined' || typeof window.addEventListener !== 'function') {
+            return;
+        }
+        netListenersBound = true;
+        window.addEventListener('offline', function () {
+            setNetworkOfflineState(true);
+        });
+        window.addEventListener('online', function () {
+            fetchPublicConfig();
+        });
+    }
+
+    function flushStaleServiceWorkerAndBundleCaches(targetAssetVer) {
+        var jobs = [];
+        try {
+            if (typeof navigator !== 'undefined' && navigator.serviceWorker && typeof navigator.serviceWorker.getRegistrations === 'function') {
+                jobs.push(navigator.serviceWorker.getRegistrations().then(function (regs) {
+                    return Promise.all((regs || []).map(function (reg) {
+                        try { return reg.update(); } catch (eUp) { return null; }
+                    }));
+                }).catch(function () {}));
+            }
+        } catch (eSw) {}
+        try {
+            if (typeof window !== 'undefined' && window.caches && typeof window.caches.keys === 'function') {
+                jobs.push(window.caches.keys().then(function (cacheNames) {
+                    return Promise.all((cacheNames || []).map(function (cName) {
+                        return window.caches.open(cName).then(function (cache) {
+                            return cache.keys().then(function (reqs) {
+                                return Promise.all((reqs || []).map(function (req) {
+                                    var u = String((req && req.url) || '');
+                                    if (u.indexOf('/StreamFlix/ClientScript') !== -1
+                                        || u.indexOf('/StreamFlix/ClientStyles') !== -1
+                                        || u.indexOf('/StreamFlix/BootGuard') !== -1
+                                        || /\/web\/index\.html(\?|$)/i.test(u)) {
+                                        return cache.delete(req);
+                                    }
+                                    return false;
+                                }));
+                            });
+                        }).catch(function () {});
+                    }));
+                }).catch(function () {}));
+            }
+        } catch (eCa) {}
+        var fetchFn = nativeFetch || (typeof window !== 'undefined' && window.fetch);
+        if (typeof fetchFn === 'function') {
+            var q = encodeURIComponent(targetAssetVer || VERSION);
+            jobs.push(fetchFn(apiBase() + '/StreamFlix/ClientScript?v=' + q, { cache: 'reload' }).catch(function () {}));
+            jobs.push(fetchFn(apiBase() + '/StreamFlix/ClientStyles?v=' + q, { cache: 'reload' }).catch(function () {}));
+        }
+        return Promise.all(jobs);
+    }
+
+    function checkServiceWorkerVersionSkew(serverCfg) {
+        if (!serverCfg || typeof serverCfg !== 'object') {
+            return;
+        }
+        var srvVer = String(serverCfg.version || '').trim();
+        var srvAsset = String(serverCfg.assetVersion || '').trim();
+        if (!state.initialAssetVersion && srvAsset) {
+            state.initialAssetVersion = srvAsset;
+        }
+        var versionMismatch = Boolean(srvVer && srvVer !== '0.0.0' && srvVer !== VERSION);
+        var liveAssetChanged = Boolean(state.initialAssetVersion && srvAsset && srvAsset !== state.initialAssetVersion);
+        if (!versionMismatch && !liveAssetChanged) {
+            return;
+        }
+        var skewKey = srvVer + '|' + srvAsset;
+        try {
+            if (typeof sessionStorage !== 'undefined' && sessionStorage.getItem('streamflix_sw_bust_v1') === skewKey) {
+                return;
+            }
+            if (typeof sessionStorage !== 'undefined') {
+                sessionStorage.setItem('streamflix_sw_bust_v1', skewKey);
+            }
+        } catch (eSs) {
+            if (swSkewCheckRan) {
+                return;
+            }
+        }
+        swSkewCheckRan = true;
+        flushStaleServiceWorkerAndBundleCaches(srvAsset || srvVer).then(function () {
+            if (isAdminConfigRoute()) {
+                return;
+            }
+            if (isVideoPlayerActive()) {
+                state.pendingVersionReload = true;
+                return;
+            }
+            renderNetworkConnectivityPill('update');
+            setTimeout(function () {
+                try {
+                    if (window.location && typeof window.location.reload === 'function') {
+                        window.location.reload();
+                    }
+                } catch (eRel) {}
+            }, 180);
+        });
+    }
+
     function fetchPublicConfig() {
+        bindNetworkConnectivityListenersOnce();
         if (configFetchInFlight) {
             return configFetchInFlight;
         }
         lastConfigFetchAt = Date.now();
         configFetchInFlight = apiFetch('/StreamFlix/PublicConfig').then(function (cfg) {
+            setNetworkOfflineState(false);
             applyConfigFromServerResponse(cfg);
+            checkServiceWorkerVersionSkew(cfg);
             return state.config;
         }).catch(function (err) {
             state.configAttempted = true;
@@ -106,6 +324,8 @@
                 state.pluginDisabled = true;
                 try { localStorage.removeItem(CACHED_CONFIG_KEY); } catch (eRm) {}
                 teardownStreamFlixUi();
+            } else if (!err || !err.status) {
+                setNetworkOfflineState(true);
             }
             if (!state.config) {
                 state.config = DEFAULT_CONFIG;
@@ -186,6 +406,7 @@
         if (document.body) {
             document.body.classList.add('bfx-active');
         }
+        dismissStreamFlixBootCurtain();
 
         installJellyfin12FetchInterceptor();
         patchJellyfinApiClientMethods();
@@ -196,6 +417,15 @@
         }
 
         ensureHeaderWidgets();
+        if (state.pendingVersionReload && !isVideoPlayerActive() && !isAdminConfigRoute()) {
+            state.pendingVersionReload = false;
+            try {
+                if (window.location && typeof window.location.reload === 'function') {
+                    window.location.reload();
+                    return;
+                }
+            } catch (eDefRel) {}
+        }
 
         if (state.embeddedAdminModalOpen) {
             transitionAppPhase(APP_PHASES.EMBEDDED_ADMIN);
@@ -328,6 +558,9 @@
                 state.activeProfile.isAdmin = Boolean(sp.isAdmin);
                 state.activeProfile.autoplayNextEpisode = sp.autoplayNextEpisode !== false;
                 state.activeProfile.autoplayPreviews = sp.autoplayPreviews !== false;
+                state.activeProfile.autoSkipIntroMode = sp.autoSkipIntroMode || state.activeProfile.autoSkipIntroMode || 'off';
+                state.activeProfile.useCustomAvatarImage = Boolean(sp.useCustomAvatarImage);
+                state.activeProfile.avatarImageTag = sp.avatarImageTag || '';
                 state.activeProfile.bedtimeStart = sp.bedtimeStart || '';
                 state.activeProfile.bedtimeEnd = sp.bedtimeEnd || '';
                 state.activeProfile.allowedLibraryIds = Array.isArray(sp.allowedLibraryIds) ? sp.allowedLibraryIds.slice() : [];
@@ -656,6 +889,15 @@
                         renderGoogleAuthGate();
                         return;
                     }
+                    if (gateView.indexOf('auth') === 0 && state.tvQrExpanded && !detectTvEnvironment()) {
+                        ev.preventDefault();
+                        state.tvQrExpanded = false;
+                        if (typeof stopTvPairSignInPolling === 'function') {
+                            stopTvPairSignInPolling();
+                        }
+                        renderGoogleAuthGate();
+                        return;
+                    }
                     if ((gateView.indexOf('auth') === 0 || gateView === 'setup')
                         && typeof canCancelExplicitAuthToPicker === 'function'
                         && canCancelExplicitAuthToPicker()) {
@@ -735,6 +977,22 @@
                     }
                 }
             }
+            if ((ev.ctrlKey || ev.metaKey) && !ev.altKey && String(ev.key || '').toLowerCase() === 'k') {
+                if (!(state.config && state.config.enableCommandPalette === false) && !isGateOpen() && !isAdminConfigRoute()) {
+                    ev.preventDefault();
+                    openCommandPaletteModal();
+                    return;
+                }
+            }
+            if (ev.key === '?' && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+                var qTag = (document.activeElement && document.activeElement.tagName) || '';
+                if (!/^(INPUT|TEXTAREA|SELECT)$/.test(qTag) && !(document.activeElement && document.activeElement.isContentEditable)
+                    && !(state.config && state.config.enableCommandPalette === false) && !isGateOpen() && !isAdminConfigRoute()) {
+                    ev.preventDefault();
+                    openShortcutsGuideModal();
+                    return;
+                }
+            }
             if (handleDpadArrowKey(ev)) {
                 return;
             }
@@ -776,6 +1034,15 @@
                 syncDeviceLayoutClasses();
                 if (state.activeProfile && state.config && state.config.enableStreamFlixUi !== false) {
                     ensureHeaderWidgets();
+        if (state.pendingVersionReload && !isVideoPlayerActive() && !isAdminConfigRoute()) {
+            state.pendingVersionReload = false;
+            try {
+                if (window.location && typeof window.location.reload === 'function') {
+                    window.location.reload();
+                    return;
+                }
+            } catch (eDefRel) {}
+        }
                 }
                 syncHeroBleed();
                 Array.prototype.forEach.call(document.querySelectorAll('#streamflix-cinema-hub .streamflix-carousel-wrap'), updatePaddleState);
@@ -1201,7 +1468,7 @@
                     || scope.roots[0].querySelector('.streamflix-dd-item')
                     || scope.roots[0].querySelector('button:not(:disabled)');
             } else if (scope.kind === 'osd-overlay') {
-                initial = scope.roots[0].querySelector('.streamflix-osd-upnext-play, button:not(:disabled), [tabindex="0"]');
+                initial = scope.roots[0].querySelector('#streamflix-upnext-play, .bfx-upnext-play-btn, .streamflix-osd-upnext-play, button:not(:disabled), [tabindex="0"]');
             } else if (scope.kind === 'hub') {
                 initial = document.querySelector('#streamflix-hero-billboard .streamflix-hero-play')
                     || document.querySelector('#streamflix-cinema-hub .streamflix-pill.active')
@@ -1364,11 +1631,22 @@
     window.__STREAMFLIX_VERSION__ = VERSION;
     window.__STREAMFLIX_REFRESH_CONFIG__ = function () {
         return fetchPublicConfig().then(function (cfg) {
+            state.smartCache = null;
+            if (typeof applyVisualPresetAndDensity === 'function') {
+                applyVisualPresetAndDensity();
+            }
+            ensureHeaderWidgets();
             replaceToolbarLogoInPlace();
+            if (document.getElementById('streamflix-cinema-hub') && typeof renderCinemaHubContents === 'function') {
+                renderCinemaHubContents();
+            }
             return cfg;
         });
     };
     window.__STREAMFLIX_OPEN_PROFILE_PICKER__ = function (manage) {
+        if (typeof closeEmbeddedStreamFlixSettingsModal === 'function') {
+            closeEmbeddedStreamFlixSettingsModal(true);
+        }
         closeAccountDropdown();
         var wantManage = Boolean(manage);
         if (!isAdminConfigRoute() && typeof isKidsExitLockRequired === 'function' && isKidsExitLockRequired()) {
@@ -1410,6 +1688,9 @@
         });
     };
     window.__STREAMFLIX_SWITCH_PROFILE__ = function (profileId) {
+        if (typeof closeEmbeddedStreamFlixSettingsModal === 'function') {
+            closeEmbeddedStreamFlixSettingsModal(true);
+        }
         return fetchPublicConfig().then(function () {
             var target = findProfileById(profileId);
             if (!target) {
@@ -1474,6 +1755,9 @@
         if (typeof capturePendingWatchPartyFromUrl === 'function') {
             capturePendingWatchPartyFromUrl();
         }
+        if (typeof capturePendingTvPairFromUrl === 'function') {
+            capturePendingTvPairFromUrl();
+        }
         var guestCb = extractGuestCallbackFromUrl();
         var oidcCb = guestCb ? null : extractOidcCallbackFromUrl();
         var oauth = (guestCb || oidcCb) ? null : extractGoogleOAuthResultFromUrl();
@@ -1530,10 +1814,304 @@
                 if (typeof pollPendingGoogleDesktopFlowIfActive === 'function') {
                     pollPendingGoogleDesktopFlowIfActive();
                 }
+                if (typeof completePendingTvPairApprovalIfAny === 'function') {
+                    completePendingTvPairApprovalIfAny();
+                }
                 rerenderPickerIfOpen();
                 evaluateAuthAndProfileGate();
             });
         }
+    }
+
+    /* ----------------------------------------------------------------------
+       A2: Quick Jump Command Palette (Ctrl+K / ⌘K) & Keyboard Shortcuts (?)
+       ---------------------------------------------------------------------- */
+    function openShortcutsGuideModal() {
+        var existing = document.getElementById('bfx-shortcuts-modal-backdrop');
+        if (existing && existing.parentNode) {
+            existing.parentNode.removeChild(existing);
+            return;
+        }
+        var bd = document.createElement('div');
+        bd.id = 'bfx-shortcuts-modal-backdrop';
+        bd.className = 'streamflix-modal-backdrop';
+        bd.innerHTML = ''
+            + '<div class="streamflix-modal bfx-shortcuts-modal" role="dialog" aria-modal="true" aria-labelledby="bfx-shortcuts-title">'
+            + '  <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px;">'
+            + '    <div>'
+            + '      <h2 id="bfx-shortcuts-title" style="margin:0;font-size:20px;font-weight:800;">Keyboard Shortcuts</h2>'
+            + '      <p class="streamflix-modal-text" style="margin:4px 0 0 0;">Navigate StreamFlix and control video playback hands-free.</p>'
+            + '    </div>'
+            + '    <button type="button" class="streamflix-ghost-btn" id="bfx-shortcuts-close" style="padding:7px 14px;">Close</button>'
+            + '  </div>'
+            + '  <div class="bfx-shortcuts-cols">'
+            + '    <div class="bfx-shortcuts-col">'
+            + '      <div class="bfx-shortcuts-sec">Browsing &amp; Navigation</div>'
+            + '      <div class="bfx-sc-row"><span>Quick Jump Command Palette</span><span><kbd>Ctrl</kbd>+<kbd>K</kbd></span></div>'
+            + '      <div class="bfx-sc-row"><span>Focus Search</span><span><kbd>/</kbd></span></div>'
+            + '      <div class="bfx-sc-row"><span>Keyboard Shortcut Guide</span><span><kbd>?</kbd></span></div>'
+            + '      <div class="bfx-sc-row"><span>Close Modal / Drawer</span><span><kbd>Esc</kbd></span></div>'
+            + '      <div class="bfx-sc-row"><span>Spatial D-Pad Navigation</span><span><kbd>↑</kbd> <kbd>↓</kbd> <kbd>←</kbd> <kbd>→</kbd></span></div>'
+            + '    </div>'
+            + '    <div class="bfx-shortcuts-col">'
+            + '      <div class="bfx-shortcuts-sec">Video Player</div>'
+            + '      <div class="bfx-sc-row"><span>Play / Pause</span><span><kbd>Space</kbd> / <kbd>K</kbd></span></div>'
+            + '      <div class="bfx-sc-row"><span>Skip Intro / Recap / Credits</span><span><kbd>S</kbd></span></div>'
+            + '      <div class="bfx-sc-row"><span>Toggle Fullscreen</span><span><kbd>F</kbd></span></div>'
+            + '      <div class="bfx-sc-row"><span>Mute / Unmute</span><span><kbd>M</kbd></span></div>'
+            + '      <div class="bfx-sc-row"><span>Rewind / Fast-Forward</span><span><kbd>←</kbd> / <kbd>→</kbd></span></div>'
+            + '    </div>'
+            + '  </div>'
+            + '</div>';
+        var closeIt = function () {
+            document.removeEventListener('keydown', onKey);
+            if (bd.parentNode) { bd.parentNode.removeChild(bd); }
+        };
+        var onKey = function (e) {
+            if (e.key === 'Escape' || e.key === '?') {
+                e.preventDefault();
+                closeIt();
+            }
+        };
+        bd.addEventListener('click', function (ev) { if (ev.target === bd) { closeIt(); } });
+        document.body.appendChild(bd);
+        var cBtn = bd.querySelector('#bfx-shortcuts-close');
+        if (cBtn) { cBtn.addEventListener('click', closeIt); cBtn.focus(); }
+        document.addEventListener('keydown', onKey);
+    }
+
+    function openCommandPaletteModal() {
+        var existing = document.getElementById('bfx-cmd-palette-backdrop');
+        if (existing && existing.parentNode) {
+            existing.parentNode.removeChild(existing);
+            return;
+        }
+        if (typeof hidePreviewNow === 'function') {
+            hidePreviewNow();
+        }
+        var bd = document.createElement('div');
+        bd.id = 'bfx-cmd-palette-backdrop';
+        bd.className = 'streamflix-modal-backdrop bfx-cmd-backdrop';
+        bd.innerHTML = ''
+            + '<div class="streamflix-modal bfx-cmd-palette" role="dialog" aria-modal="true" aria-label="Quick Jump Command Palette">'
+            + '  <div class="bfx-cmd-head">'
+            + '    <span class="bfx-cmd-ico">' + icon('search') + '</span>'
+            + '    <input type="text" id="bfx-cmd-input" class="bfx-cmd-input" placeholder="Jump to a title, switch profile, change theme, or run an action…" autocomplete="off" />'
+            + '    <kbd class="bfx-cmd-esc">ESC</kbd>'
+            + '  </div>'
+            + '  <div class="bfx-cmd-results" id="bfx-cmd-results" role="listbox"></div>'
+            + '  <div class="bfx-cmd-foot">'
+            + '    <span><kbd>↑</kbd><kbd>↓</kbd> Navigate</span>'
+            + '    <span><kbd>Enter</kbd> Open</span>'
+            + '    <span><kbd>Shift</kbd>+<kbd>Enter</kbd> Play</span>'
+            + '    <span><kbd>?</kbd> All Shortcuts</span>'
+            + '  </div>'
+            + '</div>';
+        document.body.appendChild(bd);
+        var inputEl = bd.querySelector('#bfx-cmd-input');
+        var listEl = bd.querySelector('#bfx-cmd-results');
+        var activeIdx = 0;
+        var currentEntries = [];
+        var remoteItems = [];
+        var searchTimer = null;
+
+        var closePalette = function () {
+            if (searchTimer) { clearTimeout(searchTimer); }
+            document.removeEventListener('keydown', onPaletteKey, true);
+            if (bd.parentNode) { bd.parentNode.removeChild(bd); }
+        };
+
+        var buildStaticActions = function () {
+            var acts = [
+                { kind: 'action', title: 'Go to Home', sub: 'Browse featured billboard & rows', iconName: 'home', run: function () { navigateToCategory('all'); } },
+                { kind: 'action', title: 'Browse Movies', sub: 'Filter cinema hub to films', iconName: 'film', run: function () { navigateToCategory('movies'); } },
+                { kind: 'action', title: 'Browse Series', sub: 'Filter cinema hub to TV shows', iconName: 'tv', run: function () { navigateToCategory('series'); } },
+                { kind: 'action', title: 'New & Popular', sub: 'Trending, Coming Soon & Just Added', iconName: 'sparkle', run: function () { navigateToCategory('hot'); } },
+                { kind: 'action', title: 'My List', sub: 'Saved favorites & watchlist', iconName: 'plus', run: function () { navigateToCategory('mylist'); } },
+                { kind: 'action', title: 'Surprise Me', sub: 'Pick a random title to watch', iconName: 'shuffle', run: function () { if (typeof triggerSurpriseMe === 'function') { triggerSurpriseMe(); } } },
+                { kind: 'action', title: 'Appearance & Home Layout', sub: 'Visual presets, UI size, language & rows', iconName: 'sliders', run: function () { openNavCustomizeModal(); } },
+                { kind: 'action', title: 'Keyboard Shortcuts (?)', sub: 'View player & navigation hotkeys', iconName: 'info', run: function () { openShortcutsGuideModal(); } }
+            ];
+            var kidsActive = isKidsProfileActive();
+            if (state.config && state.config.enableWatchTogether !== false && !kidsActive) {
+                acts.push({ kind: 'action', title: 'Watch Together', sub: 'Host or join a synced watch party', iconName: 'users', run: function () { openWatchTogetherModal({}); } });
+            }
+            if (isCurrentProfileSeerrAllowed()) {
+                acts.push({ kind: 'action', title: 'Media Requests (Seerr)', sub: 'Track or submit movie & show requests', iconName: 'plus', run: function () { openSeerrRequestsModal(); } });
+            }
+            getProfiles().forEach(function (p) {
+                if (!p || p.isExternalUser || (state.activeProfile && p.id === state.activeProfile.id) || p.canActivate === false) {
+                    return;
+                }
+                acts.push({
+                    kind: 'profile',
+                    title: 'Switch Profile: ' + p.name,
+                    sub: p.isKids ? 'Kids Profile' : 'Household Profile',
+                    emoji: p.icon || '🎬',
+                    color: sanitizeHexColor(p.color, '#E50914'),
+                    run: function () {
+                        // Kids Mode must go through the picker so the Kids exit PIN gate is enforced
+                        if (kidsActive) {
+                            window.__STREAMFLIX_OPEN_PROFILE_PICKER__(false);
+                        } else {
+                            window.__STREAMFLIX_SWITCH_PROFILE__(p.id);
+                        }
+                    }
+                });
+            });
+            if (isActiveProfileAdmin()) {
+                acts.push({ kind: 'action', title: 'StreamFlix Admin Settings', sub: 'Configure profiles, SSO, Seerr & Client API', iconName: 'gear', run: function () { openStreamFlixAdminRoute('#/configurationpage?name=StreamFlix'); } });
+            }
+            return acts;
+        };
+
+        var navigateToCategory = function (catId) {
+            if (!isOnHomeRoute()) {
+                window.location.hash = '#/home';
+            }
+            state.activeCategory = catId;
+            state.searchQuery = '';
+            state.browseFilter = null;
+            if (typeof renderCinemaHubContents === 'function') {
+                renderCinemaHubContents();
+            }
+        };
+
+        var collectLocalMatchingItems = function (qLower) {
+            if (!qLower) { return []; }
+            var seen = {};
+            var out = [];
+            var pools = [
+                state.hubData && state.hubData.allMovies,
+                state.hubData && state.hubData.allSeries,
+                state.hubData && state.hubData.collectionsItems,
+                remoteItems
+            ];
+            pools.forEach(function (pool) {
+                if (!Array.isArray(pool)) { return; }
+                pool.forEach(function (it) {
+                    if (!it || !it.Id || seen[it.Id]) { return; }
+                    var nm = String(it.Name || '').toLowerCase();
+                    if (nm.indexOf(qLower) !== -1) {
+                        seen[it.Id] = true;
+                        out.push(it);
+                    }
+                });
+            });
+            return out.slice(0, 10);
+        };
+
+        var renderList = function () {
+            var q = String((inputEl && inputEl.value) || '').trim();
+            var qLower = q.toLowerCase();
+            var staticActs = buildStaticActions().filter(function (a) {
+                if (!qLower) { return true; }
+                return a.title.toLowerCase().indexOf(qLower) !== -1 || a.sub.toLowerCase().indexOf(qLower) !== -1;
+            });
+            var mediaHits = collectLocalMatchingItems(qLower).map(function (it) {
+                return {
+                    kind: 'media',
+                    item: it,
+                    title: it.Name || 'Untitled',
+                    sub: [it.Type === 'Series' ? 'Series' : (it.Type === 'BoxSet' ? 'Collection' : 'Movie'), it.ProductionYear || ''].filter(Boolean).join(' · '),
+                    run: function (playDirect) {
+                        if (playDirect) {
+                            navigateOrPlayItem(it);
+                        } else {
+                            openHeroDetailModal(it);
+                        }
+                    }
+                };
+            });
+            currentEntries = mediaHits.concat(staticActs.slice(0, qLower ? 8 : 10));
+            if (activeIdx >= currentEntries.length) {
+                activeIdx = Math.max(0, currentEntries.length - 1);
+            }
+            if (!currentEntries.length) {
+                listEl.innerHTML = '<div class="bfx-cmd-empty">No matching titles or actions found.</div>';
+                return;
+            }
+            listEl.innerHTML = currentEntries.map(function (ent, idx) {
+                var badgeHtml = ent.kind === 'media'
+                    ? '<img class="bfx-cmd-thumb" src="' + escapeHtml(getItemPosterUrl(ent.item, 120)) + '" alt="" />'
+                    : (ent.kind === 'profile'
+                        ? '<span class="bfx-cmd-av" style="background:' + escapeHtml(ent.color) + ';">' + escapeHtml(ent.emoji) + '</span>'
+                        : '<span class="bfx-cmd-act-ico">' + icon(ent.iconName || 'chevronRight') + '</span>');
+                return ''
+                    + '<button type="button" class="bfx-cmd-row' + (idx === activeIdx ? ' is-active' : '') + '" role="option" aria-selected="' + (idx === activeIdx ? 'true' : 'false') + '" data-cmd-idx="' + idx + '">'
+                    + badgeHtml
+                    + '  <span class="bfx-cmd-copy"><span class="bfx-cmd-title">' + escapeHtml(ent.title) + '</span><span class="bfx-cmd-sub">' + escapeHtml(ent.sub) + '</span></span>'
+                    + '  <span class="bfx-cmd-tag">' + (ent.kind === 'media' ? 'Title' : (ent.kind === 'profile' ? 'Profile' : 'Action')) + '</span>'
+                    + '</button>';
+            }).join('');
+            Array.prototype.forEach.call(listEl.querySelectorAll('[data-cmd-idx]'), function (rowBtn) {
+                rowBtn.addEventListener('mouseenter', function () {
+                    activeIdx = parseInt(rowBtn.getAttribute('data-cmd-idx'), 10) || 0;
+                    Array.prototype.forEach.call(listEl.querySelectorAll('.bfx-cmd-row'), function (r, rIdx) {
+                        r.classList.toggle('is-active', rIdx === activeIdx);
+                    });
+                });
+                rowBtn.addEventListener('click', function (ev) {
+                    var idx = parseInt(rowBtn.getAttribute('data-cmd-idx'), 10) || 0;
+                    var chosen = currentEntries[idx];
+                    closePalette();
+                    if (chosen && chosen.run) { chosen.run(Boolean(ev.shiftKey)); }
+                });
+            });
+        };
+
+        var onPaletteKey = function (ev) {
+            if (ev.key === 'Escape') {
+                ev.preventDefault();
+                ev.stopPropagation();
+                closePalette();
+            } else if (ev.key === 'ArrowDown') {
+                ev.preventDefault();
+                if (currentEntries.length) {
+                    activeIdx = (activeIdx + 1) % currentEntries.length;
+                    renderList();
+                }
+            } else if (ev.key === 'ArrowUp') {
+                ev.preventDefault();
+                if (currentEntries.length) {
+                    activeIdx = (activeIdx - 1 + currentEntries.length) % currentEntries.length;
+                    renderList();
+                }
+            } else if (ev.key === 'Enter') {
+                ev.preventDefault();
+                var chosen = currentEntries[activeIdx];
+                if (chosen && chosen.run) {
+                    var shiftPlay = Boolean(ev.shiftKey);
+                    closePalette();
+                    chosen.run(shiftPlay);
+                }
+            }
+        };
+
+        inputEl.addEventListener('input', function () {
+            activeIdx = 0;
+            renderList();
+            if (searchTimer) { clearTimeout(searchTimer); }
+            var q = String(inputEl.value || '').trim();
+            var auth = getJellyfinAuthContext();
+            if (q.length >= 2 && auth && auth.userId) {
+                searchTimer = setTimeout(function () {
+                    apiFetch('/Items?userId=' + encodeURIComponent(auth.userId) + '&Recursive=true&IncludeItemTypes=Movie,Series,BoxSet&Fields=OfficialRating,Genres&SearchTerm=' + encodeURIComponent(q) + '&Limit=8')
+                        .then(function (res) {
+                            remoteItems = filterItemsForKidsMode((res && Array.isArray(res.Items)) ? res.Items : []);
+                            if (bd.parentNode) { renderList(); }
+                        })
+                        .catch(function () {});
+                }, 180);
+            } else {
+                remoteItems = [];
+            }
+        });
+
+        bd.addEventListener('click', function (ev) { if (ev.target === bd) { closePalette(); } });
+        document.addEventListener('keydown', onPaletteKey, true);
+        renderList();
+        try { inputEl.focus(); } catch (eFoc) {}
     }
 
     if (document.readyState === 'loading') {

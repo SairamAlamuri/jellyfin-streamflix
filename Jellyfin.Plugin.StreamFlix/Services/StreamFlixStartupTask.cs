@@ -1045,95 +1045,11 @@ public class StreamFlixStartupTask : IScheduledTask
             }
 
             // 2. For any missing permissions, invoke SetPermission (either instance method or static extension method)
-            if (foundPermissions.Count < requiredPermissions.Count)
+            foreach (var permName in requiredPermissions)
             {
-                var instanceSetPerm = targetUser.GetType().GetMethod("SetPermission", BindingFlags.Public | BindingFlags.Instance);
-                MethodInfo? extSetPerm = null;
-                if (instanceSetPerm == null)
+                if (!foundPermissions.Contains(permName) && InvokeSetPermissionCompat(targetUser, permName, true))
                 {
-                    lock (ExtSetPermLock)
-                    {
-                        if (!_extSetPermSearched)
-                        {
-                            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
-                            {
-                                try
-                                {
-                                    var asmName = asm.GetName().Name ?? string.Empty;
-                                    if (!asmName.StartsWith("Jellyfin", StringComparison.OrdinalIgnoreCase)
-                                        && !asmName.StartsWith("MediaBrowser", StringComparison.OrdinalIgnoreCase))
-                                    {
-                                        continue;
-                                    }
-
-                                    foreach (var t in asm.GetExportedTypes())
-                                    {
-                                        if (!t.IsAbstract || !t.IsSealed)
-                                        {
-                                            continue;
-                                        }
-
-                                        foreach (var m in t.GetMethods(BindingFlags.Public | BindingFlags.Static))
-                                        {
-                                            if (m.Name == "SetPermission")
-                                            {
-                                                var ps = m.GetParameters();
-                                                if (ps.Length == 3 && ps[0].ParameterType.IsAssignableFrom(targetUser.GetType()) && ps[1].ParameterType.IsEnum && ps[2].ParameterType == typeof(bool))
-                                                {
-                                                    _cachedExtSetPermMethod = m;
-                                                    break;
-                                                }
-                                            }
-                                        }
-
-                                        if (_cachedExtSetPermMethod != null)
-                                        {
-                                            break;
-                                        }
-                                    }
-                                }
-                                catch
-                                {
-                                }
-
-                                if (_cachedExtSetPermMethod != null)
-                                {
-                                    break;
-                                }
-                            }
-
-                            _extSetPermSearched = true;
-                        }
-
-                        extSetPerm = _cachedExtSetPermMethod;
-                    }
-                }
-
-                foreach (var permName in requiredPermissions)
-                {
-                    if (foundPermissions.Contains(permName))
-                    {
-                        continue;
-                    }
-
-                    if (instanceSetPerm != null)
-                    {
-                        var enumType = instanceSetPerm.GetParameters()[0].ParameterType;
-                        if (Enum.TryParse(enumType, permName, ignoreCase: true, out var enumVal) && enumVal != null)
-                        {
-                            instanceSetPerm.Invoke(targetUser, new object[] { enumVal, true });
-                            changed = true;
-                        }
-                    }
-                    else if (extSetPerm != null)
-                    {
-                        var enumType = extSetPerm.GetParameters()[1].ParameterType;
-                        if (Enum.TryParse(enumType, permName, ignoreCase: true, out var enumVal) && enumVal != null)
-                        {
-                            extSetPerm.Invoke(null, new object[] { targetUser, enumVal, true });
-                            changed = true;
-                        }
-                    }
+                    changed = true;
                 }
             }
 
@@ -1184,28 +1100,95 @@ public class StreamFlixStartupTask : IScheduledTask
                 }
             }
 
-            var instanceSetPerm = targetUser.GetType().GetMethod("SetPermission", BindingFlags.Public | BindingFlags.Instance);
-            if (instanceSetPerm != null)
+            if (InvokeSetPermissionCompat(targetUser, permissionName, value))
             {
-                var enumType = instanceSetPerm.GetParameters()[0].ParameterType;
-                if (Enum.TryParse(enumType, permissionName, ignoreCase: true, out var enumVal) && enumVal != null)
-                {
-                    instanceSetPerm.Invoke(targetUser, new object[] { enumVal, value });
-                    changed = true;
-                }
-            }
-            else if (_cachedExtSetPermMethod != null)
-            {
-                var enumType = _cachedExtSetPermMethod.GetParameters()[1].ParameterType;
-                if (Enum.TryParse(enumType, permissionName, ignoreCase: true, out var enumVal) && enumVal != null)
-                {
-                    _cachedExtSetPermMethod.Invoke(null, new object[] { targetUser, enumVal, value });
-                    changed = true;
-                }
+                changed = true;
             }
         }
         catch
         {
+        }
+    }
+
+    /// <summary>
+    /// Invokes <c>SetPermission</c> via the instance method (Jellyfin 10.9/10.10) or the static
+    /// <c>UserEntityExtensions.SetPermission</c> extension (10.11/12.x), resolved lazily once and cached.
+    /// </summary>
+    private static bool InvokeSetPermissionCompat(object targetUser, string permissionName, bool value)
+    {
+        var instanceSetPerm = targetUser.GetType().GetMethod("SetPermission", BindingFlags.Public | BindingFlags.Instance);
+        if (instanceSetPerm != null)
+        {
+            var enumType = instanceSetPerm.GetParameters()[0].ParameterType;
+            if (Enum.TryParse(enumType, permissionName, ignoreCase: true, out var enumVal) && enumVal != null)
+            {
+                instanceSetPerm.Invoke(targetUser, new object[] { enumVal, value });
+                return true;
+            }
+
+            return false;
+        }
+
+        var extSetPerm = ResolveExtSetPermissionMethod(targetUser.GetType());
+        if (extSetPerm != null)
+        {
+            var enumType = extSetPerm.GetParameters()[1].ParameterType;
+            if (Enum.TryParse(enumType, permissionName, ignoreCase: true, out var enumVal) && enumVal != null)
+            {
+                extSetPerm.Invoke(null, new object[] { targetUser, enumVal, value });
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static MethodInfo? ResolveExtSetPermissionMethod(Type userType)
+    {
+        lock (ExtSetPermLock)
+        {
+            if (_extSetPermSearched)
+            {
+                return _cachedExtSetPermMethod;
+            }
+
+            foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                try
+                {
+                    var asmName = asm.GetName().Name ?? string.Empty;
+                    if (!asmName.StartsWith("Jellyfin", StringComparison.OrdinalIgnoreCase)
+                        && !asmName.StartsWith("MediaBrowser", StringComparison.OrdinalIgnoreCase))
+                    {
+                        continue;
+                    }
+
+                    _cachedExtSetPermMethod = asm.GetExportedTypes()
+                        .Where(t => t.IsAbstract && t.IsSealed)
+                        .SelectMany(t => t.GetMethods(BindingFlags.Public | BindingFlags.Static))
+                        .FirstOrDefault(m =>
+                        {
+                            if (m.Name != "SetPermission")
+                            {
+                                return false;
+                            }
+
+                            var ps = m.GetParameters();
+                            return ps.Length == 3 && ps[0].ParameterType.IsAssignableFrom(userType) && ps[1].ParameterType.IsEnum && ps[2].ParameterType == typeof(bool);
+                        });
+                }
+                catch
+                {
+                }
+
+                if (_cachedExtSetPermMethod != null)
+                {
+                    break;
+                }
+            }
+
+            _extSetPermSearched = true;
+            return _cachedExtSetPermMethod;
         }
     }
 
@@ -1313,84 +1296,7 @@ public class StreamFlixStartupTask : IScheduledTask
                 return false;
             }
 
-            var instanceSetPerm = targetUser.GetType().GetMethod("SetPermission", BindingFlags.Public | BindingFlags.Instance);
-            if (instanceSetPerm != null)
-            {
-                var enumType = instanceSetPerm.GetParameters()[0].ParameterType;
-                if (Enum.TryParse(enumType, permissionName, ignoreCase: true, out var enumVal) && enumVal != null)
-                {
-                    instanceSetPerm.Invoke(targetUser, new object[] { enumVal, true });
-                    return true;
-                }
-            }
-
-            MethodInfo? extSetPerm;
-            lock (ExtSetPermLock)
-            {
-                if (!_extSetPermSearched)
-                {
-                    foreach (var asm in AppDomain.CurrentDomain.GetAssemblies())
-                    {
-                        try
-                        {
-                            var asmName = asm.GetName().Name ?? string.Empty;
-                            if (!asmName.StartsWith("Jellyfin", StringComparison.OrdinalIgnoreCase)
-                                && !asmName.StartsWith("MediaBrowser", StringComparison.OrdinalIgnoreCase))
-                            {
-                                continue;
-                            }
-
-                            foreach (var t in asm.GetExportedTypes())
-                            {
-                                if (!t.IsAbstract || !t.IsSealed)
-                                {
-                                    continue;
-                                }
-
-                                foreach (var m in t.GetMethods(BindingFlags.Public | BindingFlags.Static))
-                                {
-                                    if (m.Name == "SetPermission")
-                                    {
-                                        var ps = m.GetParameters();
-                                        if (ps.Length == 3 && ps[0].ParameterType.IsAssignableFrom(targetUser.GetType()) && ps[1].ParameterType.IsEnum && ps[2].ParameterType == typeof(bool))
-                                        {
-                                            _cachedExtSetPermMethod = m;
-                                            break;
-                                        }
-                                    }
-                                }
-
-                                if (_cachedExtSetPermMethod != null)
-                                {
-                                    break;
-                                }
-                            }
-                        }
-                        catch
-                        {
-                        }
-
-                        if (_cachedExtSetPermMethod != null)
-                        {
-                            break;
-                        }
-                    }
-
-                    _extSetPermSearched = true;
-                }
-
-                extSetPerm = _cachedExtSetPermMethod;
-            }
-
-            if (extSetPerm != null)
-            {
-                var enumType = extSetPerm.GetParameters()[1].ParameterType;
-                if (Enum.TryParse(enumType, permissionName, ignoreCase: true, out var enumVal) && enumVal != null)
-                {
-                    extSetPerm.Invoke(null, new object[] { targetUser, enumVal, true });
-                    return true;
-                }
-            }
+            return InvokeSetPermissionCompat(targetUser, permissionName, true);
         }
         catch
         {

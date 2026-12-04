@@ -4,9 +4,14 @@
        ---------------------------------------------------------------------- */
     var PERSONAL_ROWS_TTL_MS = 10 * 60 * 1000;
 
+    // Scoped per Jellyfin user AND StreamFlix profile so a Kids profile sharing an adult account never sees adult rows
+    function getPersonalRowsKey(userId) {
+        return userId ? normalizeGuid(userId) + ':' + ((state.activeProfile && state.activeProfile.id) || 'default') : '';
+    }
+
     function getPersonalRows() {
-        var auth = getJellyfinAuthContext();
-        var entry = auth.userId ? state.personalRowsByUser[auth.userId] : null;
+        var key = getPersonalRowsKey(getJellyfinAuthContext().userId);
+        var entry = key ? state.personalRowsByUser[key] : null;
         return (entry && entry.data) || null;
     }
 
@@ -25,7 +30,7 @@
         if (!auth.userId || !auth.token) {
             return;
         }
-        var key = auth.userId;
+        var key = getPersonalRowsKey(auth.userId);
         var existing = state.personalRowsByUser[key];
         if (existing && (existing.loading || (!force && Date.now() - existing.fetchedAt < PERSONAL_ROWS_TTL_MS))) {
             return;
@@ -33,26 +38,70 @@
         var entry = { loading: true, fetchedAt: Date.now(), data: existing ? existing.data : null };
         state.personalRowsByUser[key] = entry;
 
-        var uid = encodeURIComponent(key);
+        var uid = encodeURIComponent(auth.userId);
         var fields = 'Overview,Genres,PrimaryImageAspectRatio,DateCreated';
         var pPlayed = fetchUserItems(uid, 'Recursive=true&IncludeItemTypes=Movie,Episode&Filters=IsPlayed&SortBy=DatePlayed&SortOrder=Descending&Limit=30&Fields=' + fields);
         var pAgain = fetchUserItems(uid, 'Recursive=true&IncludeItemTypes=Movie,Series&Filters=IsPlayed&SortBy=DatePlayed&SortOrder=Descending&Limit=18&Fields=' + fields);
 
         Promise.all([pPlayed, pAgain]).then(function (res) {
-            var played = (res[0] && res[0].Items) || [];
-            var again = (res[1] && res[1].Items) || [];
-            var seen = {};
+            var kFilter = typeof filterItemsForKidsMode === 'function' ? filterItemsForKidsMode : function (arr) { return arr || []; };
+            var played = kFilter((res[0] && res[0].Items) || []);
+            var again = kFilter((res[1] && res[1].Items) || []);
+            var d = state.hubData || {};
+            var resumePool = kFilter(Array.isArray(d.resumeItems) ? d.resumeItems : []);
+            var favPool = kFilter(Array.isArray(d.favoriteItems) ? d.favoriteItems : []);
+            var localCatalog = kFilter(dedupeMediaItems([].concat(d.allMovies || [], d.allSeries || [])));
+
+            var seenSeedIds = {};
+            var excludedRecIds = {};
             var seeds = [];
-            played.forEach(function (it) {
-                var id = it.Type === 'Episode' ? it.SeriesId : it.Id;
-                var name = it.Type === 'Episode' ? it.SeriesName : it.Name;
-                if (id && name && !seen[id]) {
-                    seen[id] = true;
-                    seeds.push({ id: id, name: name });
+            var pushSeedFromItem = function (it) {
+                if (!it) {
+                    return;
+                }
+                var rawId = it.Type === 'Episode' ? (it.SeriesId || it.Id) : it.Id;
+                var normSeed = normalizeGuid(rawId);
+                var name = it.Type === 'Episode' ? (it.SeriesName || it.Name) : it.Name;
+                if (!rawId || !normSeed || !name || seenSeedIds[normSeed]) {
+                    return;
+                }
+                seenSeedIds[normSeed] = true;
+                excludedRecIds[normSeed] = true;
+                var genres = Array.isArray(it.Genres) ? it.Genres.slice() : [];
+                if (!genres.length) {
+                    for (var cIdx = 0; cIdx < localCatalog.length; cIdx++) {
+                        if (normalizeGuid(localCatalog[cIdx].Id) === normSeed && Array.isArray(localCatalog[cIdx].Genres)) {
+                            genres = localCatalog[cIdx].Genres.slice();
+                            break;
+                        }
+                    }
+                }
+                seeds.push({ id: rawId, normId: normSeed, name: name, genres: genres, type: it.Type === 'Episode' ? 'Series' : (it.Type || '') });
+            };
+
+            // Dynamic seed order: 1) most recently engaged Continue Watching (>8% or >=4 min in) + recent Played titles, 2) My List fallback
+            var activeResumes = resumePool.filter(function (it) {
+                var pct = (it && it.UserData && Number(it.UserData.PlayedPercentage)) || 0;
+                var posTicks = (it && it.UserData && Number(it.UserData.PlaybackPositionTicks)) || 0;
+                return pct >= 8 || posTicks >= 2400000000;
+            });
+            var combinedRecent = [].concat(played.slice(0, 4), activeResumes.slice(0, 4)).sort(function (a, b) {
+                var ta = (a && a.UserData && a.UserData.LastPlayedDate) ? Date.parse(a.UserData.LastPlayedDate) : 0;
+                var tb = (b && b.UserData && b.UserData.LastPlayedDate) ? Date.parse(b.UserData.LastPlayedDate) : 0;
+                return (tb || 0) - (ta || 0);
+            });
+            combinedRecent.forEach(pushSeedFromItem);
+            played.forEach(pushSeedFromItem);
+            activeResumes.forEach(pushSeedFromItem);
+            if (seeds.length < 2) {
+                favPool.forEach(pushSeedFromItem);
+            }
+            again.forEach(function (it) {
+                if (it && it.Id) {
+                    excludedRecIds[normalizeGuid(it.Id)] = true;
                 }
             });
-            again.forEach(function (it) { seen[it.Id] = true; });
-            seeds = seeds.slice(0, 2);
+            seeds = seeds.slice(0, 3);
 
             var tally = {};
             var add = function (list, weight) {
@@ -63,19 +112,52 @@
                 });
             };
             add(played, 1);
+            add(activeResumes, 2);
             add(again, 2);
-            add(state.hubData.favoriteItems, 2);
+            add(favPool, 2);
             var topGenre = Object.keys(tally).sort(function (a, b) { return tally[b] - tally[a]; })[0] || '';
 
+            var buildLocalSimilarFallback = function (seed) {
+                if (!seed || !Array.isArray(seed.genres) || !seed.genres.length || !localCatalog.length) {
+                    return [];
+                }
+                var gMap = {};
+                seed.genres.forEach(function (g) { gMap[String(g || '').toLowerCase()] = true; });
+                return localCatalog.filter(function (cand) {
+                    if (!cand || !cand.Id) { return false; }
+                    var cNorm = normalizeGuid(cand.Id);
+                    if (cNorm === seed.normId || excludedRecIds[cNorm] || (cand.UserData && cand.UserData.Played)) {
+                        return false;
+                    }
+                    return Array.isArray(cand.Genres) && cand.Genres.some(function (cg) { return gMap[String(cg || '').toLowerCase()]; });
+                }).map(function (cand) {
+                    var shared = 0;
+                    (cand.Genres || []).forEach(function (cg) {
+                        if (gMap[String(cg || '').toLowerCase()]) { shared++; }
+                    });
+                    var sameTypeBonus = (seed.type && cand.Type === seed.type) ? 0.6 : 0;
+                    var score = shared * 3 + sameTypeBonus + (Math.min(10, Number(cand.CommunityRating) || 6.5) * 0.35);
+                    return { item: cand, score: score };
+                }).sort(function (a, b) {
+                    return b.score - a.score;
+                }).slice(0, 18).map(function (x) { return x.item; });
+            };
+
             var pBecause = seeds.map(function (seed) {
-                return apiFetch('/Items/' + encodeURIComponent(seed.id) + '/Similar?userId=' + uid + '&Limit=20&Fields=' + fields)
+                return apiFetch('/Items/' + encodeURIComponent(seed.id) + '/Similar?userId=' + uid + '&Limit=24&Fields=' + fields)
                     .then(function (r) {
-                        var items = ((r && r.Items) || []).filter(function (x) {
-                            return x && x.Id && !seen[x.Id] && !(x.UserData && x.UserData.Played);
+                        var apiItems = kFilter((r && r.Items) || []).filter(function (x) {
+                            var xn = x && x.Id ? normalizeGuid(x.Id) : '';
+                            return xn && xn !== seed.normId && !excludedRecIds[xn] && !(x.UserData && x.UserData.Played);
                         });
-                        return { seed: seed, items: items };
+                        if (apiItems.length < 6) {
+                            apiItems = dedupeMediaItems(apiItems.concat(buildLocalSimilarFallback(seed)));
+                        }
+                        return { seed: seed, items: apiItems };
                     })
-                    .catch(function () { return { seed: seed, items: [] }; });
+                    .catch(function () {
+                        return { seed: seed, items: buildLocalSimilarFallback(seed) };
+                    });
             });
             var pTop = topGenre
                 ? fetchUserItems(uid, 'Recursive=true&IncludeItemTypes=Movie,Series&Genres=' + encodeURIComponent(topGenre) + '&Filters=IsUnplayed&SortBy=CommunityRating&SortOrder=Descending&Limit=24&Fields=' + fields)
@@ -84,11 +166,14 @@
             return Promise.all([Promise.all(pBecause), pTop]).then(function (r2) {
                 var used = {};
                 var because = r2[0].map(function (b) {
-                    var items = b.items.filter(function (x) { return !used[x.Id]; }).slice(0, 18);
-                    items.forEach(function (x) { used[x.Id] = true; });
+                    var items = b.items.filter(function (x) {
+                        var xn = normalizeGuid(x.Id);
+                        return xn && !used[xn];
+                    }).slice(0, 18);
+                    items.forEach(function (x) { used[normalizeGuid(x.Id)] = true; });
                     return { seed: b.seed, items: items };
-                }).filter(function (b) { return b.items.length >= 4; });
-                var top = ((r2[1] && r2[1].Items) || []).filter(function (x) { return x && x.Id; });
+                }).filter(function (b) { return b.items.length >= 3; }).slice(0, 2);
+                var top = kFilter((r2[1] && r2[1].Items) || []).filter(function (x) { return x && x.Id; });
                 entry.data = {
                     topGenre: topGenre,
                     topPicks: top.length >= 4 ? top.slice(0, 18) : [],
@@ -99,7 +184,7 @@
         }).catch(function () {}).then(function () {
             entry.loading = false;
             entry.fetchedAt = Date.now();
-            if (normalizeGuid(getJellyfinAuthContext().userId) !== normalizeGuid(key)) {
+            if (getPersonalRowsKey(getJellyfinAuthContext().userId) !== key) {
                 return;
             }
             var pr = entry.data;
@@ -113,8 +198,227 @@
     /* ----------------------------------------------------------------------
        v7.2 — Hover previews (desktop pointers only)
        ---------------------------------------------------------------------- */
-    var hoverPreview = { el: null, card: null, item: null, pending: null, showTimer: null, hideTimer: null, mx: -1, my: -1, lastClosedAt: 0, dismissedCard: null };
+    var hoverPreview = { el: null, card: null, item: null, pending: null, showTimer: null, hideTimer: null, trailerTimer: null, ytWatchdog: null, ytIframe: null, videoEl: null, videoMuted: true, mx: -1, my: -1, lastClosedAt: 0, dismissedCard: null, suppressUntil: 0 };
     var PREVIEW_CARD_SEL = '.streamflix-poster-card, .streamflix-top10-card, .streamflix-wide-card';
+    var PREVIEW_BLOCKER_SEL = '.streamflix-paddle, .streamflix-row-link';
+
+    function canAutoplayHoverCardVideo() {
+        if (!state.config || state.config.enableHoverVideoPreviews === false) {
+            return false;
+        }
+        if (!state.activeProfile || state.activeProfile.autoplayPreviews === false) {
+            return false;
+        }
+        if (isGateOpen() || isVideoPlayerActive()) {
+            return false;
+        }
+        if (typeof isMobileDockViewportActive === 'function' && isMobileDockViewportActive()) {
+            return false;
+        }
+        try {
+            if (navigator.connection && (navigator.connection.saveData || /2g|3g/i.test(String(navigator.connection.effectiveType || '')))) {
+                return false;
+            }
+        } catch (eConn) {}
+        return true;
+    }
+
+    function stopHoverPreviewVideo() {
+        if (hoverPreview.trailerTimer) {
+            clearTimeout(hoverPreview.trailerTimer);
+            hoverPreview.trailerTimer = null;
+        }
+        if (hoverPreview.ytWatchdog) {
+            clearTimeout(hoverPreview.ytWatchdog);
+            hoverPreview.ytWatchdog = null;
+        }
+        hoverPreview.ytIframe = null;
+        hoverPreview.videoEl = null;
+        var el = hoverPreview.el;
+        if (!el) {
+            return;
+        }
+        el.classList.remove('is-pv-video-playing');
+        var muteBtn = el.querySelector('.bfx-pv-mute-btn');
+        if (muteBtn) {
+            muteBtn.classList.add('is-hidden');
+        }
+        Array.prototype.forEach.call(el.querySelectorAll('.bfx-pv-yt-wrap'), function (w) {
+            var ifr = w.querySelector('iframe');
+            if (ifr) {
+                try { ifr.src = 'about:blank'; } catch (eIfr) {}
+            }
+            if (w.parentNode) {
+                w.parentNode.removeChild(w);
+            }
+        });
+        Array.prototype.forEach.call(el.querySelectorAll('video.bfx-pv-video'), function (v) {
+            try {
+                v.pause();
+                v.removeAttribute('src');
+                v.load();
+            } catch (eVid) {}
+            if (v.parentNode) {
+                v.parentNode.removeChild(v);
+            }
+        });
+    }
+
+    function syncHoverPreviewMuteUi() {
+        var el = hoverPreview.el;
+        var btn = el && el.querySelector('.bfx-pv-mute-btn');
+        if (!btn) {
+            return;
+        }
+        var allowAudio = !(state.config && state.config.allowHeroTrailerAudio === false);
+        if (!allowAudio || !el.classList.contains('is-pv-video-playing')) {
+            btn.classList.add('is-hidden');
+            return;
+        }
+        var muted = hoverPreview.videoMuted !== false;
+        btn.classList.remove('is-hidden');
+        btn.innerHTML = icon(muted ? 'volumeOff' : 'volume');
+        btn.title = muted ? 'Unmute preview' : 'Mute preview';
+        btn.setAttribute('aria-label', btn.title);
+    }
+
+    function toggleHoverPreviewMute() {
+        var allowAudio = !(state.config && state.config.allowHeroTrailerAudio === false);
+        if (!allowAudio) {
+            hoverPreview.videoMuted = true;
+            syncHoverPreviewMuteUi();
+            return;
+        }
+        hoverPreview.videoMuted = !(hoverPreview.videoMuted !== false);
+        var muted = hoverPreview.videoMuted;
+        if (hoverPreview.videoEl) {
+            try {
+                hoverPreview.videoEl.muted = muted;
+                hoverPreview.videoEl.volume = muted ? 0 : 0.85;
+            } catch (eVm) {}
+        }
+        if (hoverPreview.ytIframe && typeof sendCommandToYouTubeRelay === 'function') {
+            if (muted) {
+                sendCommandToYouTubeRelay(hoverPreview.ytIframe, 'mute', []);
+            } else {
+                sendCommandToYouTubeRelay(hoverPreview.ytIframe, 'setVolume', [85]);
+                sendCommandToYouTubeRelay(hoverPreview.ytIframe, 'unMute', []);
+            }
+        }
+        syncHoverPreviewMuteUi();
+    }
+
+    function scheduleHoverPreviewTrailer(item) {
+        stopHoverPreviewVideo();
+        if (!item || !item.Id || !canAutoplayHoverCardVideo()) {
+            return;
+        }
+        if (item.Type === 'BoxSet' || item.Type === 'TvChannel' || item.Type === 'Program' || typeof resolveItemTrailerDescriptor !== 'function') {
+            return;
+        }
+        var targetId = item.Id;
+        var descPromise = resolveItemTrailerDescriptor(item);
+        hoverPreview.trailerTimer = setTimeout(function () {
+            hoverPreview.trailerTimer = null;
+            if (!canAutoplayHoverCardVideo() || !hoverPreview.el || !hoverPreview.el.classList.contains('is-open')
+                || !hoverPreview.item || hoverPreview.item.Id !== targetId) {
+                return;
+            }
+            var auth = getJellyfinAuthContext();
+            if (!auth || !auth.token) {
+                return;
+            }
+            descPromise.then(function (desc) {
+                if (!desc || !canAutoplayHoverCardVideo() || !hoverPreview.el || !hoverPreview.el.classList.contains('is-open')
+                    || !hoverPreview.item || hoverPreview.item.Id !== targetId) {
+                    return;
+                }
+                var mediaBox = hoverPreview.el.querySelector('.bfx-pv-media');
+                if (!mediaBox) {
+                    return;
+                }
+                hoverPreview.videoMuted = true;
+                if (desc.kind === 'local' && desc.localTrailerId) {
+                    var vid = document.createElement('video');
+                    vid.className = 'bfx-pv-video';
+                    vid.muted = true;
+                    vid.volume = 0;
+                    vid.playsInline = true;
+                    vid.setAttribute('playsinline', '');
+                    vid.preload = 'metadata';
+                    vid.src = apiBase() + '/Videos/' + encodeURIComponent(desc.localTrailerId) + '/stream?static=true&api_key=' + encodeURIComponent(auth.token);
+                    vid.addEventListener('playing', function () {
+                        if (!hoverPreview.item || hoverPreview.item.Id !== targetId) {
+                            stopHoverPreviewVideo();
+                            return;
+                        }
+                        if (typeof stopHeroVideoPreview === 'function') {
+                            stopHeroVideoPreview(false);
+                        }
+                        vid.classList.add('is-playing');
+                        hoverPreview.el.classList.add('is-pv-video-playing');
+                        syncHoverPreviewMuteUi();
+                    });
+                    vid.addEventListener('ended', stopHoverPreviewVideo);
+                    vid.addEventListener('error', stopHoverPreviewVideo);
+                    hoverPreview.videoEl = vid;
+                    mediaBox.insertBefore(vid, mediaBox.querySelector('.bfx-pv-scrim'));
+                    var p = vid.play();
+                    if (p && typeof p.catch === 'function') {
+                        p.catch(stopHoverPreviewVideo);
+                    }
+                } else if (desc.kind === 'youtube' && desc.youtubeId && typeof buildYouTubeRelaySrc === 'function') {
+                    var wrap = document.createElement('div');
+                    wrap.className = 'bfx-pv-yt-wrap';
+                    var ifr = document.createElement('iframe');
+                    ifr.className = 'bfx-pv-yt-iframe';
+                    ifr.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+                    ifr.setAttribute('allow', 'accelerometer; autoplay; encrypted-media');
+                    ifr.setAttribute('tabindex', '-1');
+                    ifr.setAttribute('aria-hidden', 'true');
+                    ifr.src = buildYouTubeRelaySrc(desc.youtubeId, { autoplay: true, mute: true, controls: false, startSeconds: 10, hero: false });
+                    hoverPreview.ytIframe = ifr;
+                    wrap.appendChild(ifr);
+                    mediaBox.insertBefore(wrap, mediaBox.querySelector('.bfx-pv-scrim'));
+                    if (!hoverPreview.ytMsgBound) {
+                        hoverPreview.ytMsgBound = true;
+                        window.addEventListener('message', function (ev) {
+                            var d = ev && ev.data;
+                            if (!d || d.source !== 'streamflix-yt' || !hoverPreview.ytIframe || ev.source !== hoverPreview.ytIframe.contentWindow) {
+                                return;
+                            }
+                            if (d.event === 'state' && d.state === 1 && hoverPreview.el && hoverPreview.el.classList.contains('is-open')) {
+                                if (hoverPreview.ytWatchdog) {
+                                    clearTimeout(hoverPreview.ytWatchdog);
+                                    hoverPreview.ytWatchdog = null;
+                                }
+                                if (typeof stopHeroVideoPreview === 'function') {
+                                    stopHeroVideoPreview(false);
+                                }
+                                var yw = hoverPreview.ytIframe.parentNode;
+                                if (yw && yw.classList) { yw.classList.add('is-playing'); }
+                                hoverPreview.el.classList.add('is-pv-video-playing');
+                                syncHoverPreviewMuteUi();
+                            } else if ((d.event === 'state' && d.state === 0) || d.event === 'error') {
+                                stopHoverPreviewVideo();
+                            }
+                        });
+                    }
+                    hoverPreview.ytWatchdog = setTimeout(function () {
+                        hoverPreview.ytWatchdog = null;
+                        if (hoverPreview.ytIframe === ifr && hoverPreview.el && !hoverPreview.el.classList.contains('is-pv-video-playing')) {
+                            stopHoverPreviewVideo();
+                        }
+                    }, 6000);
+                }
+            });
+        }, 1150);
+    }
+
+    function suppressHoverPreview(durationMs) {
+        hoverPreview.suppressUntil = Math.max(hoverPreview.suppressUntil || 0, Date.now() + (durationMs || 450));
+        hidePreviewNow();
+    }
 
     // Closes only the currently open preview popup without cancelling a pending showTimer for the next movie card
     function clearPreviewSourceCardClass() {
@@ -131,6 +435,7 @@
     function closeOpenPreviewVisuals() {
         clearTimeout(hoverPreview.hideTimer);
         hoverPreview.hideTimer = null;
+        stopHoverPreviewVideo();
         var el = hoverPreview.el;
         var wasOpen = Boolean(el && el.classList.contains('is-open'));
         clearPreviewSourceCardClass();
@@ -165,7 +470,11 @@
         if (document.elementsFromPoint) {
             var stack = document.elementsFromPoint(x, y);
             for (var i = 0; i < stack.length; i++) {
-                if (card === stack[i] || card.contains(stack[i])) {
+                var node = stack[i];
+                if (node && node.closest && node.closest(PREVIEW_BLOCKER_SEL)) {
+                    return false;
+                }
+                if (card === node || card.contains(node)) {
                     return true;
                 }
             }
@@ -191,6 +500,9 @@
             var node = stack[i];
             if (hoverPreview.el && (node === hoverPreview.el || hoverPreview.el.contains(node))) {
                 continue;
+            }
+            if (node && node.closest && node.closest(PREVIEW_BLOCKER_SEL)) {
+                return null;
             }
             var cand = node && node.closest ? node.closest(PREVIEW_CARD_SEL) : null;
             if (cand && cand !== curCard && (!hoverPreview.item || cand.getAttribute('data-item-id') !== hoverPreview.item.Id)) {
@@ -236,7 +548,7 @@
         var logo = getItemLogoUrl(item, 420);
         var rating = item.CommunityRating ? Number(item.CommunityRating).toFixed(1) : '';
         var year = item.ProductionYear ? String(item.ProductionYear) : '';
-        var runtime = item.Type === 'Series' ? 'Series' : (item.Type === 'BoxSet' ? 'Collection' : formatRuntimeTicks(item.RunTimeTicks).trim());
+        var runtime = item.Type === 'Series' ? 'Series' : (item.Type === 'BoxSet' ? 'Collection' : (isPhotoMediaItem(item) ? 'Photos' : formatRuntimeTicks(item.RunTimeTicks).trim()));
         var isFav = item.UserData && item.UserData.IsFavorite;
         var isPlayed = item.UserData && item.UserData.Played;
         var pct = item.UserData && item.UserData.PlayedPercentage ? Math.min(100, Math.max(2, Math.round(item.UserData.PlayedPercentage))) : 0;
@@ -249,6 +561,7 @@
             + (safePlaceholder ? '<div class="bfx-pv-ph" style="background-image:url(&quot;' + escapeHtml(safePlaceholder) + '&quot;)"></div>' : '')
             + '  <img class="bfx-pv-img" src="' + escapeHtml(getItemBackdropUrl(item, 780)) + '" alt="" data-bfx-img="pv" />'
             + '  <div class="bfx-pv-scrim"></div>'
+            + '  <button type="button" class="bfx-pv-mute-btn is-hidden" data-pv="pv-mute" title="Unmute preview" aria-label="Unmute preview">' + icon('volumeOff') + '</button>'
             + (logo
                 ? '<img class="bfx-pv-logo" src="' + escapeHtml(logo) + '" alt="' + escapeHtml(title) + '" data-bfx-logo-fallback="pv" />'
                 : '<div class="bfx-pv-title">' + escapeHtml(title) + '</div>')
@@ -256,7 +569,7 @@
             + '</div>'
             + '<div class="bfx-pv-body" data-pv="info">'
             + '  <div class="bfx-pv-actions">'
-            + '    <button type="button" class="bfx-pv-play" data-pv="play" aria-label="' + (pct ? 'Resume' : 'Play') + '">' + icon('play') + '<span>' + (pct ? 'Resume' : 'Play') + '</span></button>'
+            + '    <button type="button" class="bfx-pv-play" data-pv="' + (item.Type === 'BoxSet' ? 'info' : 'play') + '" aria-label="' + (item.Type === 'BoxSet' ? 'Explore' : (pct ? sfT('resume') : sfT('play'))) + '">' + icon('play') + '<span>' + escapeHtml(item.Type === 'BoxSet' ? 'Explore' : (pct ? sfT('resume') : sfT('play'))) + '</span></button>'
             + '    <button type="button" class="bfx-pv-btn' + (isFav ? ' active' : '') + '" data-pv="fav" title="' + (isFav ? 'Remove from My List' : 'Add to My List') + '" aria-label="My List">' + icon(isFav ? 'check' : 'plus') + '</button>'
             + (item.Type !== 'BoxSet' ? '    <button type="button" class="bfx-pv-btn' + (isPlayed ? ' active' : '') + '" data-pv="played" title="' + (isPlayed ? 'Mark unwatched' : 'Mark watched') + '" aria-label="Watched">' + icon('eye') + '</button>' : '')
             + (pct > 0 ? '    <button type="button" class="bfx-pv-btn bfx-pv-remove" data-pv="remove-resume" title="Remove from Continue Watching" aria-label="Remove from Continue Watching">' + icon('close') + '</button>' : '')
@@ -309,6 +622,12 @@
                 return;
             }
             var act = target.getAttribute('data-pv');
+            if (act === 'pv-mute') {
+                ev.preventDefault();
+                ev.stopPropagation();
+                toggleHoverPreviewMute();
+                return;
+            }
             if (act === 'play') {
                 hidePreviewNow();
                 navigateOrPlayItem(item);
@@ -328,14 +647,38 @@
         return el;
     }
 
+    function isCardMostlyClippedInCarousel(card, artRect) {
+        if (!card || !card.closest || !card.closest('.streamflix-carousel-track')) {
+            return false;
+        }
+        var vw = window.innerWidth || document.documentElement.clientWidth || 1280;
+        var visLeft = Math.max(0, artRect.left);
+        var visRight = Math.min(vw, artRect.right);
+        var visWidth = Math.max(0, visRight - visLeft);
+        if (artRect.width > 0 && visWidth < artRect.width * 0.62) {
+            return true;
+        }
+        var wrap = card.closest('.streamflix-carousel-wrap');
+        if (wrap) {
+            if (!wrap.classList.contains('at-start') && artRect.right <= 76) {
+                return true;
+            }
+            if (!wrap.classList.contains('at-end') && artRect.left >= vw - 76) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     function showPreviewFor(card, item) {
         if (!card || !item || !card.isConnected || state.accountDropdownOpen || isGateOpen() || isVideoPlayerActive()
+            || (hoverPreview.suppressUntil && Date.now() < hoverPreview.suppressUntil)
             || document.querySelector('.streamflix-modal-backdrop')) {
             return;
         }
         var artEl = card.querySelector('.streamflix-poster-img-wrap, .streamflix-wide-img-wrap, .streamflix-top10-poster') || card;
         var rect = artEl.getBoundingClientRect();
-        if (rect.width < 40 || rect.bottom < 0 || rect.top > window.innerHeight) {
+        if (rect.width < 40 || rect.bottom < 0 || rect.top > window.innerHeight || isCardMostlyClippedInCarousel(card, rect)) {
             return;
         }
         var el = ensurePreviewEl();
@@ -375,6 +718,7 @@
         card.classList.add('is-pv-source');
         el.classList.add('is-open');
         el.setAttribute('aria-hidden', 'false');
+        scheduleHoverPreviewTrailer(item);
     }
 
     function queuePreviewForCard(card) {
@@ -432,11 +776,22 @@
         }
         document.body.classList.add('bfx-hover-previews');
         document.addEventListener('mouseover', function (ev) {
+            if (hoverPreview.suppressUntil && Date.now() < hoverPreview.suppressUntil) {
+                return;
+            }
+            if (ev.target && ev.target.closest && ev.target.closest(PREVIEW_BLOCKER_SEL)) {
+                hidePreviewNow();
+                return;
+            }
             var card = ev.target && ev.target.closest ? ev.target.closest(PREVIEW_CARD_SEL) : null;
             if (!card) {
                 return;
             }
             if (card === hoverPreview.dismissedCard) {
+                return;
+            }
+            var artEl = card.querySelector('.streamflix-poster-img-wrap, .streamflix-wide-img-wrap, .streamflix-top10-poster') || card;
+            if (isCardMostlyClippedInCarousel(card, artEl.getBoundingClientRect())) {
                 return;
             }
             queuePreviewForCard(card);
@@ -445,6 +800,13 @@
             var moved = hoverPreview.mx >= 0 && (Math.abs(ev.clientX - hoverPreview.mx) + Math.abs(ev.clientY - hoverPreview.my) >= 2);
             hoverPreview.mx = ev.clientX;
             hoverPreview.my = ev.clientY;
+            if (hoverPreview.suppressUntil && Date.now() < hoverPreview.suppressUntil) {
+                return;
+            }
+            if (ev.target && ev.target.closest && ev.target.closest(PREVIEW_BLOCKER_SEL)) {
+                hidePreviewNow();
+                return;
+            }
             var isOpen = Boolean(hoverPreview.el && hoverPreview.el.classList.contains('is-open'));
             if (isOpen && hoverPreview.el && ev.target && ev.target.nodeType && hoverPreview.el.contains(ev.target)) {
                 // Inside the action/body area of the open preview, keep the current preview rock-solid so every button is easy to click

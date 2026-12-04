@@ -4,12 +4,16 @@
        ---------------------------------------------------------------------- */
     function isAdminConfigRoute() {
         // Keep in sync with isAdminRouteHash() so native admin pages
-        // (Dashboard, plugin config, Metadata Manager) render without StreamFlix chrome.
+        // (Dashboard, plugin config, Metadata Manager, and classic dashboard subpages) render untouched without StreamFlix chrome.
         var h = (window.location.hash || '').toLowerCase();
-        return h.indexOf('configurationpage') !== -1
+        if (h.indexOf('configurationpage') !== -1
             || h.indexOf('dashboard') !== -1
             || h.indexOf('#/metadata') === 0
-            || h.indexOf('#!/metadata') === 0;
+            || h.indexOf('#!/metadata') === 0
+            || /^#!?\/(useredit|userprofiles|usernew|userlibraryaccess|userparentalcontrol|userpassword|librarydisplay|encodingsettings|playbackconfiguration|streaming|devices|apikeys|log|networking|scheduledtasks|notificationsettings|dlna)\b/.test(h)) {
+            return true;
+        }
+        return Boolean(document.body && document.body.classList && document.body.classList.contains('dashboardDocument'));
     }
 
     function setCinemaHubEnabled(nextEnabled, silent) {
@@ -624,17 +628,290 @@
         return { connected: connected, deviceName: connected && nameEl ? (nameEl.textContent || '').trim() : '' };
     }
 
+    function anchorFloatingPlayOnSheetTopRight() {
+        var sheets = document.querySelectorAll('.actionSheet.opened, .dialog.opened, .dialogContainer .dialog, #app-remote-play-menu .MuiPaper-root');
+        for (var i = 0; i < sheets.length; i++) {
+            var sh = sheets[i];
+            var r = sh.getBoundingClientRect();
+            if (r.width > 0 && r.left < 80 && r.top < 96) {
+                sh.style.setProperty('left', 'auto', 'important');
+                sh.style.setProperty('right', '24px', 'important');
+                sh.style.setProperty('top', '64px', 'important');
+            }
+        }
+    }
+
+    function getOpenRemotePlayMenus() {
+        var list = document.querySelectorAll(
+            '.actionSheet:not(.hide), '
+            + '.dialogContainer .dialog.actionSheet:not(.hide), '
+            + '#app-remote-play-menu:not(.MuiModal-hidden):not([aria-hidden="true"]), '
+            + '.MuiPopover-root.MuiMenu-root:not(.MuiModal-hidden):not([aria-hidden="true"])'
+        );
+        var out = [];
+        for (var i = 0; i < list.length; i++) {
+            if (out.indexOf(list[i]) === -1) {
+                out.push(list[i]);
+            }
+        }
+        return out;
+    }
+
+    function findGoogleCastMenuItemInDom(scopeNodes) {
+        var roots = scopeNodes && scopeNodes.length
+            ? scopeNodes
+            : getOpenRemotePlayMenus();
+        for (var r = 0; r < roots.length; r++) {
+            var root = roots[r];
+            if (!root || !root.querySelectorAll) {
+                continue;
+            }
+            var byId = root.querySelector(
+                'button.actionSheetMenuItem[data-id="Google Cast"]:not([disabled]), '
+                + '[data-id="Google Cast"]:not([disabled]), '
+                + '[data-id="chromecast"]:not([disabled]), '
+                + 'button.actionSheetMenuItem[data-id*="cast" i]:not([disabled])'
+            );
+            if (byId) {
+                return { item: byId, root: root };
+            }
+            var items = root.querySelectorAll(
+                '.actionSheetMenuItem:not([disabled]), '
+                + '.MuiMenuItem-root:not(.Mui-disabled):not([aria-disabled="true"]), '
+                + '[role="menuitem"]:not([aria-disabled="true"]):not([disabled]), '
+                + 'button.listItem:not([disabled])'
+            );
+            for (var i = 0; i < items.length; i++) {
+                var cand = items[i];
+                var labelNode = cand.querySelector
+                    ? cand.querySelector('.listItemBodyText, .actionSheetItemText, .MuiListItemText-primary')
+                    : null;
+                var txt = String((labelNode ? labelNode.textContent : cand.textContent) || '').replace(/\s+/g, ' ').trim();
+                if (/\b(google\s*cast|chromecast)\b/i.test(txt)) {
+                    return { item: cand, root: root };
+                }
+            }
+        }
+        return null;
+    }
+
+    function cloakAndDismissIntermediaryCastMenu(root, alsoSendEscape) {
+        if (!root) {
+            return;
+        }
+        var wrap = (root.closest && root.closest('.dialogContainer')) || root;
+        try {
+            root.style.setProperty('opacity', '0', 'important');
+            root.style.setProperty('pointer-events', 'none', 'important');
+            if (wrap && wrap !== root) {
+                wrap.style.setProperty('opacity', '0', 'important');
+                wrap.style.setProperty('pointer-events', 'none', 'important');
+            }
+            var bd = wrap && wrap.previousElementSibling;
+            if (bd && bd.classList && bd.classList.contains('dialogBackdrop')) {
+                bd.style.setProperty('opacity', '0', 'important');
+                bd.style.setProperty('pointer-events', 'none', 'important');
+            }
+        } catch (eStyle) {}
+        if (alsoSendEscape) {
+            try {
+                var muiBd = root.querySelector && root.querySelector('.MuiBackdrop-root');
+                if (muiBd && typeof muiBd.click === 'function') {
+                    muiBd.click();
+                } else if (wrap && wrap.classList && wrap.classList.contains('dialogContainer')) {
+                    wrap.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+                    wrap.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+                }
+                document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true }));
+            } catch (eEsc) {}
+        }
+        setTimeout(function () {
+            try {
+                if (root && root.parentNode && root.classList && root.classList.contains('actionSheet') && !root.classList.contains('hide')) {
+                    root.dispatchEvent(new Event('animationend'));
+                }
+            } catch (eAnim) {}
+        }, 180);
+    }
+
+    function autoSelectGoogleCastFromPlayOnSheet(triggerClickFn) {
+        if (!document.body) {
+            if (typeof triggerClickFn === 'function') {
+                triggerClickFn();
+            }
+            return;
+        }
+        var preOpenSheets = getOpenRemotePlayMenus();
+        document.body.classList.add('bfx-cast-probing');
+        var done = false;
+        var pollId = null;
+        var timeoutId = null;
+        var obs = null;
+
+        function finish(keepSheetVisible) {
+            if (done) {
+                return;
+            }
+            done = true;
+            if (obs) {
+                try { obs.disconnect(); } catch (e0) {}
+                obs = null;
+            }
+            if (pollId) {
+                clearInterval(pollId);
+                pollId = null;
+            }
+            if (timeoutId) {
+                clearTimeout(timeoutId);
+                timeoutId = null;
+            }
+            if (keepSheetVisible) {
+                anchorFloatingPlayOnSheetTopRight();
+                document.body.classList.remove('bfx-cast-probing');
+            } else {
+                setTimeout(function () {
+                    if (document.body) {
+                        document.body.classList.remove('bfx-cast-probing');
+                    }
+                }, 320);
+            }
+        }
+
+        function inspectMenu() {
+            if (done) {
+                return;
+            }
+            var openNow = getOpenRemotePlayMenus().filter(function (n) {
+                return preOpenSheets.indexOf(n) === -1;
+            });
+            if (!openNow.length) {
+                return;
+            }
+            var found = findGoogleCastMenuItemInDom(openNow);
+            if (found && found.item) {
+                cloakAndDismissIntermediaryCastMenu(found.root, false);
+                finish(false);
+                try { found.item.click(); } catch (eClick) {}
+                return;
+            }
+            for (var s = 0; s < openNow.length; s++) {
+                var sheet = openNow[s];
+                var enabledChoices = sheet.querySelectorAll(
+                    '.actionSheetMenuItem:not([disabled]), '
+                    + '.MuiMenuItem-root:not(.Mui-disabled):not([aria-disabled="true"]), '
+                    + '[role="menuitem"]:not([aria-disabled="true"]):not([disabled])'
+                );
+                if (enabledChoices.length > 0) {
+                    // Other remote Jellyfin sessions exist (and no Google Cast receiver): show Play On cleanly top-right
+                    finish(true);
+                    return;
+                }
+                var disabledChoices = sheet.querySelectorAll('.Mui-disabled, [aria-disabled="true"], [disabled], .actionSheetText');
+                if (disabledChoices.length > 0) {
+                    cloakAndDismissIntermediaryCastMenu(sheet, true);
+                    finish(false);
+                    var castHint = (typeof window.isSecureContext === 'boolean' && !window.isSecureContext)
+                        ? 'Google Cast requires HTTPS (or localhost) in Chrome or Edge.'
+                        : 'No Google Cast devices found on your network.';
+                    showToast(castHint, 'info');
+                    return;
+                }
+            }
+        }
+
+        if (typeof MutationObserver === 'function') {
+            obs = new MutationObserver(inspectMenu);
+            obs.observe(document.body, {
+                childList: true,
+                subtree: true,
+                attributes: true,
+                attributeFilter: ['class', 'aria-hidden', 'style']
+            });
+        }
+        pollId = setInterval(inspectMenu, 25);
+        timeoutId = setTimeout(function () {
+            var remainingOpen = getOpenRemotePlayMenus().filter(function (n) {
+                return preOpenSheets.indexOf(n) === -1;
+            });
+            var foundLate = remainingOpen.length ? findGoogleCastMenuItemInDom(remainingOpen) : null;
+            if (foundLate && foundLate.item) {
+                cloakAndDismissIntermediaryCastMenu(foundLate.root, false);
+                finish(false);
+                try { foundLate.item.click(); } catch (eLate) {}
+                return;
+            }
+            finish(remainingOpen.length > 0);
+            if (!remainingOpen.length) {
+                if (window.chrome && window.chrome.cast && typeof window.chrome.cast.requestSession === 'function') {
+                    try { window.chrome.cast.requestSession(function () {}, function () {}); } catch (eV1) {}
+                } else if (window.cast && window.cast.framework && typeof window.cast.framework.CastContext === 'function') {
+                    try { window.cast.framework.CastContext.getInstance().requestSession(); } catch (eCast) {}
+                }
+            }
+        }, 2800);
+
+        if (typeof triggerClickFn === 'function') {
+            triggerClickFn();
+        }
+        inspectMenu();
+    }
+
     function openNativeHeaderMenu(kind) {
         var b = findNativeHeaderButton(kind);
         if (!b) {
-            showToast('Casting isn\'t available on this device.', 'info');
+            if (kind === 'cast') {
+                if (window.chrome && window.chrome.cast && typeof window.chrome.cast.requestSession === 'function') {
+                    try {
+                        window.chrome.cast.requestSession(function () {}, function () {});
+                        return;
+                    } catch (eV1Direct) {}
+                }
+                if (window.cast && window.cast.framework && typeof window.cast.framework.CastContext === 'function') {
+                    try {
+                        window.cast.framework.CastContext.getInstance().requestSession();
+                        return;
+                    } catch (eDirect) {}
+                }
+            }
+            var unavailMsg = (typeof window.isSecureContext === 'boolean' && !window.isSecureContext)
+                ? 'Google Cast requires HTTPS (or localhost) in Chrome or Edge.'
+                : 'Casting isn\'t available on this browser or device.';
+            showToast(unavailMsg, 'info');
             return;
         }
-        // Let the menu's own click finish first so Jellyfin's popup doesn't treat it as an outside click
+        if (kind === 'cast') {
+            var castInfo = getNativeCastState();
+            if (!castInfo.connected) {
+                autoSelectGoogleCastFromPlayOnSheet(function () {
+                    try { b.click(); } catch (e) {}
+                });
+                return;
+            }
+            setTimeout(function () {
+                try { b.click(); } catch (e) {}
+                setTimeout(anchorFloatingPlayOnSheetTopRight, 40);
+                setTimeout(anchorFloatingPlayOnSheetTopRight, 140);
+            }, 40);
+            return;
+        }
         setTimeout(function () {
             try { b.click(); } catch (e) {}
         }, 60);
     }
+
+    document.addEventListener('click', function (ev) {
+        if (!isStreamFlixRuntimeEnabled() || !ev || !ev.isTrusted || !ev.target || !ev.target.closest) {
+            return;
+        }
+        var osdCastBtn = ev.target.closest('.osdHeader .btnCast, .osdHeader .headerCastButton, .osdHeader .castButton, #videoOsdPage .btnCast');
+        if (!osdCastBtn) {
+            return;
+        }
+        var castInfo = getNativeCastState();
+        if (!castInfo.connected && !osdCastBtn.classList.contains('castButton-active')) {
+            autoSelectGoogleCastFromPlayOnSheet(null);
+        }
+    }, true);
 
     function syncHeaderCastIndicator(btn) {
         if (!btn) {
@@ -680,6 +957,75 @@
         syncMobileDockState();
     }
 
+    var SEERR_SEEN_AVAIL_PREFIX = 'streamflix_seen_seerr_avail_v1_';
+
+    function markSeerrAvailableRequestsSeen(requestsList) {
+        var pid = (state.activeProfile && state.activeProfile.id) || '';
+        if (!pid || !Array.isArray(requestsList)) {
+            return;
+        }
+        var seenMap = {};
+        var existing = loadJson(SEERR_SEEN_AVAIL_PREFIX + pid, []);
+        if (Array.isArray(existing)) {
+            existing.forEach(function (id) { seenMap[String(id)] = true; });
+        }
+        requestsList.forEach(function (r) {
+            var k = String((r && r.statusKey) || '').toLowerCase();
+            if ((k === 'available' || k === 'partial') && r && r.id) {
+                seenMap[String(r.id)] = true;
+            }
+        });
+        saveJson(SEERR_SEEN_AVAIL_PREFIX + pid, Object.keys(seenMap).slice(-200));
+        state.seerrUnseenReadyCount = 0;
+    }
+
+    function ensureSeerrReadyBadgeChecked() {
+        if (!state.activeProfile || !state.activeProfile.id || !isCurrentProfileSeerrAllowed()) {
+            state.seerrUnseenReadyCount = 0;
+            return;
+        }
+        if (state.config && state.config.enableSeerrReadyBadge === false) {
+            state.seerrUnseenReadyCount = 0;
+            return;
+        }
+        var pid = state.activeProfile.id;
+        var now = Date.now();
+        if (state.seerrReadyCheckedForPid === pid && state.seerrReadyCheckedAt && (now - state.seerrReadyCheckedAt) < 300000) {
+            return;
+        }
+        state.seerrReadyCheckedForPid = pid;
+        state.seerrReadyCheckedAt = now;
+        apiFetch('/StreamFlix/Seerr/Requests?profileId=' + encodeURIComponent(pid)).then(function (res) {
+            if (!state.activeProfile || state.activeProfile.id !== pid) {
+                return;
+            }
+            var reqs = (res && Array.isArray(res.requests)) ? res.requests : [];
+            var seenArr = loadJson(SEERR_SEEN_AVAIL_PREFIX + pid, null);
+            if (!Array.isArray(seenArr)) {
+                // First time seeing requests on this browser: baseline existing available items so we only badge newly fulfilled ones!
+                markSeerrAvailableRequestsSeen(reqs);
+                return;
+            }
+            var seenMap = {};
+            seenArr.forEach(function (id) { seenMap[String(id)] = true; });
+            var unseen = 0;
+            reqs.forEach(function (r) {
+                var k = String((r && r.statusKey) || '').toLowerCase();
+                if ((k === 'available' || k === 'partial') && r && r.id && !seenMap[String(r.id)]) {
+                    unseen++;
+                }
+            });
+            state.seerrUnseenReadyCount = unseen;
+            var liveRow = document.getElementById('streamflix-dd-seerr-requests');
+            if (liveRow && unseen > 0 && !liveRow.querySelector('.bfx-dd-ready-pill')) {
+                var pill = document.createElement('span');
+                pill.className = 'bfx-dd-ready-pill';
+                pill.textContent = sfT('ready_badge', { n: unseen });
+                liveRow.appendChild(pill);
+            }
+        }).catch(function () {});
+    }
+
     function toggleAccountDropdown() {
         if (state.accountDropdownOpen && document.getElementById('streamflix-account-dropdown')) {
             closeAccountDropdown();
@@ -690,6 +1036,7 @@
         if (!active) {
             return;
         }
+        ensureSeerrReadyBadgeChecked();
         state.accountDropdownOpen = true;
         var btn = document.getElementById('streamflix-header-profile-btn');
         if (btn) {
@@ -739,7 +1086,7 @@
                 : ((p.hasPin || accountBlocked) ? '<span class="bfx-dd-prof-lock">•••</span>' : '');
             return ''
                 + '<button type="button" class="bfx-dd-prof' + (lockedOut ? ' is-locked' : '') + '" data-quick-switch-id="' + escapeHtml(p.id) + '" aria-label="' + escapeHtml(rowTitle) + '">'
-                + '  <span class="bfx-dd-prof-av" style="background:' + escapeHtml(p.color || '#E50914') + ';">' + escapeHtml(p.icon || '🎬')
+                + '  <span class="bfx-dd-prof-av" style="background:' + escapeHtml(p.color || '#E50914') + ';">' + getProfileAvatarInnerHtml(p)
                 + lockBadgeHtml
                 + '</span>'
                 + '  <span class="bfx-dd-prof-name">' + escapeHtml(p.name) + '</span>'
@@ -788,10 +1135,10 @@
             && state.cinemaHubEnabled !== false
             && !(typeof isNavBuiltInHidden === 'function' && isNavBuiltInHidden('mylist'));
         var tilesHtml = ''
-            + (showPhoneMyListTile ? ddTile('streamflix-dd-mylist', 'bookmark', 'My List', 'Saved movies & shows', 'is-mylist') : '')
-            + (canPhoneSurprise ? ddTile('streamflix-dd-surprise', 'shuffle', 'Surprise Me', 'Pick something great to watch', 'is-surprise') : '')
-            + (castBtnNative ? ddTile('streamflix-dd-cast', 'cast', castInfo.connected ? 'Casting' : 'Cast', castInfo.connected ? ('Connected to ' + (castInfo.deviceName || 'another device')) : 'Play on a TV or Chromecast', 'is-cast' + (castInfo.connected ? ' is-live' : '')) : '')
-            + (!isGuest && !isKidsActive ? ddTile('streamflix-dd-quick-connect', 'tv', 'Quick Connect', 'Sign in on a TV with a 6-digit code', 'is-qc') : '');
+            + (showPhoneMyListTile ? ddTile('streamflix-dd-mylist', 'bookmark', sfT('nav_mylist'), 'Saved movies & shows', 'is-mylist') : '')
+            + (canPhoneSurprise ? ddTile('streamflix-dd-surprise', 'shuffle', sfT('surprise_me'), 'Pick something great to watch', 'is-surprise') : '')
+            + (castBtnNative ? ddTile('streamflix-dd-cast', 'cast', castInfo.connected ? sfT('casting') : sfT('cast'), castInfo.connected ? ('Connected to ' + (castInfo.deviceName || 'another device')) : 'Play on a TV or Chromecast', 'is-cast' + (castInfo.connected ? ' is-live' : '')) : '')
+            + (!isGuest && !isKidsActive ? ddTile('streamflix-dd-quick-connect', 'tv', sfT('quick_connect'), 'Sign in on a TV with a 6-digit code', 'is-qc') : '');
 
         var kidsLockNeeded = isKidsActive && typeof isKidsExitLockRequired === 'function' && isKidsExitLockRequired()
             && !(typeof getValidKidsExitSession === 'function' && getValidKidsExitSession());
@@ -800,8 +1147,13 @@
         var adminDuoHtml = isAdmin
             ? ('<div class="bfx-dd-duo">'
                 + '<button type="button" role="menuitem" class="bfx-dd-duo-btn" id="streamflix-dd-plugin-settings">' + icon('sliders') + '<span>' + escapeHtml(getBrandName()) + '</span></button>'
-                + '<button type="button" role="menuitem" class="bfx-dd-duo-btn" id="streamflix-dd-dashboard">' + icon('grid') + '<span>Dashboard</span></button>'
+                + '<button type="button" role="menuitem" class="bfx-dd-duo-btn" id="streamflix-dd-dashboard">' + icon('grid') + '<span>' + escapeHtml(sfT('dashboard')) + '</span></button>'
                 + '</div>')
+            : '';
+
+        var seerrReadyCount = (state.config && state.config.enableSeerrReadyBadge === false) ? 0 : (Number(state.seerrUnseenReadyCount) || 0);
+        var seerrTrailingHtml = seerrReadyCount > 0
+            ? ('<span class="bfx-dd-ready-pill">' + escapeHtml(sfT('ready_badge', { n: seerrReadyCount })) + '</span>')
             : '';
 
         var dd = document.createElement('div');
@@ -809,7 +1161,7 @@
         dd.setAttribute('role', 'menu');
         dd.innerHTML = ''
             + '<div class="streamflix-dd-active-header">'
-            + '  <div class="streamflix-dd-active-avatar" style="background:' + escapeHtml(active.color || '#E50914') + ';">' + escapeHtml(active.icon || '🎬') + '</div>'
+            + '  <div class="streamflix-dd-active-avatar" style="background:' + escapeHtml(active.color || '#E50914') + ';">' + getProfileAvatarInnerHtml(active) + '</div>'
             + '  <div class="streamflix-dd-active-meta">'
             + '    <div class="streamflix-dd-active-name">'
             + '      <span>' + escapeHtml(active.name) + '</span>'
@@ -826,30 +1178,30 @@
             + (isKidsActive && !isGuest
                 ? ('<div class="bfx-dd-kids-exit-wrap"><button type="button" class="bfx-dd-exit-kids-btn" id="streamflix-dd-exit-kids">'
                     + (kidsLockNeeded ? icon('lock') : icon('logout'))
-                    + '<span>Exit Kids Mode</span></button></div>')
+                    + '<span>' + escapeHtml(sfT('exit_kids')) + '</span></button></div>')
                 : '')
             + (isGuest
                 ? ''
                 : (isKidsActive
                     ? (otherProfiles.length ? ('<div class="bfx-dd-profiles">' + quickProfilesHtml + '</div>') : '')
                     : ('<div class="bfx-dd-profiles">' + quickProfilesHtml
-                        + '<button type="button" class="bfx-dd-prof bfx-dd-prof-manage" id="streamflix-dd-manage-profiles" aria-label="Manage profiles"><span class="bfx-dd-prof-av">' + icon('edit') + '</span><span class="bfx-dd-prof-name">Manage</span></button>'
+                        + '<button type="button" class="bfx-dd-prof bfx-dd-prof-manage" id="streamflix-dd-manage-profiles" aria-label="' + escapeHtml(sfT('manage_profiles')) + '"><span class="bfx-dd-prof-av">' + icon('edit') + '</span><span class="bfx-dd-prof-name">' + escapeHtml(sfT('manage')) + '</span></button>'
                         + '</div>')))
             + (tilesHtml ? ('<div class="bfx-dd-tiles">' + tilesHtml + '</div>') : '')
             + (isKidsActive
-                ? ((isCurrentProfileSeerrAllowed() ? ('<div class="streamflix-dd-divider"></div>' + ddItem('streamflix-dd-seerr-requests', 'seerrIcon', 'Media Requests', '', '')) : '')
-                    + (isGuest ? ('<div class="streamflix-dd-divider"></div>' + ddItem('streamflix-dd-signout', 'logout', 'Exit Guest Pass', '', 'danger')) : ''))
+                ? ((isCurrentProfileSeerrAllowed() ? ('<div class="streamflix-dd-divider"></div>' + ddItem('streamflix-dd-seerr-requests', 'seerrIcon', sfT('media_requests'), '', '', seerrTrailingHtml)) : '')
+                    + (isGuest ? ('<div class="streamflix-dd-divider"></div>' + ddItem('streamflix-dd-signout', 'logout', sfT('exit_guest'), '', 'danger')) : ''))
                 : ((hasActivityRows ? '<div class="streamflix-dd-divider"></div>' : '')
-                    + (liveTvMenuEnabled ? ddItem('streamflix-dd-livetv', 'tv', 'Live TV', '', '') : '')
-                    + (wpEnabled ? ddItem('streamflix-dd-watch-party', 'party', 'Watch Together', wpSubLabel, wpActiveGroup ? 'is-watchparty-live' : '', wpTrailingHtml) : '')
-                    + (isCurrentProfileSeerrAllowed() ? ddItem('streamflix-dd-seerr-requests', 'seerrIcon', 'Media Requests', '', '') : '')
-                    + (canManageGuests ? ddItem('streamflix-dd-guest-passes', 'ticket', 'Guest Passes', '', '') : '')
+                    + (liveTvMenuEnabled ? ddItem('streamflix-dd-livetv', 'tv', sfT('nav_livetv'), '', '') : '')
+                    + (wpEnabled ? ddItem('streamflix-dd-watch-party', 'party', sfT('watch_together'), wpSubLabel, wpActiveGroup ? 'is-watchparty-live' : '', wpTrailingHtml) : '')
+                    + (isCurrentProfileSeerrAllowed() ? ddItem('streamflix-dd-seerr-requests', 'seerrIcon', sfT('media_requests'), '', '', seerrTrailingHtml) : '')
+                    + (canManageGuests ? ddItem('streamflix-dd-guest-passes', 'ticket', sfT('guest_passes'), '', '') : '')
                     + (!isGuest ? '<div class="streamflix-dd-divider"></div>' : '')
-                    + (!isGuest ? ddItem('streamflix-dd-user-prefs', 'gear', 'Settings', '', '') : '')
-                    + (showClientSettingsRow ? ddItem('streamflix-dd-client-settings', 'smartphone', 'Client Settings', '', 'is-client-settings') : '')
+                    + (!isGuest ? ddItem('streamflix-dd-user-prefs', 'gear', sfT('settings'), '', '') : '')
+                    + (showClientSettingsRow ? ddItem('streamflix-dd-client-settings', 'smartphone', sfT('client_settings'), '', 'is-client-settings') : '')
                     + adminDuoHtml
                     + '<div class="streamflix-dd-divider"></div>'
-                    + ddItem('streamflix-dd-signout', 'logout', isGuest ? 'Exit Guest Pass' : 'Sign out', '', 'danger')));
+                    + ddItem('streamflix-dd-signout', 'logout', isGuest ? sfT('exit_guest') : sfT('sign_out'), '', 'danger')));
 
         document.body.appendChild(dd);
 

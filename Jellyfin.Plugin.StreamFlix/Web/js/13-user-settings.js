@@ -157,6 +157,7 @@
             midnight: 'Prime Midnight'
         };
         var activePresetLabel = presetLabelMap[visPrefs.preset] || 'Netflix Classic';
+        var curScale = visPrefs.uiScale === 'large' ? 'large' : 'standard';
         return ''
             + '<div class="bfx-prefs-group" data-bfx-group="appearance">'
             + '  <div class="bfx-prefs-group-label">Appearance &amp; Home</div>'
@@ -174,6 +175,19 @@
             + '        <span class="bfx-prefs-row-chev" aria-hidden="true">' + icon('chevronRight') + '</span>'
             + '      </div>'
             + '    </div>'
+            + '    <div class="bfx-prefs-feature-card" data-bfx-uiscale-row="1">'
+            + '      <div class="bfx-prefs-feature-ico">' + icon('tv') + '</div>'
+            + '      <div class="bfx-prefs-feature-copy">'
+            + '        <div class="bfx-prefs-feature-title-row">'
+            + '          <span class="bfx-prefs-feature-title">' + escapeHtml(sfT('ui_size')) + '</span>'
+            + '        </div>'
+            + '        <div class="bfx-prefs-feature-desc">Switch between Standard and Large interface scaling immediately</div>'
+            + '      </div>'
+            + '      <div class="bfx-prefs-row-trail bfx-prefs-inline-pills">'
+            + '        <button type="button" class="bfx-density-pill' + (curScale !== 'large' ? ' is-active' : '') + '" data-bfx-quick-uiscale="standard">' + escapeHtml(sfT('ui_size_standard')) + '</button>'
+            + '        <button type="button" class="bfx-density-pill' + (curScale === 'large' ? ' is-active' : '') + '" data-bfx-quick-uiscale="large">' + escapeHtml(sfT('ui_size_large')) + '</button>'
+            + '      </div>'
+            + '    </div>'
             + '    <div class="bfx-prefs-feature-card" data-bfx-hub-card="1">'
             + '      <div class="bfx-prefs-feature-ico is-brand">' + icon('home') + '</div>'
             + '      <div class="bfx-prefs-feature-copy">'
@@ -185,6 +199,19 @@
             + '      <button type="button" role="switch" aria-checked="' + (hubOn ? 'true' : 'false') + '" aria-label="Toggle ' + brand + ' Home" class="bfx-prefs-toggle-btn" data-bfx-toggle-cinema-hub="1">'
             + '        <span class="bfx-switch' + (hubOn ? ' on' : '') + '"><i></i></span>'
             + '      </button>'
+            + '    </div>'
+            + '    <div class="bfx-prefs-feature-card" data-bfx-err-guide-card="1" role="button" tabindex="0">'
+            + '      <div class="bfx-prefs-feature-ico">' + icon('shield') + '</div>'
+            + '      <div class="bfx-prefs-feature-copy">'
+            + '        <div class="bfx-prefs-feature-title-row">'
+            + '          <span class="bfx-prefs-feature-title">Diagnostics &amp; Error Code Guide</span>'
+            + '        </div>'
+            + '        <div class="bfx-prefs-feature-desc">Open official SF-* error documentation in the GitHub Wiki</div>'
+            + '      </div>'
+            + '      <div class="bfx-prefs-row-trail">'
+            + '        <span class="bfx-prefs-status-pill">Wiki &#8599;</span>'
+            + '        <span class="bfx-prefs-row-chev" aria-hidden="true">' + icon('chevronRight') + '</span>'
+            + '      </div>'
             + '    </div>'
             + '  </div>'
             + '</div>';
@@ -203,6 +230,29 @@
                 }
             });
         };
+
+        Array.prototype.forEach.call(container.querySelectorAll('[data-bfx-err-guide-card="1"]'), function (errCard) {
+            if (errCard.getAttribute('data-bfx-bound') === '1') {
+                return;
+            }
+            errCard.setAttribute('data-bfx-bound', '1');
+            var openGuide = function (ev) {
+                if (ev) {
+                    ev.preventDefault();
+                    ev.stopPropagation();
+                }
+                if (typeof openErrorCodeReferenceModal === 'function') {
+                    var lastCode = (state.lastDiagnosticError && extractStreamFlixErrorCode(state.lastDiagnosticError.code)) || '';
+                    openErrorCodeReferenceModal(lastCode);
+                }
+            };
+            errCard.addEventListener('click', openGuide);
+            errCard.addEventListener('keydown', function (ev) {
+                if (ev.key === 'Enter' || ev.key === ' ') {
+                    openGuide(ev);
+                }
+            });
+        });
 
         Array.prototype.forEach.call(container.querySelectorAll('[data-bfx-hub-card="1"]'), function (card) {
             if (card.getAttribute('data-bfx-bound') === '1') {
@@ -227,6 +277,25 @@
                     }
                 });
             }
+        });
+
+        Array.prototype.forEach.call(container.querySelectorAll('[data-bfx-quick-uiscale]'), function (sBtn) {
+            if (sBtn.getAttribute('data-bfx-bound') === '1') {
+                return;
+            }
+            sBtn.setAttribute('data-bfx-bound', '1');
+            sBtn.addEventListener('click', function (ev) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                var targetScale = sBtn.getAttribute('data-bfx-quick-uiscale') === 'large' ? 'large' : 'standard';
+                if (typeof setQuickProfileUiScale === 'function') {
+                    setQuickProfileUiScale(targetScale);
+                }
+                Array.prototype.forEach.call(document.querySelectorAll('[data-bfx-quick-uiscale]'), function (b) {
+                    b.classList.toggle('is-active', b.getAttribute('data-bfx-quick-uiscale') === targetScale);
+                });
+                showToast('UI Size set to ' + (targetScale === 'large' ? sfT('ui_size_large') : sfT('ui_size_standard')) + '.', 'success');
+            });
         });
 
         Array.prototype.forEach.call(container.querySelectorAll('[data-bfx-customize-nav="1"]'), function (navCard) {
@@ -395,12 +464,17 @@
             other: []
         };
 
-        var rows = menuPage.querySelectorAll('a.emby-button, button.listItem-border, .listItem-border');
+        var PREFS_ROW_SELECTOR = 'a.emby-button, a.listItem, button.listItem-border, button.listItem, .listItem-border';
+        var rows = menuPage.querySelectorAll(PREFS_ROW_SELECTOR);
         for (var i = 0; i < rows.length; i++) {
             var row = rows[i];
             if (!row || (row.closest && (row.closest('#bfx-prefs-hero') || row.closest('#bfx-prefs-admin-group')))) {
                 continue;
             }
+            if (row.parentElement && row.parentElement.closest && row.parentElement.closest(PREFS_ROW_SELECTOR)) {
+                continue;
+            }
+            var rowIdLow = (row.id || '').toLowerCase();
             var cls = (row.className || '').toLowerCase();
             var href = (row.getAttribute('href') || '').toLowerCase();
             var existingKind = row.getAttribute('data-bfx-row-kind') || '';
@@ -487,6 +561,16 @@
                 rowSub = 'Switch or manage connected Jellyfin servers';
                 rowGroup = 'account';
                 rowRank = 20;
+            } else if (rowKind === 'twofactor' || (!rowKind && (rowIdLow === '__twofactor_settings_tile' || rowIdLow.indexOf('twofactor') !== -1 || cls.indexOf('twofactor') !== -1 || href.indexOf('twofactor') !== -1 || rawLabel.indexOf('two-factor') !== -1 || rawLabel.indexOf('2fa') !== -1))) {
+                rowKind = 'twofactor';
+                rowIcon = 'shield';
+                rowGroup = 'other';
+                rowRank = 20;
+            } else if (rowKind === 'metadata' || (!rowKind && (cls.indexOf('metadatamanager') !== -1 || href.indexOf('edititemmetadata') !== -1 || rawLabel.indexOf('metadata') !== -1))) {
+                rowKind = 'metadata';
+                rowIcon = 'film';
+                rowGroup = 'other';
+                rowRank = 30;
             }
 
             if (rowKind && row.getAttribute('data-bfx-row-kind') !== rowKind) {
@@ -519,6 +603,22 @@
                 if (bodyEl) {
                     row.setAttribute('data-bfx-row-enhanced', '1');
                     var titleNode = row.querySelector('.listItemBodyText');
+                    if (!titleNode) {
+                        var firstTitleEl = bodyEl.firstElementChild;
+                        if (firstTitleEl && !firstTitleEl.classList.contains('bfx-prefs-row-sub')) {
+                            firstTitleEl.classList.add('listItemBodyText');
+                            titleNode = firstTitleEl;
+                        } else {
+                            var directTitle = (bodyEl.textContent || '').trim();
+                            if (directTitle) {
+                                bodyEl.textContent = '';
+                                titleNode = document.createElement('div');
+                                titleNode.className = 'listItemBodyText';
+                                titleNode.textContent = directTitle;
+                                bodyEl.appendChild(titleNode);
+                            }
+                        }
+                    }
                     if (titleNode && rowTitleOverride) {
                         titleNode.textContent = rowTitleOverride;
                     }
@@ -532,6 +632,11 @@
                     if (iconEl) {
                         iconEl.classList.add('bfx-svg-ico');
                         iconEl.innerHTML = icon(rowIcon);
+                    }
+                    var extraIcons = row.querySelectorAll('span.material-icons:not(.listItemIcon), i.md-icon:not(.listItemIcon), .listItemImage-chevron');
+                    for (var ei = 0; ei < extraIcons.length; ei++) {
+                        extraIcons[ei].style.display = 'none';
+                        extraIcons[ei].setAttribute('aria-hidden', 'true');
                     }
                     if (rowKind !== 'logout' && !row.querySelector('.bfx-prefs-row-chev')) {
                         var chev = document.createElement('span');
@@ -592,7 +697,7 @@
             if (!sec || (sec.closest && (sec.closest('#bfx-prefs-hero') || sec.closest('#bfx-prefs-groups')))) {
                 continue;
             }
-            var secRows = sec.querySelectorAll('a.emby-button, button.listItem-border, .listItem-border');
+            var secRows = sec.querySelectorAll(PREFS_ROW_SELECTOR);
             var anyVisible = false;
             for (var r = 0; r < secRows.length; r++) {
                 if (!secRows[r].classList.contains('hide')
@@ -667,7 +772,7 @@
                             || (state.config && state.config.bypassLoginGateOnLan && state.config.isLocalLan ? ('Home Network · ' + (active.jellyfinUsername || active.name)) : '')
                             || ('Linked Jellyfin user: ' + (active.jellyfinUsername || active.name))));
 
-                var effVis = typeof getEffectiveVisualPrefs === 'function' ? getEffectiveVisualPrefs() : { preset: 'netflix' };
+                var effVis = typeof getEffectiveVisualPrefs === 'function' ? getEffectiveVisualPrefs() : { preset: 'netflix', density: 'standard' };
                 var sig = [
                     'menu',
                     active.id,
@@ -680,6 +785,7 @@
                     Boolean(isGuest),
                     Boolean(state.cinemaHubEnabled !== false),
                     effVis.preset || 'netflix',
+                    effVis.density || 'standard',
                     brandName,
                     accountSubLabel
                 ].join('|');

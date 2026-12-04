@@ -4,17 +4,6 @@ using Jellyfin.Plugin.StreamFlix.Configuration;
 
 namespace Jellyfin.Plugin.StreamFlix.Controllers;
 
-public class SetupSecretsRequest
-{
-    public string? GoogleClientId { get; set; }
-
-    public string? GoogleClientSecret { get; set; }
-
-    public bool? RequireGoogleAuth { get; set; }
-
-    public List<string>? ApprovedGoogleAccounts { get; set; }
-}
-
 public class VerifyGoogleRequest
 {
     public string AccessToken { get; set; } = string.Empty;
@@ -98,6 +87,23 @@ public class CompleteOidcRequest
     public string? PollSecret { get; set; }
 }
 
+public class BeginTvPairRequest
+{
+    public string? ClientOrigin { get; set; }
+}
+
+public class PollTvPairRequest
+{
+    public string? PairId { get; set; }
+
+    public string? PollSecret { get; set; }
+}
+
+public class ApproveTvPairRequest
+{
+    public string? Code { get; set; }
+}
+
 public class ActivateProfileRequest
 {
     public string ProfileId { get; set; } = string.Empty;
@@ -174,6 +180,10 @@ public class SaveProfileRequest
 
     public bool AutoplayPreviews { get; set; } = true;
 
+    public string? AutoSkipIntroMode { get; set; }
+
+    public bool? ClearCustomAvatar { get; set; }
+
     public List<string>? AllowedLibraryIds { get; set; }
 
     public int? SeerrRequestQuota { get; set; }
@@ -203,6 +213,48 @@ public class SetProfileHouseholdVisibilityRequest
 public class ReorderProfilesRequest
 {
     public List<string> ProfileIds { get; set; } = new();
+}
+
+public class SaveProfileUiPreferencesRequest
+{
+    public bool ResetToDefault { get; set; }
+
+    public string? VisualPreset { get; set; }
+
+    public string? CardDensity { get; set; }
+
+    public string? UiScale { get; set; }
+
+    public string? UiLanguage { get; set; }
+
+    public bool? ResetVisualOverrides { get; set; }
+
+    public List<string>? HomeRowOrder { get; set; }
+
+    public List<string>? HomeHiddenRows { get; set; }
+
+    public List<string>? NavHiddenBuiltIns { get; set; }
+
+    public List<string>? NavLibraryIds { get; set; }
+
+    public bool? NavLibrariesConfigured { get; set; }
+
+    public string? AutoSkipIntroMode { get; set; }
+
+    public bool? AutoplayNextEpisode { get; set; }
+
+    public bool? AutoplayPreviews { get; set; }
+}
+
+public class UploadProfileAvatarRequest
+{
+    public string? DataUrl { get; set; }
+}
+
+public class ClientApiVerifyPinRequest
+{
+    [JsonPropertyName("pin")]
+    public string? Pin { get; set; }
 }
 
 public class DeleteProfileRequest
@@ -268,6 +320,10 @@ public class SaveAdminConfigRequest
 
     public bool EnableHeroTrailerPreview { get; set; } = true;
 
+    public int? HeroTrailerPreviewSeconds { get; set; }
+
+    public bool? AllowHeroTrailerAudio { get; set; }
+
     public bool EnableRichDetailBadges { get; set; } = true;
 
     public bool EnableSkipIntro { get; set; } = true;
@@ -275,6 +331,12 @@ public class SaveAdminConfigRequest
     public string? VisualPreset { get; set; }
 
     public string? CardDensity { get; set; }
+
+    public string? UiScale { get; set; }
+
+    public string? UiLanguage { get; set; }
+
+    public bool? ResetVisualOverrides { get; set; }
 
     public List<string>? HomeRowOrder { get; set; }
 
@@ -315,10 +377,52 @@ public class SaveAdminConfigRequest
     public bool SeerrAllowKids { get; set; }
 
     public bool SeerrAllowGuests { get; set; }
+
+    public bool AllowSelfSignedSeerrCerts { get; set; }
+
+    public bool? EnableHoverVideoPreviews { get; set; }
+
+    public bool? EnableCommandPalette { get; set; }
+
+    public bool? EnableCollectionShowcase { get; set; }
+
+    public bool? EnableMyListTools { get; set; }
+
+    public bool? EnablePlayerExtras { get; set; }
+
+    public bool? AllowAutoSkipSegments { get; set; }
+
+    public bool? EnablePlayerChapterStrip { get; set; }
+
+    public bool? EnableSeerrReadyBadge { get; set; }
+
+    public bool? DismissedWelcomeV1Banner { get; set; }
+
+    public bool? EnableCustomClientApi { get; set; }
+
+    public bool? ClientApiAllowAuth { get; set; }
+
+    public bool? ClientApiAllowDiscovery { get; set; }
+
+    public bool? ClientApiAllowSegments { get; set; }
+
+    public bool? ClientApiAllowProfileSync { get; set; }
+
+    public bool? ClientApiAllowWatchParty { get; set; }
+
+    public bool? ClientApiAllowSeerr { get; set; }
+
+    public List<string>? CustomClientAllowedOrigins { get; set; }
+
+    public bool? SetupWizardCompleted { get; set; }
 }
 
 public class ImportConfigBackupRequest
 {
+    public int? BackupSchema { get; set; }
+
+    public string? ImportScope { get; set; }
+
     public string? CustomBrandName { get; set; }
 
     public string? CustomAccentColor { get; set; }
@@ -363,6 +467,10 @@ public class ImportConfigBackupRequest
 
     public bool? EnableHeroTrailerPreview { get; set; }
 
+    public int? HeroTrailerPreviewSeconds { get; set; }
+
+    public bool? AllowHeroTrailerAudio { get; set; }
+
     public bool? EnableRichDetailBadges { get; set; }
 
     public bool? EnableSkipIntro { get; set; }
@@ -370,6 +478,12 @@ public class ImportConfigBackupRequest
     public string? VisualPreset { get; set; }
 
     public string? CardDensity { get; set; }
+
+    public string? UiScale { get; set; }
+
+    public string? UiLanguage { get; set; }
+
+    public bool? ResetVisualOverrides { get; set; }
 
     public List<string>? HomeRowOrder { get; set; }
 
@@ -402,6 +516,52 @@ public class ImportConfigBackupRequest
     public bool? SeerrAllowKids { get; set; }
 
     public bool? SeerrAllowGuests { get; set; }
+
+    public bool? AllowSelfSignedSeerrCerts { get; set; }
+
+    public bool? EnableHoverVideoPreviews { get; set; }
+
+    public bool? EnableCommandPalette { get; set; }
+
+    public bool? EnableCollectionShowcase { get; set; }
+
+    public bool? EnableMyListTools { get; set; }
+
+    public bool? EnablePlayerExtras { get; set; }
+
+    public bool? AllowAutoSkipSegments { get; set; }
+
+    public bool? EnablePlayerChapterStrip { get; set; }
+
+    public bool? EnableSeerrReadyBadge { get; set; }
+
+    public bool? DismissedWelcomeV1Banner { get; set; }
+
+    public bool? EnableCustomClientApi { get; set; }
+
+    public bool? ClientApiAllowAuth { get; set; }
+
+    public bool? ClientApiAllowDiscovery { get; set; }
+
+    public bool? ClientApiAllowSegments { get; set; }
+
+    public bool? ClientApiAllowProfileSync { get; set; }
+
+    public bool? ClientApiAllowWatchParty { get; set; }
+
+    public bool? ClientApiAllowSeerr { get; set; }
+
+    public List<string>? CustomClientAllowedOrigins { get; set; }
+
+    public bool? SetupWizardCompleted { get; set; }
+
+    public string? GoogleClientId { get; set; }
+
+    public string? GoogleClientSecret { get; set; }
+
+    public string? OidcClientSecret { get; set; }
+
+    public string? SeerrApiKey { get; set; }
 
     public List<StreamFlixProfileConfig>? Profiles { get; set; }
 }

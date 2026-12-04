@@ -27,14 +27,19 @@ public static class StreamFlixOidcService
     public const string StateTokenPurpose = "oidc_state";
     public const string HandoffTokenPurpose = "oidc_handoff";
 
+    private const long MaxOidcHttpResponseBytes = 2L * 1024 * 1024;
+
     private static readonly HttpClient NoRedirectHttp = new(new SocketsHttpHandler
     {
         AllowAutoRedirect = false,
+        UseCookies = false,
         PooledConnectionLifetime = TimeSpan.FromMinutes(5),
         ConnectTimeout = TimeSpan.FromSeconds(6),
+        ConnectCallback = StreamFlixSessionService.ConnectSafeExternalSocketAsync,
     })
     {
         Timeout = TimeSpan.FromSeconds(10),
+        MaxResponseContentBufferSize = MaxOidcHttpResponseBytes,
     };
 
     private static readonly ConcurrentDictionary<string, CachedDiscovery> DiscoveryCache = new(StringComparer.OrdinalIgnoreCase);
@@ -109,6 +114,8 @@ public static class StreamFlixOidcService
         public string? AuthRedirectUrl { get; set; }
 
         public string? LoginHint { get; set; }
+
+        public int InvalidPollAttempts { get; set; }
     }
 
     public static string GetDisplayProviderName(PluginConfiguration config)
@@ -261,7 +268,7 @@ public static class StreamFlixOidcService
 
         if (desktopRelay)
         {
-            DesktopRelayStatuses[stateId] = new DesktopRelayStatusEntry("pending", string.Empty, null, DateTimeOffset.UtcNow.AddMinutes(10));
+            RecordDesktopRelayStatus(stateId, new DesktopRelayStatusEntry("pending", string.Empty, null, DateTimeOffset.UtcNow.AddMinutes(10)));
         }
 
         return (builtAuthUrl, stateId, signedCookie, pollSecret);
@@ -281,7 +288,7 @@ public static class StreamFlixOidcService
             PendingProfileId: (pendingProfileId ?? string.Empty).Trim(),
             DesktopRelay: true);
         RegisterPendingFlow(statePayload, pollSecretHash, loginHint);
-        DesktopRelayStatuses[stateId] = new DesktopRelayStatusEntry("pending", string.Empty, null, DateTimeOffset.UtcNow.AddMinutes(10));
+        RecordDesktopRelayStatus(stateId, new DesktopRelayStatusEntry("pending", string.Empty, null, DateTimeOffset.UtcNow.AddMinutes(10)));
         return (stateId, pollSecret);
     }
 
@@ -403,19 +410,7 @@ public static class StreamFlixOidcService
             return;
         }
 
-        var statusExp = DateTimeOffset.UtcNow.AddMinutes(3);
-        if (!string.IsNullOrWhiteSpace(errorMessage))
-        {
-            DesktopRelayStatuses[clean] = new DesktopRelayStatusEntry("error", string.Empty, errorMessage, statusExp);
-        }
-        else if (handoff != null)
-        {
-            var who = !string.IsNullOrWhiteSpace(handoff.Email)
-                ? handoff.Email
-                : (!string.IsNullOrWhiteSpace(handoff.Username) ? handoff.Username : (handoff.Name ?? string.Empty));
-            DesktopRelayStatuses[clean] = new DesktopRelayStatusEntry("complete", who, null, statusExp);
-        }
-
+        var isDesktopRelay = false;
         lock (PendingFlowsLock)
         {
             if (!PendingOidcFlows.TryGetValue(clean, out var flow))
@@ -423,10 +418,32 @@ public static class StreamFlixOidcService
                 return;
             }
 
+            if (flow.PollClaimed || flow.CompletedHandoff != null || !string.IsNullOrEmpty(flow.ErrorMessage))
+            {
+                return;
+            }
+
+            isDesktopRelay = flow.State.DesktopRelay;
             flow.StateConsumed = true;
             flow.CompletedHandoff = handoff;
             flow.ErrorMessage = errorMessage;
             flow.HandoffExpiresAt = DateTimeOffset.UtcNow.AddSeconds(90);
+        }
+
+        if (isDesktopRelay)
+        {
+            var statusExp = DateTimeOffset.UtcNow.AddMinutes(3);
+            if (!string.IsNullOrWhiteSpace(errorMessage))
+            {
+                RecordDesktopRelayStatus(clean, new DesktopRelayStatusEntry("error", string.Empty, errorMessage, statusExp));
+            }
+            else if (handoff != null)
+            {
+                var who = !string.IsNullOrWhiteSpace(handoff.Email)
+                    ? handoff.Email
+                    : (!string.IsNullOrWhiteSpace(handoff.Username) ? handoff.Username : (handoff.Name ?? string.Empty));
+                RecordDesktopRelayStatus(clean, new DesktopRelayStatusEntry("complete", who, null, statusExp));
+            }
         }
     }
 
@@ -451,6 +468,12 @@ public static class StreamFlixOidcService
 
             if (!CryptographicOperations.FixedTimeEquals(candidateHash, flow.PollSecretHash))
             {
+                flow.InvalidPollAttempts++;
+                if (flow.InvalidPollAttempts >= 5)
+                {
+                    PendingOidcFlows.TryRemove(cleanState, out _);
+                }
+
                 return new OidcPollResult("invalid", null, "Invalid OIDC poll secret.");
             }
 
@@ -525,14 +548,50 @@ public static class StreamFlixOidcService
         }
     }
 
+    private static void RecordDesktopRelayStatus(string stateId, DesktopRelayStatusEntry entry)
+    {
+        var now = DateTimeOffset.UtcNow;
+        if (DesktopRelayStatuses.Count >= 256)
+        {
+            foreach (var kv in DesktopRelayStatuses)
+            {
+                if (now >= kv.Value.ExpiresAt)
+                {
+                    DesktopRelayStatuses.TryRemove(kv.Key, out _);
+                }
+            }
+
+            if (DesktopRelayStatuses.Count >= 256)
+            {
+                foreach (var oldKey in DesktopRelayStatuses.OrderBy(k => k.Value.ExpiresAt).Take(64).Select(k => k.Key).ToList())
+                {
+                    DesktopRelayStatuses.TryRemove(oldKey, out _);
+                }
+            }
+        }
+
+        DesktopRelayStatuses[stateId] = entry;
+    }
+
     private static void PrunePendingFlows()
     {
+        var now = DateTimeOffset.UtcNow;
+        if (!DesktopRelayStatuses.IsEmpty)
+        {
+            foreach (var kv in DesktopRelayStatuses)
+            {
+                if (now >= kv.Value.ExpiresAt)
+                {
+                    DesktopRelayStatuses.TryRemove(kv.Key, out _);
+                }
+            }
+        }
+
         if (PendingOidcFlows.IsEmpty)
         {
             return;
         }
 
-        var now = DateTimeOffset.UtcNow;
         foreach (var kv in PendingOidcFlows)
         {
             var f = kv.Value;
@@ -882,9 +941,24 @@ public static class StreamFlixOidcService
             JwksUri: jwksUri,
             UserInfoEndpoint: string.IsNullOrEmpty(userInfoEp) ? null : userInfoEp);
 
-        if (DiscoveryCache.Count > 64)
+        if (DiscoveryCache.Count >= 32)
         {
-            DiscoveryCache.Clear();
+            var cutoff = DateTimeOffset.UtcNow - TimeSpan.FromMinutes(15);
+            foreach (var kv in DiscoveryCache)
+            {
+                if (kv.Value.FetchedAt <= cutoff)
+                {
+                    DiscoveryCache.TryRemove(kv.Key, out _);
+                }
+            }
+
+            if (DiscoveryCache.Count >= 32)
+            {
+                foreach (var oldKey in DiscoveryCache.OrderBy(k => k.Value.FetchedAt).Take(16).Select(k => k.Key).ToList())
+                {
+                    DiscoveryCache.TryRemove(oldKey, out _);
+                }
+            }
         }
 
         DiscoveryCache[discoveryUrl] = new CachedDiscovery(doc, DateTimeOffset.UtcNow);
@@ -905,9 +979,24 @@ public static class StreamFlixOidcService
         }
 
         var jwks = await FetchJwksJsonAsync(doc.JwksUri, cancellationToken).ConfigureAwait(false);
-        if (JwksCache.Count > 64)
+        if (JwksCache.Count >= 32)
         {
-            JwksCache.Clear();
+            var cutoff = DateTimeOffset.UtcNow - TimeSpan.FromMinutes(15);
+            foreach (var kv in JwksCache)
+            {
+                if (kv.Value.FetchedAt <= cutoff)
+                {
+                    JwksCache.TryRemove(kv.Key, out _);
+                }
+            }
+
+            if (JwksCache.Count >= 32)
+            {
+                foreach (var oldKey in JwksCache.OrderBy(k => k.Value.FetchedAt).Take(16).Select(k => k.Key).ToList())
+                {
+                    JwksCache.TryRemove(oldKey, out _);
+                }
+            }
         }
 
         JwksCache[doc.JwksUri] = new CachedJwks(jwks, DateTimeOffset.UtcNow);
@@ -1242,7 +1331,7 @@ public static class StreamFlixOidcService
         foreach (var rawIp in addrs)
         {
             var ip = rawIp.IsIPv4MappedToIPv6 ? rawIp.MapToIPv4() : rawIp;
-            if (IsForbiddenMetadataOrUnspecifiedIp(ip))
+            if (StreamFlixSessionService.IsBlockedLinkLocalOrMetadataIp(ip))
             {
                 throw new InvalidOperationException("Target address is blocked by SSRF security policy.");
             }
@@ -1257,40 +1346,6 @@ public static class StreamFlixOidcService
         {
             throw new InvalidOperationException("Plain HTTP is only permitted for localhost or private LAN OIDC providers; external providers must use https://.");
         }
-    }
-
-    private static bool IsForbiddenMetadataOrUnspecifiedIp(IPAddress ip)
-    {
-        if (ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any) || ip.Equals(IPAddress.Broadcast))
-        {
-            return true;
-        }
-
-        if (ip.AddressFamily == AddressFamily.InterNetwork)
-        {
-            var b = ip.GetAddressBytes();
-            // Block 0.0.0.0/8, 169.254.0.0/16 (AWS/GCP/Azure IMDS), and 100.100.100.200 (Alibaba IMDS)
-            if (b[0] == 0 || (b[0] == 169 && b[1] == 254) || (b[0] == 100 && b[1] == 100 && b[2] == 100 && b[3] == 200))
-            {
-                return true;
-            }
-        }
-        else if (ip.AddressFamily == AddressFamily.InterNetworkV6)
-        {
-            if (ip.IsIPv6LinkLocal || ip.IsIPv6Multicast)
-            {
-                return true;
-            }
-
-            var b = ip.GetAddressBytes();
-            // Block fd00:ec2::254 (AWS IPv6 IMDS)
-            if (b[0] == 0xfd && b[1] == 0x00 && b[2] == 0x0e && b[3] == 0xc2)
-            {
-                return true;
-            }
-        }
-
-        return false;
     }
 
     private static bool IsLoopbackOrRfc1918(IPAddress ip)

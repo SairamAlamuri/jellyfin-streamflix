@@ -490,8 +490,8 @@ body.bfx-settings-route .bfx-prefs-subpage-enhanced form {
     padding: 8px 12px 4px 12px !important;
 }
 
-#myPreferencesMenuPage.bfx-prefs-menu-enhanced a.emby-button:not(.hide):not(.bfx-prefs-hidden-row):not([data-bfx-row-kind="quickconnect"]),
-#myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem-border:not(.hide):not(.bfx-prefs-hidden-row):not([data-bfx-row-kind="quickconnect"]) {
+#myPreferencesMenuPage.bfx-prefs-menu-enhanced a.emby-button:not(.listItem):not(.hide):not(.bfx-prefs-hidden-row):not([data-bfx-row-kind="quickconnect"]),
+#myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem-border:not(.listItem):not(.hide):not(.bfx-prefs-hidden-row):not([data-bfx-row-kind="quickconnect"]) {
     display: block !important;
     margin: 0 !important;
     padding: 0 !important;
@@ -502,19 +502,37 @@ body.bfx-settings-route .bfx-prefs-subpage-enhanced form {
     transition: background 0.15s ease !important;
 }
 
-#myPreferencesMenuPage.bfx-prefs-menu-enhanced a.emby-button:not(.hide):not(.bfx-prefs-hidden-row):not([data-bfx-row-kind="quickconnect"]):hover,
-#myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem-border:not(.hide):not(.bfx-prefs-hidden-row):not([data-bfx-row-kind="quickconnect"]):hover {
-    background: rgba(255, 255, 255, 0.06) !important;
-}
-
-#myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem {
+#myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem,
+#myPreferencesMenuPage.bfx-prefs-menu-enhanced a.emby-button.listItem:not(.hide):not(.bfx-prefs-hidden-row):not([data-bfx-row-kind="quickconnect"]),
+#myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem.listItem-border:not(.hide):not(.bfx-prefs-hidden-row):not([data-bfx-row-kind="quickconnect"]),
+#myPreferencesMenuPage .bfx-prefs-group-card > .listItem:not(.hide):not(.bfx-prefs-hidden-row) {
     display: flex !important;
     align-items: center !important;
     gap: 14px !important;
     padding: 12px 14px !important;
+    margin: 0 !important;
     background: transparent !important;
     border: none !important;
+    border-radius: 12px !important;
+    text-decoration: none !important;
+    color: inherit !important;
     box-sizing: border-box !important;
+    transition: background 0.15s ease !important;
+}
+
+/* Hover must follow the transparent base rules above: equal specificity, so source order decides (#46 direct .listItem tiles) */
+#myPreferencesMenuPage.bfx-prefs-menu-enhanced a.emby-button:not(.hide):not(.bfx-prefs-hidden-row):not([data-bfx-row-kind="quickconnect"]):hover,
+#myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem-border:not(.hide):not(.bfx-prefs-hidden-row):not([data-bfx-row-kind="quickconnect"]):hover,
+#myPreferencesMenuPage .bfx-prefs-group-card > a.listItem:not(.hide):not(.bfx-prefs-hidden-row):hover,
+#myPreferencesMenuPage .bfx-prefs-group-card > button.listItem:not(.hide):not(.bfx-prefs-hidden-row):hover {
+    background: rgba(255, 255, 255, 0.06) !important;
+}
+
+#myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem > span.material-icons:not(.listItemIcon),
+#myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem > i.md-icon:not(.listItemIcon),
+#myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem > .listItemImage-chevron,
+#myPreferencesMenuPage .bfx-prefs-group-card > .listItem span.material-icons:not(.listItemIcon) {
+    display: none !important;
 }
 
 #myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItemIcon {
@@ -587,7 +605,8 @@ body.bfx-settings-route .bfx-prefs-subpage-enhanced form {
     height: 17px;
 }
 #myPreferencesMenuPage.bfx-prefs-menu-enhanced a.emby-button:hover .bfx-prefs-row-chev,
-#myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem-border:hover .bfx-prefs-row-chev {
+#myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem-border:hover .bfx-prefs-row-chev,
+#myPreferencesMenuPage .bfx-prefs-group-card > .listItem:hover .bfx-prefs-row-chev {
     color: #e5e7eb;
     transform: translateX(2px);
 }
@@ -1420,7 +1439,10 @@ body.bfx-settings-route button:focus-visible {
     .bfx-prefs-row,
     .bfx-prefs-feature-card,
     .bfx-prefs-client-card,
-    #myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem {
+    #myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem,
+    #myPreferencesMenuPage.bfx-prefs-menu-enhanced a.emby-button.listItem:not(.hide):not(.bfx-prefs-hidden-row):not([data-bfx-row-kind="quickconnect"]),
+    #myPreferencesMenuPage.bfx-prefs-menu-enhanced .listItem.listItem-border:not(.hide):not(.bfx-prefs-hidden-row):not([data-bfx-row-kind="quickconnect"]),
+    #myPreferencesMenuPage .bfx-prefs-group-card > .listItem:not(.hide):not(.bfx-prefs-hidden-row) {
         padding: 13px 14px !important;
         gap: 13px !important;
         min-height: 58px;
@@ -1885,10 +1907,199 @@ body.bfx-settings-route #playbackPreferencesPage .fldWebGPUPreferredVideoPlayer 
     display: none !important;
 }
 
+/* ---------- Universal Non-Dashboard Dark Cinema Theme (Excludes Admin Dashboard & Config Page) ---------- */
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument):not(.streamflix-in-video-player) .MuiPaper-root:not(.MuiAppBar-root):not(.MuiAlert-root),
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument) .MuiPopover-root .MuiPaper-root,
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument) .MuiDialog-root .MuiDialog-paper,
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument) .MuiDrawer-root .MuiDrawer-paper {
+    background-color: #16171d !important;
+    background-image: none !important;
+    color: #f3f4f6 !important;
+    border: 1px solid rgba(255, 255, 255, 0.12) !important;
+    border-radius: 14px !important;
+    box-shadow: 0 20px 52px rgba(0, 0, 0, 0.72) !important;
+}
+
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument) .MuiMenuItem-root {
+    color: #e5e7eb !important;
+    border-radius: 8px !important;
+    margin: 2px 6px !important;
+}
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument) .MuiMenuItem-root:hover {
+    background-color: rgba(255, 255, 255, 0.08) !important;
+    color: #ffffff !important;
+}
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument) .MuiMenuItem-root.Mui-selected {
+    background-color: rgba(229, 9, 20, 0.22) !important;
+    color: #ffffff !important;
+    font-weight: 700 !important;
+}
+
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument):not(.streamflix-in-video-player) .MuiFilledInput-root,
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument):not(.streamflix-in-video-player) .MuiOutlinedInput-root {
+    background-color: rgba(10, 10, 14, 0.82) !important;
+    border: 1px solid rgba(255, 255, 255, 0.16) !important;
+    border-radius: 10px !important;
+    color: #ffffff !important;
+    box-shadow: none !important;
+    transition: border-color 0.16s ease, box-shadow 0.16s ease !important;
+}
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument):not(.streamflix-in-video-player) .MuiFilledInput-root::before,
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument):not(.streamflix-in-video-player) .MuiFilledInput-root::after,
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument):not(.streamflix-in-video-player) .MuiOutlinedInput-notchedOutline {
+    display: none !important;
+    border: none !important;
+}
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument):not(.streamflix-in-video-player) .MuiFilledInput-root.Mui-focused,
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument):not(.streamflix-in-video-player) .MuiOutlinedInput-root.Mui-focused {
+    border-color: var(--streamflix-red, #e50914) !important;
+    box-shadow: 0 0 0 3px rgba(229, 9, 20, 0.24) !important;
+}
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument):not(.streamflix-in-video-player) .MuiInputBase-input,
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument):not(.streamflix-in-video-player) .MuiSelect-select {
+    color: #ffffff !important;
+}
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument):not(.streamflix-in-video-player) .MuiInputLabel-root {
+    color: #cbd5e1 !important;
+}
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument):not(.streamflix-in-video-player) .MuiInputLabel-root.Mui-focused {
+    color: #ffffff !important;
+}
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument):not(.streamflix-in-video-player) .MuiFormHelperText-root {
+    color: #9ca3af !important;
+}
+
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument):not(.streamflix-in-video-player) .MuiCheckbox-root.Mui-checked,
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument):not(.streamflix-in-video-player) .MuiRadio-root.Mui-checked,
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument):not(.streamflix-in-video-player) .MuiSwitch-switchBase.Mui-checked {
+    color: var(--streamflix-red, #e50914) !important;
+}
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument):not(.streamflix-in-video-player) .MuiSwitch-switchBase.Mui-checked + .MuiSwitch-track {
+    background-color: var(--streamflix-red, #e50914) !important;
+    opacity: 0.58 !important;
+}
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument):not(.streamflix-in-video-player) .MuiTabs-indicator {
+    background-color: var(--streamflix-red, #e50914) !important;
+}
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument):not(.streamflix-in-video-player) .MuiTab-root.Mui-selected {
+    color: #ffffff !important;
+    font-weight: 700 !important;
+}
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument):not(.streamflix-in-video-player) .MuiButton-containedPrimary {
+    background: linear-gradient(135deg, #e50914 0%, #b80710 100%) !important;
+    color: #ffffff !important;
+    border-radius: 10px !important;
+    font-weight: 700 !important;
+    text-transform: none !important;
+    box-shadow: 0 8px 22px rgba(229, 9, 20, 0.32) !important;
+}
+
+/* Classic Emby/Jellyfin Non-Dashboard Controls, Dialogs & Action Sheets */
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument):not(.streamflix-in-video-player) .page:not(#StreamFlixConfigPage) input.emby-input,
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument):not(.streamflix-in-video-player) .page:not(#StreamFlixConfigPage) textarea.emby-textarea,
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument):not(.streamflix-in-video-player) .page:not(#StreamFlixConfigPage) select.emby-select,
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument) .dialog:not(.bfx-confirm-dialog) input.emby-input,
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument) .dialog:not(.bfx-confirm-dialog) textarea.emby-textarea,
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument) .dialog:not(.bfx-confirm-dialog) select.emby-select {
+    background-color: rgba(12, 12, 16, 0.85) !important;
+    border: 1px solid rgba(255, 255, 255, 0.16) !important;
+    border-radius: 10px !important;
+    color: #ffffff !important;
+    padding: 9px 13px !important;
+    box-sizing: border-box !important;
+    box-shadow: none !important;
+}
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument):not(.streamflix-in-video-player) .page:not(#StreamFlixConfigPage) input.emby-input:focus,
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument):not(.streamflix-in-video-player) .page:not(#StreamFlixConfigPage) textarea.emby-textarea:focus,
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument):not(.streamflix-in-video-player) .page:not(#StreamFlixConfigPage) select.emby-select:focus,
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument) .dialog:not(.bfx-confirm-dialog) input.emby-input:focus,
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument) .dialog:not(.bfx-confirm-dialog) select.emby-select:focus {
+    border-color: var(--streamflix-red, #e50914) !important;
+    box-shadow: 0 0 0 3px rgba(229, 9, 20, 0.24) !important;
+    outline: none !important;
+}
+
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument) .dialog:not(.bfx-confirm-dialog):not(.upNextDialog),
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument) .actionSheet {
+    background-color: #16171d !important;
+    color: #f3f4f6 !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    border-radius: 16px !important;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.8) !important;
+}
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument) .formDialogHeader:not(.formDialogHeader-clear),
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument) .formDialogFooter:not(.formDialogFooter-clear) {
+    background-color: rgba(255, 255, 255, 0.03) !important;
+    border-color: rgba(255, 255, 255, 0.08) !important;
+}
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument) .actionSheetMenuItem:hover,
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument) .listItem-border:hover {
+    background-color: rgba(255, 255, 255, 0.07) !important;
+}
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument):not(.streamflix-in-video-player) .emby-tab-button.emby-tab-button-active {
+    color: #ffffff !important;
+}
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument):not(.streamflix-in-video-player) .emby-checkbox:checked + span + .checkboxOutline,
+body.bfx-active:not(.bfx-admin-route):not(.dashboardDocument) .dialog .emby-checkbox:checked + span + .checkboxOutline {
+    background-color: var(--streamflix-red, #e50914) !important;
+    border-color: var(--streamflix-red, #e50914) !important;
+}
+
+/* ---------- Network Connectivity & Stale Service-Worker Update Pill (#bfx-net-status-pill) ---------- */
+.bfx-net-pill {
+    position: fixed;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 2147483500;
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 8px 15px;
+    border-radius: 999px;
+    background: rgba(18, 18, 24, 0.92);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.65);
+    color: #f3f4f6;
+    font-size: 12.5px;
+    font-weight: 700;
+    letter-spacing: 0.01em;
+    pointer-events: none;
+}
+.bfx-net-pill .bfx-net-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    flex-shrink: 0;
+}
+.bfx-net-pill.is-offline {
+    border-color: rgba(245, 176, 65, 0.45);
+}
+.bfx-net-pill.is-offline .bfx-net-dot {
+    background: #f5b041;
+    box-shadow: 0 0 8px rgba(245, 176, 65, 0.75);
+}
+.bfx-net-pill.is-online {
+    border-color: rgba(70, 211, 105, 0.45);
+}
+.bfx-net-pill.is-online .bfx-net-dot {
+    background: #46d369;
+    box-shadow: 0 0 8px rgba(70, 211, 105, 0.75);
+}
+.bfx-net-pill.is-update {
+    border-color: rgba(229, 9, 20, 0.5);
+}
+.bfx-net-pill.is-update .bfx-net-dot {
+    background: #e50914;
+    box-shadow: 0 0 8px rgba(229, 9, 20, 0.75);
+}
+
 /* ==========================================================================
-   v0.9.10.2 — Brand Accent Defaults (#32), Modal Checkboxes (#34),
+   v1.0.6-rc.3 — Brand Accent Defaults (#32), Modal Checkboxes (#34),
    Modal Action Ghost Buttons (#35), Rounded-Rect Top Bar (#36),
-   Admin Primary Buttons / Legacy Checkboxes (#37), and Touch Select Sheet (#31)
+   and Admin Primary Buttons / Legacy Checkboxes (#37)
    ========================================================================== */
 :root {
     --bfx-accent: #e50914;
@@ -1932,20 +2143,33 @@ body.bfx-active .bfx-confirm-dialog input[type="checkbox"]:focus-visible {
     box-shadow: 0 0 0 3px rgba(229, 9, 20, 0.35) !important;
 }
 
-/* Modal action row ghost buttons match Save button shape & height (#35) */
+/* Modal action row ghost buttons match Save button shape & exact 40px height (#35, #41) */
 body.bfx-active .streamflix-modal-actions .streamflix-ghost-btn:not(.hide) {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
     border-radius: 6px !important;
-    padding: 11px 24px !important;
+    padding: 10px 23px !important;
     font-size: 14px !important;
+    line-height: 18px !important;
     box-sizing: border-box !important;
     transition-property: background-color, border-color, color, box-shadow !important;
 }
+body.bfx-active .streamflix-modal-actions .streamflix-btn-primary:not(.hide) {
+    line-height: 18px !important;
+    box-sizing: border-box !important;
+}
 @media (max-width: 520px) {
     body.bfx-active .streamflix-modal-actions .streamflix-ghost-btn:not(.hide),
-    body.bfx-active .streamflix-modal-actions .streamflix-btn-primary:not(.hide),
     body.bfx-active .streamflix-modal-actions .streamflix-btn-danger:not(.hide) {
+        padding: 9px 13px !important;
+        font-size: 13px !important;
+        line-height: 18px !important;
+    }
+    body.bfx-active .streamflix-modal-actions .streamflix-btn-primary:not(.hide) {
         padding: 10px 14px !important;
         font-size: 13px !important;
+        line-height: 18px !important;
     }
 }
 

@@ -13,31 +13,35 @@ on:
 
 permissions:
   contents: write
+  id-token: write
+  attestations: write
 
 env:
-  PLUGIN_VERSION: "0.9.10.4"
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+  PLUGIN_VERSION: "1.0.1.0"
+  RELEASE_TAG: "v1.0.0"
   PLUGIN_GUID: "7cc1a505-91f6-4661-b4f9-7eee8be33b19"
   PLUGIN_NAME: "StreamFlix"
   PLUGIN_OVERVIEW: "Netflix-style UI, Household Profiles, Guest Passes & Seerr Requests for Jellyfin"
-  PLUGIN_DESCRIPTION: "Transforms Jellyfin Web into StreamFlix: a Netflix-style cinema UI with flexible Google/OIDC/Jellyfin sign-in, dedicated Kids profiles, real-time synced Watch Together, Skip Intro & Credits support (Intro Skipper & MediaSegments), opt-in Live TV compatibility, toggleable QR Guest Passes, optional Seerr/Jellyseerr search requests, automatic WebGPU Player support, and 'Who's watching?' profiles mapped to real Jellyfin users."
+  PLUGIN_DESCRIPTION: "Transforms Jellyfin Web into StreamFlix: a zero-flash cinema UI with Google/OIDC/QR sign-in, real Jellyfin user profiles with custom photo avatars, Kids Mode with bedtime enforcement, synchronized Watch Together, temporary QR Guest Passes, Skip Intro & Credits, keyless Seerr requests, and a toggleable Custom Client REST API (/StreamFlix/Api/v1)."
   PLUGIN_CHANGELOG: |
-    > **Heads-up — StreamFlix 1.0 is coming out in a couple days!** This `v0.9.10.4` maintenance update lands two UI & layout polish fixes on the stable channel ahead of the `1.0` launch.
-
-    - **Hover Preview Button Shape & Narrow Card Layout (`#39`)**: Updated the Hover Preview **Play / Resume** button from a `999px` pill to a proportional `9px` rounded rectangle matching the Hero Play button, and balanced `.bfx-pv-actions` (`34px` circular icon buttons, `6px` gaps, flexible `min-width: 0` Play/Resume label, and `296px` minimum card preview width) so all 5 action buttons fit cleanly on Top 10 and poster cards without right-edge clipping.
-    - **Consistent Hero Kicker/Button Anchors & Zero Top-Bar Jump (`#40`)**: Reserved consistent responsive height on `.streamflix-hero-content-slot` (with `.streamflix-hero-actions { margin-top: auto }` and 2-line non-logo title clamping) so the Hero `Film` / `Series` kicker and action buttons stay locked at consistent vertical coordinates across slides and tabs, and updated `syncHeroBleed()` + `.streamflix-subnav` so the top navigation bar no longer jumps `10px` when switching between Hero tabs and Hero-less tabs (`New & Popular`, `Live TV`, `Recordings`, and Search).
-    - **Includes `v0.9.10.3` 3-Tab Profile Configurator & `v0.9.10.2` Fixes (`#27`–`#38`)**: 3-tab Profile Configurator with live header preview, direct `+ Add Profile` & `Edit` actions in Admin Settings, Household vs. External profile isolation (`#38`), Episode & Season watched toggles (`#27`), unified `16.5px` checkboxes & touch `<select>` bottom sheets (`#29`–`#31`, `#34`), consistent StreamFlix red accents (`#32`, `#33`, `#35`–`#37`), and trusted reverse-proxy `fail2ban` logging.
+    - **Zero-Flash Cinema UI & Discovery:** In-memory `IStartupFilter` boot curtain with Jellyfin `BaseUrl` subpath support, Brotli/Gzip pre-compressed assets, Billboard Hero with muted trailer previews, Hover Video Previews, `Ctrl+K` Command Palette, Franchise Collection timelines, 4 visual presets, `Standard`/`Large` UI sizes, and 14 UI languages.
+    - **Household Profiles, Custom Photo Avatars & Kids Mode:** Real Jellyfin user mapping with `EnabledFolders` library restriction syncing, magic-byte validated binary avatar storage, PBKDF2-SHA256 (`210k`) profile PINs, server-enforced Kids Bedtime (including Guest Passes), and signed Kids exit tokens.
+    - **Authentication, SSO & Security Hardening:** Server-verified Custom OIDC (`PKCE`), Google OAuth 2.0, Scan-with-Phone QR pairing with explicit confirmation modal, `__Host-` HTTPS handoff cookies, `Cache-Control: no-store` on sensitive endpoints, origin-bound secret protection on OIDC/Seerr saves and backup imports, SSRF socket guards, eviction-proof per-action rate limiters, and SHA-256 + Sigstore release provenance attestations.
+    - **Custom Client REST API (`/StreamFlix/Api/v1`) & Admin Console:** Toggleable 24-endpoint REST API across 6 scopes with opt-in CORS allowlisting, 60-second Guided Setup Wizard, 7-tab Admin Console, 10-Point Health Doctor, Reverse Proxy & `fail2ban` generator, JSON backup/restore, and `SF-*` diagnostics.
+    - **Compatibility & Bug Fixes:** Multi-ABI support for Jellyfin `10.9.x`, `10.10.x`, `10.11.x`, and `12.x` (including native `MediaSegments` across all ABIs), surgical `branding.xml` Custom CSS preservation, Photos hero/runtime handling, and modal/admin/settings alignment fixes.
 
 jobs:
   build-and-publish:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
 
       - name: Setup .NET 8.0, 9.0 & 10.0 SDKs
-        uses: actions/setup-dotnet@v6
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           dotnet-version: |
             8.0.x
@@ -81,6 +85,21 @@ jobs:
           build_target jf1011 "10.11.0.0" "10.11.0"
           build_target jf109  "10.9.0.0"  "10.9.0"
 
+          (cd dist && sha256sum \
+            "Jellyfin.Plugin.StreamFlix_${PLUGIN_VERSION}_12.0.0.zip" \
+            "Jellyfin.Plugin.StreamFlix_${PLUGIN_VERSION}_10.11.0.zip" \
+            "Jellyfin.Plugin.StreamFlix_${PLUGIN_VERSION}_10.9.0.zip" \
+            > SHA256SUMS.txt)
+
+      - name: Attest Build Provenance (Sigstore)
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: |
+            dist/Jellyfin.Plugin.StreamFlix_${{ env.PLUGIN_VERSION }}_12.0.0.zip
+            dist/Jellyfin.Plugin.StreamFlix_${{ env.PLUGIN_VERSION }}_10.11.0.zip
+            dist/Jellyfin.Plugin.StreamFlix_${{ env.PLUGIN_VERSION }}_10.9.0.zip
+            dist/SHA256SUMS.txt
+
       - name: Update Jellyfin Repository manifest.json (Preserve Revision History)
         run: |
           python3 - <<'PY'
@@ -114,15 +133,20 @@ jobs:
               ("10.9.0.0",  "10.9.0",  "Build for Jellyfin 10.9 - 10.10 (.NET 8)."),
           ]
 
+          parts = version.split(".")
+          custom_tag = os.environ.get("RELEASE_TAG", "").strip()
+          tag = custom_tag if custom_tag else ("v" + ".".join(parts[:3] if len(parts) == 4 and parts[3] == "0" else parts))
+
           new_entries = []
           for abi, suffix, label in targets:
-              zip_rel = f"dist/Jellyfin.Plugin.StreamFlix_{version}_{suffix}.zip"
+              zip_name = f"Jellyfin.Plugin.StreamFlix_{version}_{suffix}.zip"
+              zip_rel = f"dist/{zip_name}"
               md5 = hashlib.md5(pathlib.Path(zip_rel).read_bytes()).hexdigest()
               new_entries.append({
                   "version": version,
                   "changelog": f"{label}\n\n{changelog}",
                   "targetAbi": abi,
-                  "sourceUrl": f"https://raw.githubusercontent.com/{repo}/main/{zip_rel}",
+                  "sourceUrl": f"https://github.com/{repo}/releases/download/{tag}/{zip_name}",
                   "checksum": md5,
                   "timestamp": timestamp,
               })
@@ -149,13 +173,13 @@ jobs:
           print(f"Updated manifest.json with {len(merged)} entries (latest: {version}).")
           PY
 
-      - name: Commit Packaged Plugin Zips & Updated manifest.json
+      - name: Commit Updated manifest.json
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -A dist/ manifest.json
+          git add manifest.json
           if ! git diff --cached --quiet; then
-            git commit -m "chore(release): build v${PLUGIN_VERSION} plugin packages and update manifest.json [skip ci]"
+            git commit -m "chore(release): update manifest.json for ${RELEASE_TAG:-v${PLUGIN_VERSION}} [skip ci]"
             git push origin HEAD:main
           fi
 
@@ -165,7 +189,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 - <<'PY'
-          import json, os, pathlib, subprocess
+          import hashlib, json, os, pathlib, subprocess
 
           version = os.environ["PLUGIN_VERSION"].strip()
           parts = version.split(".")
@@ -181,15 +205,19 @@ jobs:
           raw_cl = entries["12.0.0.0"]["changelog"]
           bullets = raw_cl.split("\n\n", 1)[1] if "\n\n" in raw_cl else raw_cl
 
+          def sha256_of(suffix):
+              return hashlib.sha256(pathlib.Path(f"dist/Jellyfin.Plugin.StreamFlix_{version}_{suffix}.zip").read_bytes()).hexdigest()
+
           notes = (
-              f"## What's Changed in {tag}\n\n"
+              f"## Changes in {tag}\n\n"
               f"{bullets}\n\n"
-              f"### Packages & MD5 Checksums\n\n"
-              f"| Jellyfin Server | Target ABI | Runtime | Asset | MD5 |\n"
-              f"| :--- | :--- | :--- | :--- | :--- |\n"
-              f"| **12.x** | `12.0.0.0` | .NET 10.0 | `Jellyfin.Plugin.StreamFlix_{version}_12.0.0.zip` | `{entries['12.0.0.0']['checksum']}` |\n"
-              f"| **10.11.x** | `10.11.0.0` | .NET 9.0 | `Jellyfin.Plugin.StreamFlix_{version}_10.11.0.zip` | `{entries['10.11.0.0']['checksum']}` |\n"
-              f"| **10.9.x – 10.10.x** | `10.9.0.0` | .NET 8.0 | `Jellyfin.Plugin.StreamFlix_{version}_10.9.0.zip` | `{entries['10.9.0.0']['checksum']}` |\n"
+              f"### Packages & Checksums\n\n"
+              f"| Jellyfin Server | Target ABI | Runtime | Asset | MD5 | SHA-256 |\n"
+              f"| :--- | :--- | :--- | :--- | :--- | :--- |\n"
+              f"| **12.x** | `12.0.0.0` | .NET 10.0 | `Jellyfin.Plugin.StreamFlix_{version}_12.0.0.zip` | `{entries['12.0.0.0']['checksum']}` | `{sha256_of('12.0.0')}` |\n"
+              f"| **10.11.x** | `10.11.0.0` | .NET 9.0 | `Jellyfin.Plugin.StreamFlix_{version}_10.11.0.zip` | `{entries['10.11.0.0']['checksum']}` | `{sha256_of('10.11.0')}` |\n"
+              f"| **10.9.x – 10.10.x** | `10.9.0.0` | .NET 8.0 | `Jellyfin.Plugin.StreamFlix_{version}_10.9.0.zip` | `{entries['10.9.0.0']['checksum']}` | `{sha256_of('10.9.0')}` |\n\n"
+              f"SHA-256 checksums are attached in `SHA256SUMS.txt`. Build provenance can be verified with `gh attestation verify <zip> --repo {os.environ['GITHUB_REPOSITORY']}`.\n"
           )
           pathlib.Path("release_notes.md").write_text(notes, encoding="utf-8")
 
@@ -197,6 +225,7 @@ jobs:
               f"dist/Jellyfin.Plugin.StreamFlix_{version}_12.0.0.zip",
               f"dist/Jellyfin.Plugin.StreamFlix_{version}_10.11.0.zip",
               f"dist/Jellyfin.Plugin.StreamFlix_{version}_10.9.0.zip",
+              "dist/SHA256SUMS.txt",
           ]
 
           # Create annotated git tag at HEAD if it does not already exist

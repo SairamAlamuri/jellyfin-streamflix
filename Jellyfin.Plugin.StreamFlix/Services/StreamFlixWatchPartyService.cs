@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -25,15 +26,25 @@ public static class StreamFlixWatchPartyService
     private static readonly TimeSpan MaxRoomIdleLifetime = TimeSpan.FromHours(8);
     private const string RoomCodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
-    private static readonly Regex SafeCodeRegex = new(@"^[A-Za-z0-9-]{4,36}$", RegexOptions.Compiled);
-    private static readonly Regex SafeHexColorRegex = new(@"^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$", RegexOptions.Compiled);
+    private static readonly Regex SafeCodeRegex = new(
+        @"^[A-Za-z0-9-]{4,36}$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(250));
+    private static readonly Regex SafeHexColorRegex = new(
+        @"^#(?:[0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(250));
 
     private static readonly ConcurrentDictionary<string, WatchPartyRoom> Rooms = new(StringComparer.OrdinalIgnoreCase);
     private static readonly object CreateRoomLock = new();
 
     public sealed class ParticipantUpdateInput
     {
-        public string ParticipantId { get; init; } = string.Empty;
+        public string ParticipantId { get; set; } = string.Empty;
+
+        public string OwnerScope { get; init; } = string.Empty;
+
+        public bool IsGuestSession { get; init; }
 
         public string JellyfinUserId { get; init; } = string.Empty;
 
@@ -231,6 +242,10 @@ public static class StreamFlixWatchPartyService
     {
         public string ParticipantId { get; set; } = string.Empty;
 
+        public string OwnerScope { get; set; } = string.Empty;
+
+        public bool IsGuestSession { get; set; }
+
         public string JellyfinUserId { get; set; } = string.Empty;
 
         public string ProfileId { get; set; } = string.Empty;
@@ -266,9 +281,13 @@ public static class StreamFlixWatchPartyService
 
         public string HostParticipantId { get; set; } = string.Empty;
 
+        public string HostOwnerScope { get; set; } = string.Empty;
+
         public string HostProfileId { get; set; } = string.Empty;
 
         public string CreatorParticipantId { get; set; } = string.Empty;
+
+        public string CreatorOwnerScope { get; set; } = string.Empty;
 
         public string CreatorProfileId { get; set; } = string.Empty;
 
@@ -396,7 +415,7 @@ public static class StreamFlixWatchPartyService
                 }
             }
 
-            RemoveParticipantFromOtherRooms(creator.ParticipantId, exceptRoomId: null, now);
+            RemoveParticipantFromOtherRooms(creator.ParticipantId, creator.OwnerScope, exceptRoomId: null, now);
 
             var roomId = GenerateUniqueRoomCode();
             var cleanName = CleanShortText(input.Name, 64);
@@ -418,8 +437,10 @@ public static class StreamFlixWatchPartyService
                 LastActivityUtc = now,
                 EmptySinceUtc = null,
                 HostParticipantId = creator.ParticipantId,
+                HostOwnerScope = creator.OwnerScope ?? string.Empty,
                 HostProfileId = cleanCreatorProfileId,
                 CreatorParticipantId = creator.ParticipantId,
+                CreatorOwnerScope = creator.OwnerScope ?? string.Empty,
                 CreatorProfileId = cleanCreatorProfileId,
                 HostName = CleanShortText(creator.DisplayName, 32),
                 HostControlOnly = input.HostControlOnly,
@@ -467,10 +488,16 @@ public static class StreamFlixWatchPartyService
             return (null, "That Watch Party room is no longer active.");
         }
 
-        RemoveParticipantFromOtherRooms(participant.ParticipantId, exceptRoomId: room.RoomId, now);
+        lock (room.SyncRoot)
+        {
+            ResolveScopedParticipantIdNoLock(room, participant);
+        }
+
+        RemoveParticipantFromOtherRooms(participant.ParticipantId, participant.OwnerScope, exceptRoomId: room.RoomId, now);
 
         lock (room.SyncRoot)
         {
+            ResolveScopedParticipantIdNoLock(room, participant);
             PruneStaleParticipantsNoLock(room, now);
             if (!room.Participants.ContainsKey(participant.ParticipantId) && room.Participants.Count >= MaxParticipantsPerRoom)
             {
@@ -485,6 +512,7 @@ public static class StreamFlixWatchPartyService
             if (string.IsNullOrEmpty(room.HostParticipantId) || !room.Participants.ContainsKey(room.HostParticipantId))
             {
                 room.HostParticipantId = participant.ParticipantId;
+                room.HostOwnerScope = participant.OwnerScope ?? string.Empty;
                 room.HostProfileId = CleanShortText(participant.ProfileId, 48);
                 room.HostName = CleanShortText(participant.DisplayName, 32);
             }
@@ -508,12 +536,14 @@ public static class StreamFlixWatchPartyService
         string participantId,
         bool closeRoomIfHost = false,
         string? profileId = null,
-        bool isHouseholdAdmin = false)
+        bool isHouseholdAdmin = false,
+        string? ownerScope = null,
+        bool isGuestSession = false)
     {
         var now = DateTimeOffset.UtcNow;
         if (string.IsNullOrWhiteSpace(rawRoomId))
         {
-            RemoveParticipantFromOtherRooms(participantId, exceptRoomId: null, now);
+            RemoveParticipantFromOtherRooms(participantId, ownerScope, exceptRoomId: null, now);
             return true;
         }
 
@@ -527,14 +557,22 @@ public static class StreamFlixWatchPartyService
 
         lock (room.SyncRoot)
         {
+            var effectiveParticipantId = ResolveEffectiveExistingParticipantIdNoLock(room, participantId, ownerScope);
             var isCallerHostOrAdmin = isHouseholdAdmin
-                || string.Equals(room.HostParticipantId, participantId, StringComparison.Ordinal)
-                || string.Equals(room.CreatorParticipantId, participantId, StringComparison.Ordinal)
-                || (!string.IsNullOrEmpty(cleanProfile) && (
+                || (string.Equals(room.HostParticipantId, effectiveParticipantId, StringComparison.Ordinal) && MatchesOwnerScope(room.HostOwnerScope, ownerScope))
+                || (string.Equals(room.CreatorParticipantId, effectiveParticipantId, StringComparison.Ordinal) && MatchesOwnerScope(room.CreatorOwnerScope, ownerScope))
+                || (!isGuestSession && !string.IsNullOrEmpty(cleanProfile) && (
                     string.Equals(room.HostProfileId, cleanProfile, StringComparison.OrdinalIgnoreCase)
                     || string.Equals(room.CreatorProfileId, cleanProfile, StringComparison.OrdinalIgnoreCase)));
 
-            var removed = room.Participants.Remove(participantId, out var leavingMember);
+            var removed = false;
+            WatchPartyParticipant? leavingMember = null;
+            if (room.Participants.TryGetValue(effectiveParticipantId, out var existingMember)
+                && (isHouseholdAdmin || MatchesOwnerScope(existingMember.OwnerScope, ownerScope)))
+            {
+                removed = room.Participants.Remove(effectiveParticipantId, out leavingMember);
+            }
+
             PruneStaleParticipantsNoLock(room, now);
 
             var shouldCloseRoom = (closeRoomIfHost && isCallerHostOrAdmin)
@@ -555,7 +593,7 @@ public static class StreamFlixWatchPartyService
                 var displayName = leavingMember?.DisplayName ?? "A viewer";
                 room.LastActivityUtc = now;
                 room.LastActionKind = "leave";
-                room.LastActorParticipantId = participantId;
+                room.LastActorParticipantId = effectiveParticipantId;
                 room.LastActionBy = displayName;
                 room.LastActionText = $"{displayName} left the party";
                 room.LastActionAtUtc = now;
@@ -590,11 +628,12 @@ public static class StreamFlixWatchPartyService
 
         lock (room.SyncRoot)
         {
+            ResolveScopedParticipantIdNoLock(room, caller);
             PruneStaleParticipantsNoLock(room, now);
 
             var allowed = isHouseholdAdmin
-                || string.Equals(room.HostParticipantId, caller.ParticipantId, StringComparison.Ordinal)
-                || string.Equals(room.CreatorParticipantId, caller.ParticipantId, StringComparison.Ordinal)
+                || (string.Equals(room.HostParticipantId, caller.ParticipantId, StringComparison.Ordinal) && MatchesOwnerScope(room.HostOwnerScope, caller.OwnerScope))
+                || (string.Equals(room.CreatorParticipantId, caller.ParticipantId, StringComparison.Ordinal) && MatchesOwnerScope(room.CreatorOwnerScope, caller.OwnerScope))
                 || room.Participants.Count == 0;
 
             if (!allowed && !isGuestSession)
@@ -647,6 +686,7 @@ public static class StreamFlixWatchPartyService
 
         lock (room.SyncRoot)
         {
+            ResolveScopedParticipantIdNoLock(room, actor);
             PruneStaleParticipantsNoLock(room, now);
             UpsertParticipantNoLock(room, actor, now);
             room.EmptySinceUtc = null;
@@ -655,12 +695,13 @@ public static class StreamFlixWatchPartyService
             if (string.IsNullOrEmpty(room.HostParticipantId) || !room.Participants.ContainsKey(room.HostParticipantId))
             {
                 room.HostParticipantId = actor.ParticipantId;
+                room.HostOwnerScope = actor.OwnerScope ?? string.Empty;
                 room.HostProfileId = cleanActorProfile;
                 room.HostName = CleanShortText(actor.DisplayName, 32);
             }
 
-            var isHost = string.Equals(room.HostParticipantId, actor.ParticipantId, StringComparison.Ordinal)
-                || (!string.IsNullOrEmpty(cleanActorProfile) && string.Equals(room.HostProfileId, cleanActorProfile, StringComparison.OrdinalIgnoreCase));
+            var isHost = (string.Equals(room.HostParticipantId, actor.ParticipantId, StringComparison.Ordinal) && MatchesOwnerScope(room.HostOwnerScope, actor.OwnerScope))
+                || (!actor.IsGuestSession && !string.IsNullOrEmpty(cleanActorProfile) && string.Equals(room.HostProfileId, cleanActorProfile, StringComparison.OrdinalIgnoreCase));
 
             if (action == "heartbeat")
             {
@@ -845,6 +886,7 @@ public static class StreamFlixWatchPartyService
             var membershipChanged = PruneStaleParticipantsNoLock(room, now);
             if (callerParticipant != null && !string.IsNullOrEmpty(callerParticipant.ParticipantId))
             {
+                ResolveScopedParticipantIdNoLock(room, callerParticipant);
                 if (room.Participants.TryGetValue(callerParticipant.ParticipantId, out var existing))
                 {
                     existing.LastSeenUtc = now;
@@ -895,7 +937,10 @@ public static class StreamFlixWatchPartyService
         }
         catch (OperationCanceledException)
         {
-            // Normal client abort or navigation; return latest snapshot below if room still exists
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return null;
+            }
         }
 
         if (!Rooms.TryGetValue(code, out var afterRoom))
@@ -947,7 +992,7 @@ public static class StreamFlixWatchPartyService
         }
     }
 
-    private static void RemoveParticipantFromOtherRooms(string participantId, string? exceptRoomId, DateTimeOffset now)
+    private static void RemoveParticipantFromOtherRooms(string participantId, string? ownerScope, string? exceptRoomId, DateTimeOffset now)
     {
         if (string.IsNullOrEmpty(participantId))
         {
@@ -964,7 +1009,10 @@ public static class StreamFlixWatchPartyService
             var other = kvp.Value;
             lock (other.SyncRoot)
             {
-                if (!other.Participants.Remove(participantId))
+                var effId = ResolveEffectiveExistingParticipantIdNoLock(other, participantId, ownerScope);
+                if (!other.Participants.TryGetValue(effId, out var existing)
+                    || !MatchesOwnerScope(existing.OwnerScope, ownerScope)
+                    || !other.Participants.Remove(effId))
                 {
                     continue;
                 }
@@ -1028,6 +1076,7 @@ public static class StreamFlixWatchPartyService
         if (!string.IsNullOrEmpty(room.HostParticipantId) && room.Participants.TryGetValue(room.HostParticipantId, out var currentHost))
         {
             room.HostName = currentHost.DisplayName;
+            room.HostOwnerScope = currentHost.OwnerScope;
             if (!string.IsNullOrEmpty(currentHost.ProfileId))
             {
                 room.HostProfileId = currentHost.ProfileId;
@@ -1043,9 +1092,51 @@ public static class StreamFlixWatchPartyService
         if (nextHost != null)
         {
             room.HostParticipantId = nextHost.ParticipantId;
+            room.HostOwnerScope = nextHost.OwnerScope;
             room.HostProfileId = nextHost.ProfileId ?? string.Empty;
             room.HostName = nextHost.DisplayName;
         }
+    }
+
+    private static bool MatchesOwnerScope(string? expectedScope, string? candidateScope)
+    {
+        if (string.IsNullOrEmpty(expectedScope))
+        {
+            return true;
+        }
+
+        return !string.IsNullOrEmpty(candidateScope)
+            && string.Equals(expectedScope, candidateScope, StringComparison.Ordinal);
+    }
+
+    private static string DeriveScopedParticipantId(string rawParticipantId, string ownerScope)
+    {
+        var hash = SHA256.HashData(Encoding.UTF8.GetBytes(rawParticipantId + "|" + ownerScope));
+        return "wp-" + Convert.ToHexString(hash, 0, 6).ToLowerInvariant();
+    }
+
+    private static string ResolveEffectiveExistingParticipantIdNoLock(WatchPartyRoom room, string participantId, string? ownerScope)
+    {
+        if (string.IsNullOrEmpty(participantId) || string.IsNullOrEmpty(ownerScope))
+        {
+            return participantId;
+        }
+
+        var collides = (room.Participants.TryGetValue(participantId, out var existing) && !MatchesOwnerScope(existing.OwnerScope, ownerScope))
+            || (string.Equals(room.HostParticipantId, participantId, StringComparison.Ordinal) && !MatchesOwnerScope(room.HostOwnerScope, ownerScope))
+            || (string.Equals(room.CreatorParticipantId, participantId, StringComparison.Ordinal) && !MatchesOwnerScope(room.CreatorOwnerScope, ownerScope));
+
+        return collides ? DeriveScopedParticipantId(participantId, ownerScope) : participantId;
+    }
+
+    private static void ResolveScopedParticipantIdNoLock(WatchPartyRoom room, ParticipantUpdateInput input)
+    {
+        if (string.IsNullOrEmpty(input.ParticipantId) || string.IsNullOrEmpty(input.OwnerScope))
+        {
+            return;
+        }
+
+        input.ParticipantId = ResolveEffectiveExistingParticipantIdNoLock(room, input.ParticipantId, input.OwnerScope);
     }
 
     private static bool IsRoomExpiredNoLock(WatchPartyRoom room, DateTimeOffset now)
@@ -1075,6 +1166,12 @@ public static class StreamFlixWatchPartyService
             room.Participants[input.ParticipantId] = part;
         }
 
+        if (!string.IsNullOrEmpty(input.OwnerScope))
+        {
+            part.OwnerScope = input.OwnerScope;
+        }
+
+        part.IsGuestSession = input.IsGuestSession;
         part.JellyfinUserId = input.JellyfinUserId ?? string.Empty;
         part.ProfileId = CleanShortText(input.ProfileId, 48);
         var name = CleanShortText(input.DisplayName, 32);

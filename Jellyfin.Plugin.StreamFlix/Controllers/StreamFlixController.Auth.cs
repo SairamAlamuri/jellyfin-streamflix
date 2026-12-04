@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
@@ -38,101 +38,468 @@ namespace Jellyfin.Plugin.StreamFlix.Controllers;
 // Google OAuth 2.0, Standard/Admin Jellyfin Login & Custom OpenID Connect (OIDC)
 public partial class StreamFlixController
 {
+    [HttpGet("BootGuard")]
+    [AllowAnonymous]
+    public ContentResult GetBootGuardScript()
+    {
+        Response.Headers["Cache-Control"] = "no-cache";
+        Response.Headers["X-Content-Type-Options"] = "nosniff";
+        var ver = Plugin.VersionString;
+        var js = BuildBootGuardJavaScript(ver);
+        return Content(js, "application/javascript; charset=utf-8");
+    }
+
+    [HttpPost("Auth/AdminRecoveryLogin")]
+    [AllowAnonymous]
+    [Produces(MediaTypeNames.Application.Json)]
+    public async Task<ActionResult<object>> AdminRecoveryLogin([FromBody] PasswordLoginRequest? request)
+    {
+        SetNoStoreSecurityHeaders();
+        var config = Config;
+        var lockKey = "admin_recovery|" + StreamFlixSessionService.GetRateLimitClientKey(HttpContext);
+        if (StreamFlixSessionService.IsLoginLockedOut(lockKey, out var retryAfter))
+        {
+            var secs = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
+            Response.Headers["Retry-After"] = secs.ToString(CultureInfo.InvariantCulture);
+            return StatusCode(429, new
+            {
+                verified = false,
+                code = "login_locked",
+                errorCode = StreamFlixErrorCodes.LoginRateLimited,
+                retryAfterSeconds = secs,
+                message = $"Too many failed recovery sign-in attempts. Please wait {secs} seconds.",
+            });
+        }
+
+        var username = (request?.Username ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(username) || string.IsNullOrEmpty(request?.Password))
+        {
+            return BadRequest(new
+            {
+                verified = false,
+                code = "invalid_credentials",
+                errorCode = StreamFlixErrorCodes.InvalidCredentials,
+                message = "Enter a Jellyfin Administrator username and password.",
+            });
+        }
+
+        if (username.Length > 128 || request.Password.Length > 512)
+        {
+            return BadRequest(new
+            {
+                verified = false,
+                code = "invalid_credentials",
+                errorCode = StreamFlixErrorCodes.InvalidCredentials,
+                message = "Username or password exceeds maximum allowed length.",
+            });
+        }
+
+        var targetLockKey = "adm_recovery_target|" + username.ToLowerInvariant();
+        if (StreamFlixSessionService.IsLoginLockedOut(targetLockKey, out var targetRetryAfter))
+        {
+            var secs = Math.Max(1, (int)Math.Ceiling(targetRetryAfter.TotalSeconds));
+            Response.Headers["Retry-After"] = secs.ToString(CultureInfo.InvariantCulture);
+            return StatusCode(429, new
+            {
+                verified = false,
+                code = "login_locked",
+                errorCode = StreamFlixErrorCodes.LoginRateLimited,
+                retryAfterSeconds = secs,
+                message = $"Too many failed recovery sign-in attempts. Please wait {secs} seconds.",
+            });
+        }
+
+        var remoteIp = StreamFlixSessionService.GetTrustedClientIp(HttpContext, config.TreatTailscaleAsLocalLan);
+        var user = await StreamFlixStartupTask.AuthenticateUserCompatAsync(
+            _userManager,
+            username,
+            request.Password,
+            remoteIp,
+            _logger).ConfigureAwait(false);
+
+        if (user == null)
+        {
+            StreamFlixSessionService.RegisterLoginFailure(lockKey);
+            StreamFlixSessionService.RegisterLoginFailure(targetLockKey);
+            LogFail2BanAuthDenied(username, config);
+            return StatusCode(401, new
+            {
+                verified = false,
+                code = "invalid_credentials",
+                errorCode = StreamFlixErrorCodes.InvalidCredentials,
+                message = "Invalid Jellyfin username or password.",
+            });
+        }
+
+        // Dead-man's recovery strictly permits Jellyfin Administrator accounts ONLY — never regular household/viewer accounts
+        if (StreamFlixStartupTask.IsUserDisabledCompat(user) || !StreamFlixStartupTask.IsUserAdminCompat(user))
+        {
+            StreamFlixSessionService.RegisterLoginFailure(lockKey);
+            StreamFlixSessionService.RegisterLoginFailure(targetLockKey);
+            LogFail2BanAuthDenied(user.Username ?? username, config);
+            _logger.LogWarning("StreamFlix: denied Emergency Admin Recovery sign-in for non-administrator user '{Username}'.", user.Username);
+            return StatusCode(403, new
+            {
+                verified = false,
+                code = "admin_only",
+                errorCode = StreamFlixErrorCodes.AdminRequired,
+                message = "Emergency Recovery Sign-In is restricted strictly to Jellyfin Administrator accounts.",
+            });
+        }
+
+        StreamFlixSessionService.ResetLoginFailures(lockKey);
+        StreamFlixSessionService.ResetLoginFailures(targetLockKey);
+        var session = StreamFlixSessionService.IssueJellyfinSession(
+            config,
+            StreamFlixSessionService.AuthKindJellyfinAdmin,
+            user.Id.ToString("N"),
+            user.Username ?? "Administrator",
+            out var sessionToken);
+
+        var adminAuth = await TryMintAdminJellyfinAuthAsync(user, request, remoteIp).ConfigureAwait(false);
+        if (adminAuth == null || string.IsNullOrWhiteSpace(adminAuth.AccessToken))
+        {
+            return StatusCode(500, new
+            {
+                verified = false,
+                code = "admin_token_failed",
+                errorCode = StreamFlixErrorCodes.InternalServerError,
+                message = "Verified Administrator password, but could not mint a Jellyfin session token.",
+            });
+        }
+
+        _logger.LogInformation("StreamFlix: Administrator '{Username}' authenticated via Emergency Recovery Sign-In.", user.Username);
+        return Ok(new
+        {
+            verified = true,
+            isAdmin = true,
+            authKind = session.AuthKind,
+            userId = user.Id.ToString("N"),
+            username = user.Username,
+            sessionToken,
+            expiresAt = session.ExpiresAt,
+            jellyfinAccessToken = adminAuth.AccessToken,
+            serverId = _appHost.SystemId,
+            serverName = _appHost.FriendlyName,
+            user = adminAuth.User,
+        });
+    }
+
+    private static string BuildBootGuardJavaScript(string version)
+    {
+        var safeVer = (version ?? "1.0.0").Replace("'", string.Empty, StringComparison.Ordinal);
+        return $@"(function(){{
+  'use strict';
+  var VER = '{safeVer}';
+  function detectBase(){{
+    try {{
+      var c = document.getElementById('sf-boot-curtain');
+      var attr = c && c.getAttribute('data-sf-base');
+      if (attr) return attr.replace(/\/+$/, '');
+      var p = String((window.location && window.location.pathname) || '');
+      var idx = p.toLowerCase().indexOf('/web/');
+      if (idx === -1 && /\/web$/i.test(p)) idx = p.length - 4;
+      if (idx > 0) return p.slice(0, idx).replace(/\/+$/, '');
+    }} catch(e){{}}
+    return '';
+  }}
+  function isAdminHash(){{
+    var h = String((window.location && window.location.hash) || '').toLowerCase();
+    return h.indexOf('dashboard') !== -1 || h.indexOf('configurationpage') !== -1;
+  }}
+  function unlockAdminRecoveryDom(){{
+    try {{
+      if (document.documentElement) document.documentElement.setAttribute('data-sf-admin-recovery', '1');
+      var c = document.getElementById('sf-boot-curtain');
+      if (c && c.parentNode) c.parentNode.removeChild(c);
+    }} catch(e){{}}
+  }}
+  var explicitRecovery = false;
+  try {{
+    var qs = String((window.location && window.location.search) || '') + '&' + String((window.location && window.location.hash) || '');
+    explicitRecovery = /[?&#]sf_admin_recovery=1(?:[&#]|$)/i.test(qs);
+    if (sessionStorage.getItem('sf_admin_recovery_unlocked') === '1' && (isAdminHash() || explicitRecovery)) {{
+      unlockAdminRecoveryDom();
+      return;
+    }}
+  }} catch(e){{}}
+
+  function mountAdminDeadmanDialog(reasonCode){{
+    if (!explicitRecovery && window.__STREAMFLIX_BOOTSTRAPPED__) return;
+    var c = document.getElementById('sf-boot-curtain');
+    if (!c && document.body) {{
+      c = document.createElement('div');
+      c.id = 'sf-boot-curtain';
+      document.body.appendChild(c);
+    }}
+    if (!c || c.getAttribute('data-sf-deadman-mounted') === '1') return;
+    c.setAttribute('data-sf-deadman-mounted', '1');
+    c.style.pointerEvents = 'auto';
+    c.style.opacity = '1';
+    var base = detectBase();
+    var code = reasonCode || 'SF-BOOT-001';
+    var docsHref = 'https://github.com/streamflix-dev/jellyfin-streamflix/wiki/Error-Codes#' + String(code).toLowerCase();
+    c.innerHTML = ''
+      + '<div style=""width:100%;max-width:440px;margin:20px;background:#14151b;border:1px solid rgba(255,255,255,.15);border-radius:16px;padding:24px 26px;box-shadow:0 24px 64px rgba(0,0,0,.78);color:#f5f5f7;box-sizing:border-box;"">'
+      + '  <div style=""display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;"">'
+      + '    <span style=""background:#E50914;color:#fff;font-weight:900;font-size:12px;letter-spacing:1.8px;padding:4px 9px;border-radius:6px;"">STREAMFLIX</span>'
+      + '    <a href=""' + docsHref + '"" target=""_blank"" rel=""noopener noreferrer"" style=""font-family:monospace;font-size:12px;background:rgba(229,9,20,.18);color:#fca5a5;border:1px solid rgba(229,9,20,.4);padding:2px 8px;border-radius:999px;text-decoration:none;"" title=""View error code on GitHub"">' + code + ' &#8599;</a>'
+      + '  </div>'
+      + '  <h2 style=""margin:0 0 8px;font-size:19px;font-weight:800;"">StreamFlix Recovery &amp; Boot Watchdog</h2>'
+      + '  <p style=""margin:0 0 14px;font-size:13px;line-height:1.5;color:rgba(245,245,247,.74);"">'
+      + (explicitRecovery
+          ? 'Authenticate with a Jellyfin <strong>Administrator</strong> account to jump directly into Server Dashboard &amp; StreamFlix System Diagnostics.'
+          : 'StreamFlix ClientScript did not finish initializing within 3.5s. Try <strong>Reload StreamFlix</strong> first, check the GitHub guide, or sign in as a Jellyfin <strong>Administrator</strong>.')
+      + '  </p>'
+      + '  <div style=""display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px;"">'
+      + '    <button id=""sf-dm-reload"" type=""button"" style=""flex:1;min-width:140px;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.24);color:#fff;font-weight:700;font-size:13px;padding:9px 12px;border-radius:9px;cursor:pointer;"">↻ Reload StreamFlix</button>'
+      + '    <a href=""' + docsHref + '"" target=""_blank"" rel=""noopener noreferrer"" style=""display:inline-flex;align-items:center;justify-content:center;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.18);color:#fff;font-weight:600;font-size:12.5px;padding:9px 12px;border-radius:9px;text-decoration:none;"">Error Guide &#8599;</a>'
+      + '  </div>'
+      + '  <form id=""sf-deadman-form"" style=""display:flex;flex-direction:column;gap:10px;border-top:1px solid rgba(255,255,255,.1);padding-top:12px;"">'
+      + '    <input id=""sf-dm-user"" type=""text"" autocomplete=""username"" placeholder=""Jellyfin Admin Username"" required style=""background:rgba(0,0,0,.42);border:1px solid rgba(255,255,255,.18);color:#fff;border-radius:9px;padding:10px 12px;font-size:14px;"" />'
+      + '    <input id=""sf-dm-pass"" type=""password"" autocomplete=""current-password"" placeholder=""Administrator Password"" required style=""background:rgba(0,0,0,.42);border:1px solid rgba(255,255,255,.18);color:#fff;border-radius:9px;padding:10px 12px;font-size:14px;"" />'
+      + '    <div id=""sf-dm-msg"" role=""alert"" style=""min-height:18px;font-size:12.5px;color:#fca5a5;""></div>'
+      + '    <div style=""display:flex;gap:8px;flex-wrap:wrap;margin-top:2px;"">'
+      + '      <button id=""sf-dm-submit"" type=""submit"" style=""flex:1;min-width:150px;background:#E50914;border:none;color:#fff;font-weight:700;font-size:13.5px;padding:10px 14px;border-radius:9px;cursor:pointer;"">Admin Sign-In → Dashboard</button>'
+      + '      <button id=""sf-dm-copy"" type=""button"" style=""background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:#fff;font-weight:600;font-size:12.5px;padding:10px 12px;border-radius:9px;cursor:pointer;"">Copy Report</button>'
+      + '    </div>'
+      + '  </form>'
+      + '</div>';
+
+    var form = document.getElementById('sf-deadman-form');
+    var msgEl = document.getElementById('sf-dm-msg');
+    var submitBtn = document.getElementById('sf-dm-submit');
+    var copyBtn = document.getElementById('sf-dm-copy');
+    var reloadBtn = document.getElementById('sf-dm-reload');
+    if (reloadBtn) {{
+      reloadBtn.addEventListener('click', function(){{
+        reloadBtn.disabled = true;
+        reloadBtn.textContent = 'Reloading…';
+        var finishReload = function(){{
+          var sep = window.location.search ? '&' : '?';
+          window.location.replace(window.location.pathname + window.location.search + sep + 'sf_retry=' + Date.now() + (window.location.hash || ''));
+        }};
+        try {{
+          if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {{
+            navigator.serviceWorker.getRegistrations().then(function(regs){{
+              return Promise.all((regs || []).map(function(r){{ return r.update().catch(function(){{}}); }}));
+            }}).then(finishReload, finishReload);
+            return;
+          }}
+        }} catch(eSw){{}}
+        finishReload();
+      }});
+    }}
+    if (copyBtn) {{
+      copyBtn.addEventListener('click', function(){{
+        var report = [
+          'StreamFlix Diagnostic Report',
+          'Error Code: ' + code,
+          'Reference Guide: ' + docsHref,
+          'Version: ' + VER,
+          'Subpath Prefix: ' + (base || '(root)'),
+          'Route: ' + String((window.location && window.location.pathname) || '') + String((window.location && window.location.hash) || ''),
+          'Bootstrapped: ' + String(Boolean(window.__STREAMFLIX_BOOTSTRAPPED__)),
+          'Timestamp: ' + new Date().toISOString()
+        ].join('\n');
+        if (navigator.clipboard && navigator.clipboard.writeText) {{
+          navigator.clipboard.writeText(report).then(function(){{ copyBtn.textContent = 'Copied!'; setTimeout(function(){{ copyBtn.textContent = 'Copy Report'; }}, 1600); }});
+        }}
+      }});
+    }}
+    if (form) {{
+      form.addEventListener('submit', function(ev){{
+        ev.preventDefault();
+        var u = (document.getElementById('sf-dm-user').value || '').trim();
+        var pw = document.getElementById('sf-dm-pass').value || '';
+        if (!u || !pw) return;
+        submitBtn.disabled = true;
+        submitBtn.textContent = 'Verifying Admin…';
+        msgEl.textContent = '';
+        fetch(base + '/StreamFlix/Auth/AdminRecoveryLogin', {{
+          method: 'POST',
+          headers: {{ 'Content-Type': 'application/json', 'Accept': 'application/json' }},
+          body: JSON.stringify({{ username: u, password: pw, appName: 'StreamFlix Recovery', appVersion: VER, deviceName: 'Admin Browser' }})
+        }}).then(function(r){{ return r.json().then(function(d){{ return {{ ok: r.ok, status: r.status, data: d }}; }}); }})
+        .then(function(res){{
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Admin Sign-In → Dashboard';
+          var d = res.data || {{}};
+          if (!res.ok || !d.verified || !d.jellyfinAccessToken) {{
+            var ec = d.errorCode ? (' (' + d.errorCode + ')') : '';
+            msgEl.textContent = (d.message || 'Administrator verification failed.') + ec;
+            return;
+          }}
+          try {{
+            var srvAddr = window.location.origin + base;
+            var creds = {{ Servers: [{{ Id: d.serverId, Name: d.serverName || 'Jellyfin', ManualAddress: srvAddr, LocalAddress: srvAddr, UserId: d.userId, AccessToken: d.jellyfinAccessToken, DateLastAccessed: Date.now() }}] }};
+            localStorage.setItem('jellyfin_credentials', JSON.stringify(creds));
+            localStorage.setItem('streamflix_admin_auth_v1', JSON.stringify({{ userId: d.userId, userName: d.username, accessToken: d.jellyfinAccessToken, serverId: d.serverId, user: d.user || {{ Id: d.userId, Name: d.username, Policy: {{ IsAdministrator: true }} }} }}));
+            localStorage.setItem('streamflix_session_v7', JSON.stringify({{ token: d.sessionToken, authKind: d.authKind || 'jellyfin_admin', username: d.username, userId: d.userId, name: d.username, isAdmin: true, expiresAt: d.expiresAt }}));
+            sessionStorage.setItem('sf_admin_recovery_unlocked', '1');
+          }} catch(eSt){{}}
+          unlockAdminRecoveryDom();
+          var cleanUrl = window.location.pathname + '#/configurationpage?name=StreamFlix&tab=system';
+          window.location.replace(cleanUrl);
+        }}).catch(function(){{
+          submitBtn.disabled = false;
+          submitBtn.textContent = 'Admin Sign-In → Dashboard';
+          msgEl.textContent = 'Could not reach /StreamFlix/Auth/AdminRecoveryLogin (SF-SRV-750). Check reverse-proxy subpath rules.';
+        }});
+      }});
+    }}
+  }}
+
+  if (explicitRecovery) {{
+    if (document.readyState === 'loading') {{
+      document.addEventListener('DOMContentLoaded', function(){{ mountAdminDeadmanDialog('SF-BOOT-001'); }});
+    }} else {{
+      mountAdminDeadmanDialog('SF-BOOT-001');
+    }}
+  }} else {{
+    setTimeout(function(){{
+      if (!window.__STREAMFLIX_BOOTSTRAPPED__) {{
+        mountAdminDeadmanDialog('SF-BOOT-001');
+      }}
+    }}, 3500);
+  }}
+}})();";
+    }
+
     [HttpPost("VerifyGoogle")]
     [AllowAnonymous]
     [Produces(MediaTypeNames.Application.Json)]
     public async Task<ActionResult<object>> VerifyGoogle([FromBody] VerifyGoogleRequest? request)
     {
         SetNoStoreSecurityHeaders();
+        var rateKey = "verify_google|" + StreamFlixSessionService.GetRateLimitClientKey(HttpContext);
+        if (!StreamFlixSessionService.TryConsumeRateWindow(rateKey, 20, TimeSpan.FromMinutes(5), out var retryAfter))
+        {
+            var secs = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
+            Response.Headers["Retry-After"] = secs.ToString(CultureInfo.InvariantCulture);
+            return StatusCode(429, new
+            {
+                verified = false,
+                code = "login_locked",
+                errorCode = StreamFlixErrorCodes.LoginRateLimited,
+                retryAfterSeconds = secs,
+                message = $"Too many Google sign-in attempts. Please wait {secs} seconds.",
+            });
+        }
+
         if (string.IsNullOrWhiteSpace(request?.AccessToken))
         {
-            return BadRequest(new { verified = false, message = "Missing Google OAuth access token." });
+            return BadRequest(new { verified = false, errorCode = StreamFlixErrorCodes.GoogleTokenUnverified, message = "Missing Google OAuth access token." });
         }
 
         var config = Config;
         if (!config.EnableGoogleSignIn)
         {
-            return StatusCode(403, new { verified = false, code = "google_disabled", message = "Google Sign-In is currently disabled in StreamFlix settings." });
+            return StatusCode(403, new { verified = false, code = "google_disabled", errorCode = StreamFlixErrorCodes.GoogleSignInDisabled, message = "Google Sign-In is currently disabled in StreamFlix settings." });
         }
 
         var configuredClientId = (config.GoogleClientId ?? string.Empty).Trim();
         if (string.IsNullOrEmpty(configuredClientId))
         {
-            return StatusCode(403, new { verified = false, code = "google_not_configured", message = "Google OAuth Client ID is not configured on this server yet." });
+            return StatusCode(403, new { verified = false, code = "google_not_configured", errorCode = StreamFlixErrorCodes.GoogleSignInDisabled, message = "Google OAuth Client ID is not configured on this server yet." });
         }
 
         var accessToken = request!.AccessToken!.Trim();
+        if (accessToken.Length > 4096 || accessToken.Any(char.IsControl))
+        {
+            return BadRequest(new { verified = false, errorCode = StreamFlixErrorCodes.GoogleTokenUnverified, message = "Invalid Google OAuth token format." });
+        }
 
         try
         {
+            using var googleCts = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted);
+            googleCts.CancelAfter(TimeSpan.FromSeconds(8));
+
             // 1. Make sure the token was minted for *this* server's OAuth client (prevents token substitution
             //    from other Google apps the user has signed into).
-            using (var infoResp = await HttpClient.GetAsync("https://oauth2.googleapis.com/tokeninfo?access_token=" + Uri.EscapeDataString(accessToken)).ConfigureAwait(false))
+            using (var infoResp = await HttpClient.GetAsync(
+                "https://oauth2.googleapis.com/tokeninfo?access_token=" + Uri.EscapeDataString(accessToken),
+                googleCts.Token).ConfigureAwait(false))
             {
-            if (!infoResp.IsSuccessStatusCode)
-            {
-                LogFail2BanAuthDenied("google-oauth-token", config);
-                return StatusCode(401, new { verified = false, message = "Google rejected this sign-in. Please try again." });
+                if (!infoResp.IsSuccessStatusCode)
+                {
+                    LogFail2BanAuthDenied("google-oauth", config);
+                    return StatusCode(401, new { verified = false, errorCode = StreamFlixErrorCodes.GoogleTokenUnverified, message = "Google rejected this sign-in. Please try again." });
+                }
+
+                using var infoDoc = JsonDocument.Parse(await infoResp.Content.ReadAsStringAsync(googleCts.Token).ConfigureAwait(false));
+                var infoRoot = infoDoc.RootElement;
+                var aud = infoRoot.TryGetProperty("aud", out var audProp) ? audProp.GetString() : null;
+                var azp = infoRoot.TryGetProperty("azp", out var azpProp) ? azpProp.GetString() : null;
+                var issuedTo = infoRoot.TryGetProperty("issued_to", out var itProp) ? itProp.GetString() : null;
+                var audience = infoRoot.TryGetProperty("audience", out var auProp) ? auProp.GetString() : null;
+                if (!string.Equals(aud, configuredClientId, StringComparison.Ordinal)
+                    && !string.Equals(azp, configuredClientId, StringComparison.Ordinal)
+                    && !string.Equals(issuedTo, configuredClientId, StringComparison.Ordinal)
+                    && !string.Equals(audience, configuredClientId, StringComparison.Ordinal))
+                {
+                    LogFail2BanAuthDenied("google-oauth-audience", config);
+                    return StatusCode(401, new { verified = false, errorCode = StreamFlixErrorCodes.GoogleTokenUnverified, message = "This Google token was issued for a different app." });
+                }
             }
 
-            using var infoDoc = JsonDocument.Parse(await infoResp.Content.ReadAsStringAsync().ConfigureAwait(false));
-            var infoRoot = infoDoc.RootElement;
-            var aud = infoRoot.TryGetProperty("aud", out var audProp) ? audProp.GetString() : null;
-            var azp = infoRoot.TryGetProperty("azp", out var azpProp) ? azpProp.GetString() : null;
-            var issuedTo = infoRoot.TryGetProperty("issued_to", out var itProp) ? itProp.GetString() : null;
-            var audience = infoRoot.TryGetProperty("audience", out var auProp) ? auProp.GetString() : null;
-            if (!string.Equals(aud, configuredClientId, StringComparison.Ordinal)
-                && !string.Equals(azp, configuredClientId, StringComparison.Ordinal)
-                && !string.Equals(issuedTo, configuredClientId, StringComparison.Ordinal)
-                && !string.Equals(audience, configuredClientId, StringComparison.Ordinal))
+            // 2. Fetch the verified identity.
+            using var req = new HttpRequestMessage(HttpMethod.Get, "https://www.googleapis.com/oauth2/v3/userinfo");
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+            using var resp = await HttpClient.SendAsync(req, googleCts.Token).ConfigureAwait(false);
+
+            if (!resp.IsSuccessStatusCode)
             {
-                LogFail2BanAuthDenied("google-oauth-audience-mismatch", config);
-                return StatusCode(401, new { verified = false, message = "This Google token was issued for a different app." });
+                LogFail2BanAuthDenied("google-oauth", config);
+                return StatusCode(401, new { verified = false, errorCode = StreamFlixErrorCodes.GoogleTokenUnverified, message = $"Google UserInfo endpoint returned HTTP {(int)resp.StatusCode}." });
             }
-        }
 
-        // 2. Fetch the verified identity.
-        using var req = new HttpRequestMessage(HttpMethod.Get, "https://www.googleapis.com/oauth2/v3/userinfo");
-        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
-        using var resp = await HttpClient.SendAsync(req).ConfigureAwait(false);
+            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(googleCts.Token).ConfigureAwait(false));
+            var root = doc.RootElement;
+            var email = root.TryGetProperty("email", out var emailProp) ? (emailProp.GetString() ?? string.Empty).Trim().ToLowerInvariant() : string.Empty;
+            var name = root.TryGetProperty("name", out var nameProp) ? (nameProp.GetString() ?? string.Empty) : email;
+            var picture = root.TryGetProperty("picture", out var picProp) ? (picProp.GetString() ?? string.Empty) : string.Empty;
+            var emailVerified = root.TryGetProperty("email_verified", out var evProp)
+                && (evProp.ValueKind == JsonValueKind.True
+                    || (evProp.ValueKind == JsonValueKind.String && string.Equals(evProp.GetString(), "true", StringComparison.OrdinalIgnoreCase)));
 
-        if (!resp.IsSuccessStatusCode)
-        {
-            LogFail2BanAuthDenied("google-oauth-userinfo", config);
-            return StatusCode(401, new { verified = false, message = $"Google UserInfo endpoint returned HTTP {(int)resp.StatusCode}." });
-        }
+            if (string.IsNullOrEmpty(email) || !emailVerified)
+            {
+                LogFail2BanAuthDenied(string.IsNullOrEmpty(email) ? "google-unverified" : email, config);
+                return StatusCode(401, new { verified = false, errorCode = StreamFlixErrorCodes.GoogleTokenUnverified, message = "Your Google account needs a verified email address." });
+            }
 
-        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync().ConfigureAwait(false));
-        var root = doc.RootElement;
-        var email = root.TryGetProperty("email", out var emailProp) ? (emailProp.GetString() ?? string.Empty).Trim().ToLowerInvariant() : string.Empty;
-        var name = root.TryGetProperty("name", out var nameProp) ? (nameProp.GetString() ?? string.Empty) : email;
-        var picture = root.TryGetProperty("picture", out var picProp) ? (picProp.GetString() ?? string.Empty) : string.Empty;
-        var emailVerified = root.TryGetProperty("email_verified", out var evProp)
-            && (evProp.ValueKind == JsonValueKind.True
-                || (evProp.ValueKind == JsonValueKind.String && string.Equals(evProp.GetString(), "true", StringComparison.OrdinalIgnoreCase)));
+            // 3. Synchronized first-run claim: on a brand-new install (no approved accounts and never claimed),
+            //    only a local LAN / initial setup caller can claim the first Google account cleanly without race conditions.
+            var callerIsLocalLan = StreamFlixSessionService.IsLocalLanRequest(HttpContext, config.TreatTailscaleAsLocalLan);
+            await SyncLock.WaitAsync(HttpContext.RequestAborted).ConfigureAwait(false);
+            try
+            {
+                var nobodyApproved = (config.ApprovedGoogleAccounts == null || config.ApprovedGoogleAccounts.Count == 0)
+                    && !(config.Profiles ?? new()).Any(p => !string.IsNullOrWhiteSpace(p.GoogleAccountEmail))
+                    && !config.FirstGoogleAccountClaimed
+                    && (callerIsLocalLan || !config.SetupWizardCompleted);
+                if (nobodyApproved)
+                {
+                    config.ApprovedGoogleAccounts = new List<string> { email };
+                    config.FirstGoogleAccountClaimed = true;
+                    Plugin.Instance?.SaveConfiguration();
+                    _logger.LogInformation("StreamFlix: first sign-in claimed by {Email}; added to Approved Google Accounts.", email);
+                }
+                else if (!config.FirstGoogleAccountClaimed && StreamFlixSessionService.IsEmailApproved(config, email))
+                {
+                    config.FirstGoogleAccountClaimed = true;
+                    Plugin.Instance?.SaveConfiguration();
+                }
+            }
+            finally
+            {
+                SyncLock.Release();
+            }
 
-        if (string.IsNullOrEmpty(email) || !emailVerified)
-        {
-            LogFail2BanAuthDenied(string.IsNullOrEmpty(email) ? "google-unverified-email" : email, config);
-            return StatusCode(401, new { verified = false, message = "Your Google account needs a verified email address." });
-        }
-
-        // 3. First-run claim: on a brand-new install (no approved accounts and no Google account ever claimed),
-        //    the first verified Google account becomes approved. Once claimed, an emptied allowlist can't be claimed by a stranger.
-        var nobodyApproved = (config.ApprovedGoogleAccounts == null || config.ApprovedGoogleAccounts.Count == 0)
-            && !(config.Profiles ?? new()).Any(p => !string.IsNullOrWhiteSpace(p.GoogleAccountEmail))
-            && !config.FirstGoogleAccountClaimed;
-        if (nobodyApproved)
-        {
-            config.ApprovedGoogleAccounts = new List<string> { email };
-            config.FirstGoogleAccountClaimed = true;
-            Plugin.Instance?.SaveConfiguration();
-            _logger.LogInformation("StreamFlix: first sign-in claimed by {Email}; added to Approved Google Accounts.", email);
-        }
-
-        if (!StreamFlixSessionService.IsEmailApproved(config, email))
-        {
-            LogFail2BanAuthDenied(email, config);
+            if (!StreamFlixSessionService.IsEmailApproved(config, email))
+            {
+                LogFail2BanAuthDenied(email, config);
                 var unapprovedMsg = $"{email} isn't approved for this StreamFlix server. Ask the owner to add it in Dashboard → Plugins → StreamFlix.";
                 if (!string.IsNullOrWhiteSpace(request.DesktopRelayStateId))
                 {
@@ -143,15 +510,10 @@ public partial class StreamFlixController
                 {
                     verified = false,
                     unapproved = true,
+                    errorCode = StreamFlixErrorCodes.GoogleAccountNotApproved,
                     email,
                     message = unapprovedMsg,
                 });
-            }
-
-            if (!config.FirstGoogleAccountClaimed)
-            {
-                config.FirstGoogleAccountClaimed = true;
-                Plugin.Instance?.SaveConfiguration();
             }
 
             var session = StreamFlixSessionService.Issue(config, email, out var sessionToken);
@@ -206,6 +568,14 @@ public partial class StreamFlixController
             return StatusCode(403, new { code = "google_disabled", message = "Google Sign-In is not enabled on this server." });
         }
 
+        var rateKey = "desktop_google|" + StreamFlixSessionService.GetRateLimitClientKey(HttpContext);
+        if (!StreamFlixSessionService.TryConsumeRateWindow(rateKey, 20, TimeSpan.FromMinutes(5), out var retryAfter))
+        {
+            var secs = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
+            Response.Headers["Retry-After"] = secs.ToString(CultureInfo.InvariantCulture);
+            return StatusCode(429, new { code = "login_locked", retryAfterSeconds = secs, message = "Too many sign-in attempts. Please wait a moment." });
+        }
+
         var (stateId, pollSecret) = StreamFlixOidcService.CreateDesktopRelayFlow(request?.PendingProfileId, request?.LoginHint);
         return Ok(new
         {
@@ -220,11 +590,19 @@ public partial class StreamFlixController
     public ActionResult<object> GetDesktopRelayStatus([FromQuery] string? stateId = null)
     {
         SetNoStoreSecurityHeaders();
+        var rateKey = "desktop_status|" + StreamFlixSessionService.GetRateLimitClientKey(HttpContext);
+        if (!StreamFlixSessionService.TryConsumeRateWindow(rateKey, 240, TimeSpan.FromMinutes(5), out var retryAfter))
+        {
+            var secs = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
+            Response.Headers["Retry-After"] = secs.ToString(CultureInfo.InvariantCulture);
+            return StatusCode(429, new { status = "rate_limited", errorCode = StreamFlixErrorCodes.RateLimitedGeneric, retryAfterSeconds = secs });
+        }
+
         var statusEntry = StreamFlixOidcService.PeekDesktopRelayStatus(stateId);
         return Ok(new
         {
             status = statusEntry.Status,
-            who = statusEntry.Who,
+            who = StreamFlixSessionService.MaskEmail(statusEntry.Who),
             message = statusEntry.ErrorMessage,
         });
     }
@@ -236,7 +614,7 @@ public partial class StreamFlixController
         [FromQuery] string? stateId = null,
         [FromQuery] string? returnWebBase = null)
     {
-        SetNoStoreSecurityHeaders();
+        SetStrictAuthHtmlHeaders();
         var config = Config;
         var cleanKind = (kind ?? "google").Trim().ToLowerInvariant();
         var cleanState = (stateId ?? string.Empty).Trim().ToLowerInvariant();
@@ -278,12 +656,234 @@ public partial class StreamFlixController
             "text/html; charset=utf-8");
     }
 
+    [HttpPost("Auth/TvPair/Begin")]
+    [AllowAnonymous]
+    [Produces(MediaTypeNames.Application.Json)]
+    public ActionResult<object> BeginTvQrSignIn([FromBody] BeginTvPairRequest? request = null)
+    {
+        SetNoStoreSecurityHeaders();
+        var lockKey = "tvpair_begin|" + StreamFlixSessionService.GetRateLimitClientKey(HttpContext);
+        if (!StreamFlixSessionService.TryConsumeRateWindow(lockKey, 15, TimeSpan.FromMinutes(5), out var retryAfter))
+        {
+            var secs = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
+            Response.Headers["Retry-After"] = secs.ToString(CultureInfo.InvariantCulture);
+            return StatusCode(429, new { code = "login_locked", retryAfterSeconds = secs, message = "Too many QR pairing requests. Please wait a moment." });
+        }
+
+        var baseOriginAndPath = BuildExternalServerBaseUrl(request?.ClientOrigin);
+        var started = StreamFlixTvPairService.BeginPair(baseOriginAndPath);
+        return Ok(new
+        {
+            pairId = started.PairId,
+            code = started.Code,
+            pollSecret = started.PollSecret,
+            pairUrl = started.PairUrl,
+            qrSvg = started.QrSvg,
+            expiresAt = started.ExpiresAt,
+        });
+    }
+
+    [HttpPost("Auth/TvPair/Poll")]
+    [AllowAnonymous]
+    [Produces(MediaTypeNames.Application.Json)]
+    public ActionResult<object> PollTvQrSignIn([FromBody] PollTvPairRequest? request)
+    {
+        SetNoStoreSecurityHeaders();
+        var rateKey = "tvpair_poll|" + StreamFlixSessionService.GetRateLimitClientKey(HttpContext);
+        if (!StreamFlixSessionService.TryConsumeRateWindow(rateKey, 240, TimeSpan.FromMinutes(5), out var retryAfter))
+        {
+            var secs = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
+            Response.Headers["Retry-After"] = secs.ToString(CultureInfo.InvariantCulture);
+            return StatusCode(429, new { status = "rate_limited", verified = false, errorCode = StreamFlixErrorCodes.RateLimitedGeneric, retryAfterSeconds = secs });
+        }
+
+        if (request == null || string.IsNullOrWhiteSpace(request.PairId) || string.IsNullOrWhiteSpace(request.PollSecret))
+        {
+            return BadRequest(new { status = "invalid", verified = false, message = "Missing pairId or pollSecret." });
+        }
+
+        var poll = StreamFlixTvPairService.PollPair(request.PairId, request.PollSecret);
+        if (!string.Equals(poll.Status, "complete", StringComparison.Ordinal) || poll.Session == null)
+        {
+            return Ok(new { status = poll.Status, verified = false });
+        }
+
+        var validated = StreamFlixSessionService.Validate(Config, poll.Session.SessionToken);
+        if (validated == null)
+        {
+            return StatusCode(401, new { status = "expired", verified = false, message = "Approved session expired." });
+        }
+
+        return Ok(new
+        {
+            status = "complete",
+            verified = true,
+            authKind = poll.Session.AuthKind,
+            providerName = poll.Session.ProviderName,
+            email = poll.Session.Email,
+            username = poll.Session.Username,
+            userId = poll.Session.UserId,
+            name = poll.Session.Name,
+            picture = poll.Session.Picture,
+            isAdmin = poll.Session.IsAdmin,
+            sessionToken = poll.Session.SessionToken,
+            expiresAt = poll.Session.ExpiresAt,
+        });
+    }
+
+    [HttpPost("Auth/TvPair/Approve")]
+    [AllowAnonymous]
+    [Produces(MediaTypeNames.Application.Json)]
+    public async Task<ActionResult<object>> ApproveTvQrSignIn([FromBody] ApproveTvPairRequest? request)
+    {
+        SetNoStoreSecurityHeaders();
+        var config = Config;
+        var caller = await GetCallerAsync(config).ConfigureAwait(false);
+        if (IsGuestSession(caller))
+        {
+            return StatusCode(403, new { ok = false, code = "guest_pass_restricted", message = "Temporary Guest Passes cannot authorize new TV devices. Sign in with a household account instead." });
+        }
+
+        if (caller.JellyfinUser != null && IsJellyfinUserKidsProfile(config, caller.JellyfinUser.Id))
+        {
+            return StatusCode(403, new { ok = false, code = "kids_forbidden", message = "Exit Kids mode on this phone first before signing in a TV." });
+        }
+
+        var hasDirectJellyfinUser = caller.IsJellyfinAuthenticated
+            && caller.JellyfinUser != null
+            && CanDirectJellyfinUserApproveTvPair(
+                config,
+                caller.JellyfinUser.Id,
+                StreamFlixStartupTask.IsUserAdminCompat(caller.JellyfinUser),
+                StreamFlixStartupTask.IsUserDisabledCompat(caller.JellyfinUser),
+                StreamFlixStartupTask.HasRemoteAccessCompat(caller.JellyfinUser),
+                caller.IsLocalLan);
+        if (!HasHouseholdAccess(config, caller) || (caller.Session == null && !hasDirectJellyfinUser))
+        {
+            return StatusCode(401, new { ok = false, code = "auth_required", message = "Sign in with your household account on this phone first to unlock the TV." });
+        }
+
+        var cleanCode = StreamFlixTvPairService.NormalizePairCode(request?.Code);
+        if (cleanCode.Length != 6)
+        {
+            return BadRequest(new { ok = false, code = "invalid_code", message = "Enter a valid 6-character TV pairing code." });
+        }
+
+        var lockKey = "tvpair_approve|" + StreamFlixSessionService.GetRateLimitClientKey(HttpContext);
+        if (StreamFlixSessionService.IsLoginLockedOut(lockKey, out var retryAfter))
+        {
+            var secs = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
+            Response.Headers["Retry-After"] = secs.ToString(CultureInfo.InvariantCulture);
+            return StatusCode(429, new { ok = false, code = "login_locked", retryAfterSeconds = secs, message = "Too many attempts. Please wait and scan a fresh QR code." });
+        }
+
+        // Mint an independent household session token for the TV matching the approving phone's verified identity
+        StreamFlixSessionService.SessionInfo minted;
+        string tvSessionToken;
+        string resolvedEmail;
+        string resolvedUsername;
+        string resolvedUserId;
+        if (caller.Session != null)
+        {
+            var src = caller.Session;
+            var authKind = src.AuthKind ?? StreamFlixSessionService.AuthKindGoogle;
+            if (string.Equals(authKind, StreamFlixSessionService.AuthKindOidc, StringComparison.Ordinal))
+            {
+                minted = StreamFlixSessionService.IssueOidcSession(config, src.Email, src.Username ?? string.Empty, src.JellyfinUserId ?? src.Email ?? "oidc_tv", out tvSessionToken);
+            }
+            else if (string.Equals(authKind, StreamFlixSessionService.AuthKindJellyfin, StringComparison.Ordinal)
+                || string.Equals(authKind, StreamFlixSessionService.AuthKindJellyfinAdmin, StringComparison.Ordinal))
+            {
+                minted = StreamFlixSessionService.IssueJellyfinSession(config, authKind, src.JellyfinUserId ?? string.Empty, src.Username ?? "User", out tvSessionToken);
+            }
+            else
+            {
+                minted = StreamFlixSessionService.Issue(config, src.Email ?? string.Empty, out tvSessionToken);
+            }
+
+            resolvedEmail = src.Email ?? string.Empty;
+            resolvedUsername = src.Username ?? string.Empty;
+            resolvedUserId = src.JellyfinUserId ?? string.Empty;
+        }
+        else
+        {
+            var isDirectAdmin = StreamFlixStartupTask.IsUserAdminCompat(caller.JellyfinUser);
+            var jfKind = isDirectAdmin ? StreamFlixSessionService.AuthKindJellyfinAdmin : StreamFlixSessionService.AuthKindJellyfin;
+            resolvedEmail = string.Empty;
+            resolvedUsername = caller.JellyfinUser!.Username ?? "User";
+            resolvedUserId = caller.JellyfinUser.Id.ToString("N");
+            minted = StreamFlixSessionService.IssueJellyfinSession(config, jfKind, resolvedUserId, resolvedUsername, out tvSessionToken);
+        }
+
+        if (StreamFlixSessionService.Validate(config, tvSessionToken) == null)
+        {
+            return StatusCode(401, new { ok = false, code = "auth_required", message = "Sign in with your household account on this phone first to unlock the TV." });
+        }
+
+        var mintedIsAdmin = string.Equals(minted.AuthKind, StreamFlixSessionService.AuthKindJellyfinAdmin, StringComparison.Ordinal)
+            || ((string.Equals(minted.AuthKind, StreamFlixSessionService.AuthKindGoogle, StringComparison.Ordinal)
+                    || string.Equals(minted.AuthKind, StreamFlixSessionService.AuthKindOidc, StringComparison.Ordinal))
+                && IsVerifiedSsoAdminOwner(config, minted));
+
+        var displayWho = !string.IsNullOrWhiteSpace(resolvedEmail)
+            ? resolvedEmail
+            : (!string.IsNullOrWhiteSpace(resolvedUsername) ? resolvedUsername : "Household Member");
+        var approvedPayload = new StreamFlixTvPairService.TvPairApprovedSession(
+            SessionToken: tvSessionToken,
+            AuthKind: minted.AuthKind,
+            ProviderName: string.Equals(minted.AuthKind, StreamFlixSessionService.AuthKindOidc, StringComparison.Ordinal) ? StreamFlixOidcService.GetDisplayProviderName(config) : string.Empty,
+            Email: resolvedEmail,
+            Username: resolvedUsername,
+            UserId: resolvedUserId,
+            Name: displayWho,
+            Picture: string.Empty,
+            IsAdmin: mintedIsAdmin,
+            ExpiresAt: minted.ExpiresAt);
+
+        if (!StreamFlixTvPairService.ApprovePair(cleanCode, approvedPayload))
+        {
+            StreamFlixSessionService.RegisterLoginFailure(lockKey);
+            return StatusCode(404, new { ok = false, code = "code_expired", message = "That TV QR code has expired or was already used. Scan the new code shown on your TV." });
+        }
+
+        StreamFlixSessionService.ResetLoginFailures(lockKey);
+        return Ok(new
+        {
+            ok = true,
+            code = StreamFlixTvPairService.FormatDisplayCode(cleanCode),
+            who = displayWho,
+        });
+    }
+
+    [HttpGet("Auth/TvPair/{code}")]
+    [AllowAnonymous]
+    public ContentResult OpenTvPairMobilePage([FromRoute] string code)
+    {
+        SetStrictAuthHtmlHeaders();
+        var config = Config;
+        var valid = StreamFlixTvPairService.IsCodePending(code, out var displayCode);
+        if (string.IsNullOrEmpty(displayCode))
+        {
+            displayCode = StreamFlixTvPairService.FormatDisplayCode(code);
+        }
+
+        return Content(BuildTvPairPhoneApprovalHtml(config, displayCode, valid), "text/html; charset=utf-8");
+    }
+
     [HttpPost("Auth/GoogleDesktopPoll")]
     [AllowAnonymous]
     [Produces(MediaTypeNames.Application.Json)]
     public ActionResult<object> PollGoogleDesktopRelay([FromBody] CompleteOidcRequest? request)
     {
         SetNoStoreSecurityHeaders();
+        var rateKey = "google_desktop_poll|" + StreamFlixSessionService.GetRateLimitClientKey(HttpContext);
+        if (!StreamFlixSessionService.TryConsumeRateWindow(rateKey, 240, TimeSpan.FromMinutes(5), out var retryAfter))
+        {
+            var secs = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
+            Response.Headers["Retry-After"] = secs.ToString(CultureInfo.InvariantCulture);
+            return StatusCode(429, new { status = "rate_limited", verified = false, errorCode = StreamFlixErrorCodes.RateLimitedGeneric, retryAfterSeconds = secs });
+        }
+
         if (request == null || string.IsNullOrWhiteSpace(request.StateId) || string.IsNullOrWhiteSpace(request.PollSecret))
         {
             return BadRequest(new { status = "invalid", verified = false, message = "Missing stateId or pollSecret." });
@@ -350,19 +950,21 @@ public partial class StreamFlixController
         var username = (request?.Username ?? string.Empty).Trim();
         if (string.IsNullOrEmpty(username))
         {
-            return BadRequest(new { verified = false, message = "Enter your Jellyfin username." });
+            return BadRequest(new { verified = false, errorCode = StreamFlixErrorCodes.InvalidCredentials, message = "Enter your Jellyfin username." });
+        }
+
+        if (username.Length > 128 || (request?.Password?.Length ?? 0) > 512)
+        {
+            return BadRequest(new { verified = false, errorCode = StreamFlixErrorCodes.InvalidCredentials, message = "Username or password exceeds maximum allowed length." });
         }
 
         var remoteIp = StreamFlixSessionService.GetTrustedClientIp(HttpContext, config.TreatTailscaleAsLocalLan);
-        if (string.Equals(remoteIp, "unknown", StringComparison.OrdinalIgnoreCase))
-        {
-            remoteIp = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
-        }
-
         var lockKey = "std|" + StreamFlixSessionService.GetRateLimitClientKey(HttpContext);
-        if (StreamFlixSessionService.IsLoginLockedOut(lockKey, out var retryAfter))
+        var targetLockKey = "std_target|" + username.ToLowerInvariant();
+        if (StreamFlixSessionService.IsLoginLockedOut(lockKey, out var retryAfter)
+            || StreamFlixSessionService.IsLoginLockedOut(targetLockKey, out retryAfter))
         {
-            var secs = (int)Math.Ceiling(retryAfter.TotalSeconds);
+            var secs = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
             Response.Headers["Retry-After"] = secs.ToString(System.Globalization.CultureInfo.InvariantCulture);
             return StatusCode(429, new
             {
@@ -383,6 +985,7 @@ public partial class StreamFlixController
         if (user == null)
         {
             StreamFlixSessionService.RegisterLoginFailure(lockKey);
+            StreamFlixSessionService.RegisterLoginFailure(targetLockKey);
             LogFail2BanAuthDenied(username, config);
             return StatusCode(401, new
             {
@@ -393,12 +996,13 @@ public partial class StreamFlixController
         }
 
         StreamFlixSessionService.ResetLoginFailures(lockKey);
+        StreamFlixSessionService.ResetLoginFailures(targetLockKey);
         await SyncProfilesAsync(config, force: false).ConfigureAwait(false);
         var isAdmin = StreamFlixStartupTask.IsUserAdminCompat(user);
         var isLocalLan = StreamFlixSessionService.IsLocalLanRequest(HttpContext, config.TreatTailscaleAsLocalLan);
         if (!isAdmin && !isLocalLan && !StreamFlixStartupTask.HasRemoteAccessCompat(user))
         {
-            LogFail2BanAuthDenied(user.Username, config);
+            LogFail2BanAuthDenied(user.Username ?? username, config);
             return StatusCode(403, new
             {
                 verified = false,
@@ -463,7 +1067,6 @@ public partial class StreamFlixController
         var isLocalLan = StreamFlixSessionService.IsLocalLanRequest(HttpContext, config.TreatTailscaleAsLocalLan);
         if (config.AdminFallbackLanOnly && !isUnconfiguredGate && !isLocalLan)
         {
-            LogFail2BanAuthDenied(request?.Username ?? "admin-wan-blocked", config);
             return StatusCode(403, new
             {
                 verified = false,
@@ -475,19 +1078,21 @@ public partial class StreamFlixController
         var username = (request?.Username ?? string.Empty).Trim();
         if (string.IsNullOrEmpty(username))
         {
-            return BadRequest(new { verified = false, message = "Enter an Administrator username." });
+            return BadRequest(new { verified = false, errorCode = StreamFlixErrorCodes.InvalidCredentials, message = "Enter an Administrator username." });
+        }
+
+        if (username.Length > 128 || (request?.Password?.Length ?? 0) > 512)
+        {
+            return BadRequest(new { verified = false, errorCode = StreamFlixErrorCodes.InvalidCredentials, message = "Username or password exceeds maximum allowed length." });
         }
 
         var remoteIp = StreamFlixSessionService.GetTrustedClientIp(HttpContext, config.TreatTailscaleAsLocalLan);
-        if (string.Equals(remoteIp, "unknown", StringComparison.OrdinalIgnoreCase))
-        {
-            remoteIp = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "127.0.0.1";
-        }
-
         var lockKey = "adm|" + StreamFlixSessionService.GetRateLimitClientKey(HttpContext);
-        if (StreamFlixSessionService.IsLoginLockedOut(lockKey, out var retryAfter))
+        var targetLockKey = "adm_target|" + username.ToLowerInvariant();
+        if (StreamFlixSessionService.IsLoginLockedOut(lockKey, out var retryAfter)
+            || StreamFlixSessionService.IsLoginLockedOut(targetLockKey, out retryAfter))
         {
-            var secs = (int)Math.Ceiling(retryAfter.TotalSeconds);
+            var secs = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds));
             Response.Headers["Retry-After"] = secs.ToString(System.Globalization.CultureInfo.InvariantCulture);
             return StatusCode(429, new
             {
@@ -508,6 +1113,7 @@ public partial class StreamFlixController
         if (user == null)
         {
             StreamFlixSessionService.RegisterLoginFailure(lockKey);
+            StreamFlixSessionService.RegisterLoginFailure(targetLockKey);
             LogFail2BanAuthDenied(username, config);
             return StatusCode(401, new
             {
@@ -521,7 +1127,8 @@ public partial class StreamFlixController
         if (!StreamFlixStartupTask.IsUserAdminCompat(user))
         {
             StreamFlixSessionService.RegisterLoginFailure(lockKey);
-            LogFail2BanAuthDenied(user.Username, config);
+            StreamFlixSessionService.RegisterLoginFailure(targetLockKey);
+            LogFail2BanAuthDenied(user.Username ?? username, config);
             _logger.LogWarning("StreamFlix: denied Admin Sign-In attempt for non-administrator Jellyfin user '{Username}'.", user.Username);
             return StatusCode(403, new
             {
@@ -532,6 +1139,7 @@ public partial class StreamFlixController
         }
 
         StreamFlixSessionService.ResetLoginFailures(lockKey);
+        StreamFlixSessionService.ResetLoginFailures(targetLockKey);
         await SyncProfilesAsync(config, force: true).ConfigureAwait(false);
         var session = StreamFlixSessionService.IssueJellyfinSession(
             config,
@@ -567,7 +1175,10 @@ public partial class StreamFlixController
         SetNoStoreSecurityHeaders();
         var config = Config;
         var caller = await GetCallerAsync(config).ConfigureAwait(false);
-        if (!HasHouseholdAccess(config, caller) || !IsEffectiveActiveAdmin(caller) || IsGuestSession(caller))
+        var canElevateUnactivatedAdminSession = caller.IsAdmin && !caller.IsJellyfinAuthenticated;
+        if (!HasHouseholdAccess(config, caller)
+            || IsGuestSession(caller)
+            || (!IsEffectiveActiveAdmin(caller) && !canElevateUnactivatedAdminSession))
         {
             return StatusCode(403, new { code = "admin_required", message = "Switch to an Administrator profile first to open Server Settings." });
         }
@@ -577,6 +1188,21 @@ public partial class StreamFlixController
         var ownerProfile = (config.Profiles ?? new List<StreamFlixProfileConfig>())
             .FirstOrDefault(p => StreamFlixStartupTask.IsOwnerProfile(p) || IsProfileLinkedToAdmin(p));
 
+        if (!caller.IsJellyfinAuthenticated && ownerProfile != null)
+        {
+            var lockErr = CheckGoogleLock(config, ownerProfile, caller);
+            if (lockErr != null)
+            {
+                return lockErr;
+            }
+
+            var pinErr = CheckPin(ownerProfile, request?.Pin ?? string.Empty);
+            if (pinErr != null)
+            {
+                return pinErr;
+            }
+        }
+
         JUser? adminUser = caller.JellyfinUser;
         if (adminUser == null
             || StreamFlixStartupTask.IsUserDisabledCompat(adminUser)
@@ -585,6 +1211,18 @@ public partial class StreamFlixController
             adminUser = caller.Session != null && Guid.TryParse(caller.Session.JellyfinUserId, out var sessUid)
                 ? _userManager.GetUserById(sessUid)
                 : null;
+        }
+
+        if ((adminUser == null || StreamFlixStartupTask.IsUserDisabledCompat(adminUser) || !StreamFlixStartupTask.IsUserAdminCompat(adminUser))
+            && ownerProfile != null
+            && Guid.TryParse(ownerProfile.JellyfinUserId, out var ownerUid))
+        {
+            adminUser = _userManager.GetUserById(ownerUid);
+        }
+
+        if (adminUser == null || StreamFlixStartupTask.IsUserDisabledCompat(adminUser) || !StreamFlixStartupTask.IsUserAdminCompat(adminUser))
+        {
+            adminUser = StreamFlixStartupTask.GetPrimaryAdminUserCompat(_userManager);
         }
 
         if (adminUser == null || StreamFlixStartupTask.IsUserDisabledCompat(adminUser) || !StreamFlixStartupTask.IsUserAdminCompat(adminUser))
@@ -626,6 +1264,7 @@ public partial class StreamFlixController
     [Produces(MediaTypeNames.Application.Json)]
     public async Task<ActionResult<object>> TestOAuthConfig([FromBody] TestOAuthConfigRequest request)
     {
+        SetNoStoreSecurityHeaders();
         var config = Config;
         var caller = await GetCallerAsync(config).ConfigureAwait(false);
         if (!IsEffectiveActiveAdmin(caller))
@@ -824,987 +1463,270 @@ public partial class StreamFlixController
         });
     }
 
-    [HttpPost("Oidc/Begin")]
-    [AllowAnonymous]
-    [Produces(MediaTypeNames.Application.Json)]
-    public async Task<ActionResult<object>> BeginOidcSignIn([FromBody] BeginOidcRequest? request)
+    internal static bool IsJellyfinUserKidsProfile(PluginConfiguration config, Guid userId)
     {
-        Response.Headers["Cache-Control"] = "no-store";
-        Response.Headers["Referrer-Policy"] = "no-referrer";
-        var config = Config;
-        var safeWebBase = ResolveSafeRelativeWebPath(request?.ReturnWebBase);
-
-        if (!StreamFlixOidcService.IsConfigured(config))
-        {
-            return BadRequest(new
-            {
-                code = "oidc_disabled",
-                message = "OpenID Connect sign-in is not enabled on this server.",
-            });
-        }
-
-        try
-        {
-            var (authUrl, stateId, pollSecret) = await PrepareOidcAuthorizationSessionAsync(
-                config,
-                safeWebBase,
-                request?.LoginHint,
-                request?.PendingProfileId,
-                request?.DesktopRelay == true).ConfigureAwait(false);
-            return Ok(new
-            {
-                authorizeUrl = authUrl,
-                stateId,
-                pollSecret,
-            });
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "StreamFlix: failed to prepare OIDC authorization redirect.");
-            return StatusCode(502, new
-            {
-                code = "oidc_begin_failed",
-                message = ex.Message,
-            });
-        }
+        return (config.Profiles ?? new List<StreamFlixProfileConfig>())
+            .Any(p => p.IsKids
+                && !string.IsNullOrWhiteSpace(p.JellyfinUserId)
+                && Guid.TryParse(p.JellyfinUserId, out var linkedUid)
+                && linkedUid == userId);
     }
 
-    [HttpGet("Oidc/Start")]
-    [AllowAnonymous]
-    public async Task<ActionResult> StartOidcSignIn(
-        [FromQuery] string? returnWebBase = null,
-        [FromQuery] string? pendingProfileId = null,
-        [FromQuery] string? loginHint = null)
+    internal static bool IsPluginCreatedProfileUser(PluginConfiguration config, Guid userId)
     {
-        Response.Headers["Cache-Control"] = "no-store";
-        Response.Headers["Referrer-Policy"] = "no-referrer";
-        var config = Config;
-        var safeWebBase = ResolveSafeRelativeWebPath(returnWebBase);
-
-        if (!StreamFlixOidcService.IsConfigured(config))
-        {
-            return Redirect(BuildOidcReturnUrl(safeWebBase, errorMessage: "OpenID Connect sign-in is not enabled on this server."));
-        }
-
-        try
-        {
-            var (authUrl, _, _) = await PrepareOidcAuthorizationSessionAsync(
-                config,
-                safeWebBase,
-                loginHint,
-                pendingProfileId).ConfigureAwait(false);
-            return Redirect(authUrl);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "StreamFlix: failed to initiate OIDC authorization redirect.");
-            return Redirect(BuildOidcReturnUrl(safeWebBase, errorMessage: ex.Message));
-        }
+        return (config.Profiles ?? new List<StreamFlixProfileConfig>())
+            .Any(p => p.IsPluginCreatedJellyfinUser
+                && !string.IsNullOrWhiteSpace(p.JellyfinUserId)
+                && Guid.TryParse(p.JellyfinUserId, out var linkedUid)
+                && linkedUid == userId);
     }
 
-    private async Task<(string AuthUrl, string StateId, string PollSecret)> PrepareOidcAuthorizationSessionAsync(
+    internal static bool CanDirectJellyfinUserApproveTvPair(
         PluginConfiguration config,
-        string safeWebBase,
-        string? loginHint,
-        string? pendingProfileId,
-        bool desktopRelay = false)
+        Guid userId,
+        bool isUserAdmin,
+        bool isUserDisabled,
+        bool hasRemoteAccess,
+        bool isLocalLan)
     {
-        var callbackUri = BuildAbsoluteOidcCallbackUri();
-        var (authUrl, stateId, signedStateCookie, pollSecret) = await StreamFlixOidcService.CreateAuthorizationRedirectAsync(
-            config,
-            callbackUri,
-            safeWebBase,
-            loginHint,
-            pendingProfileId,
-            HttpContext.RequestAborted,
-            desktopRelay).ConfigureAwait(false);
-
-        // Clean up any legacy root-scoped state cookies (Path=/) and keep at most 2 concurrent per-tab state cookies
-        if (Request.Cookies.ContainsKey(StreamFlixOidcService.StateCookieName))
+        if (isUserDisabled || IsJellyfinUserKidsProfile(config, userId))
         {
-            DeleteLegacyRootCookie(StreamFlixOidcService.StateCookieName);
-            DeleteOidcCookie(StreamFlixOidcService.StateCookieName);
+            return false;
         }
 
-        var existingScopedStateCookies = Request.Cookies.Keys
-            .Where(k => k.StartsWith(StreamFlixOidcService.StateCookiePrefix, StringComparison.Ordinal))
-            .ToList();
-        if (existingScopedStateCookies.Count >= 2)
-        {
-            foreach (var oldKey in existingScopedStateCookies.Take(existingScopedStateCookies.Count - 1))
-            {
-                DeleteOidcCookie(oldKey);
-            }
-        }
-
-        var stateCookieName = StreamFlixOidcService.GetStateCookieName(stateId);
-        Response.Cookies.Append(
-            stateCookieName,
-            signedStateCookie,
-            BuildOidcCookieOptions(TimeSpan.FromMinutes(10)));
-
-        return (authUrl, stateId, pollSecret);
-    }
-
-    [HttpGet("Oidc/Callback")]
-    [AllowAnonymous]
-    public async Task<ActionResult> CompleteOidcCallback(
-        [FromQuery] string? code = null,
-        [FromQuery] string? state = null,
-        [FromQuery] string? error = null,
-        [FromQuery(Name = "error_description")] string? errorDescription = null)
-    {
-        Response.Headers["Cache-Control"] = "no-store";
-        Response.Headers["Referrer-Policy"] = "no-referrer";
-        var config = Config;
-        var scopedCookieName = StreamFlixOidcService.GetStateCookieName(state);
-        var rawStateCookie = Request.Cookies[scopedCookieName];
-        if (string.IsNullOrEmpty(rawStateCookie)
-            && !string.Equals(scopedCookieName, StreamFlixOidcService.StateCookieName, StringComparison.Ordinal))
-        {
-            rawStateCookie = Request.Cookies[StreamFlixOidcService.StateCookieName];
-        }
-
-        DeleteOidcCookie(scopedCookieName);
-        if (Request.Cookies.ContainsKey(StreamFlixOidcService.StateCookieName))
-        {
-            DeleteOidcCookie(StreamFlixOidcService.StateCookieName);
-            DeleteLegacyRootCookie(StreamFlixOidcService.StateCookieName);
-        }
-
-        var statePayload = StreamFlixSessionService.VerifyShortLivedPayload<StreamFlixOidcService.OidcStatePayload>(
-            config,
-            StreamFlixOidcService.StateTokenPurpose,
-            rawStateCookie);
-        if (statePayload != null)
-        {
-            StreamFlixOidcService.MarkPendingStateConsumed(statePayload.StateId);
-        }
-        else
-        {
-            // Mobile WebView fallback (iOS WKWebView ITP / hardened Android WebView / external browser):
-            // recover the one-time pending PKCE state keyed by the cryptographic state parameter.
-            statePayload = StreamFlixOidcService.TryConsumePendingState(state);
-        }
-
-        var safeWebBase = ResolveSafeRelativeWebPath(statePayload?.ReturnWebBase);
-
-        if (!StreamFlixOidcService.IsConfigured(config))
-        {
-            StreamFlixOidcService.StoreCompletedFlow(state, null, "OpenID Connect sign-in is disabled on this server.");
-            return Redirect(BuildOidcReturnUrl(safeWebBase, errorMessage: "OpenID Connect sign-in is disabled on this server."));
-        }
-
-        if (statePayload == null)
-        {
-            return Redirect(BuildOidcReturnUrl(safeWebBase, errorMessage: "Sign-in session expired or cookies were blocked. Please try signing in again."));
-        }
-
-        if (!string.IsNullOrWhiteSpace(error))
-        {
-            var friendly = string.Equals(error.Trim(), "access_denied", StringComparison.OrdinalIgnoreCase)
-                ? "Sign-in was canceled."
-                : (!string.IsNullOrWhiteSpace(errorDescription) ? errorDescription.Trim() : $"Identity provider returned error: {error.Trim()}");
-            if (friendly.Length > 220)
-            {
-                friendly = friendly.Substring(0, 220);
-            }
-
-            StreamFlixOidcService.StoreCompletedFlow(statePayload.StateId, null, friendly);
-            if (statePayload.DesktopRelay)
-            {
-                return Content(BuildDesktopRelayPopupCompleteHtml(config, string.Empty, statePayload.StateId, friendly), "text/html; charset=utf-8");
-            }
-
-            return Redirect(BuildOidcReturnUrl(safeWebBase, errorMessage: friendly, stateId: statePayload.StateId));
-        }
-
-        try
-        {
-            var identity = await StreamFlixOidcService.CompleteCallbackAsync(
-                config,
-                code ?? string.Empty,
-                state ?? string.Empty,
-                statePayload,
-                HttpContext.RequestAborted).ConfigureAwait(false);
-
-            var verifiedEmail = identity.EmailVerified && !string.IsNullOrWhiteSpace(identity.Email)
-                ? identity.Email.Trim().ToLowerInvariant()
-                : null;
-
-            if (!StreamFlixSessionService.IsOidcUserApproved(config, verifiedEmail, identity.Username, identity.Subject))
-            {
-                var who = !string.IsNullOrWhiteSpace(identity.Email)
-                    ? identity.Email
-                    : (!string.IsNullOrWhiteSpace(identity.Username) ? identity.Username : identity.Subject);
-                LogFail2BanAuthDenied(who, config);
-                var denyMsg = $"{who} isn't on the approved OIDC allowlist for this StreamFlix server. Ask the owner to add it in Dashboard → Plugins → StreamFlix.";
-                StreamFlixOidcService.StoreCompletedFlow(statePayload.StateId, null, denyMsg);
-                if (statePayload.DesktopRelay)
-                {
-                    return Content(BuildDesktopRelayPopupCompleteHtml(config, string.Empty, statePayload.StateId, denyMsg), "text/html; charset=utf-8");
-                }
-
-                return Redirect(BuildOidcReturnUrl(safeWebBase, errorMessage: denyMsg, stateId: statePayload.StateId));
-            }
-
-            var session = StreamFlixSessionService.IssueOidcSession(
-                config,
-                verifiedEmail,
-                identity.Username,
-                identity.Subject,
-                out var sessionToken);
-
-            var providerName = StreamFlixOidcService.GetDisplayProviderName(config);
-            var handoffPayload = new StreamFlixOidcService.OidcHandoffPayload(
-                SessionToken: sessionToken,
-                ProviderName: providerName,
-                Email: verifiedEmail ?? string.Empty,
-                Username: identity.Username,
-                Name: identity.Name,
-                Picture: identity.Picture,
-                ExpiresAt: session.ExpiresAt.ToString("O"),
-                PendingProfileId: statePayload.PendingProfileId ?? string.Empty);
-
-            StreamFlixOidcService.StoreCompletedFlow(statePayload.StateId, handoffPayload, errorMessage: null);
-
-            if (statePayload.DesktopRelay)
-            {
-                var whoSuccess = verifiedEmail ?? (!string.IsNullOrWhiteSpace(identity.Username) ? identity.Username : identity.Name);
-                return Content(BuildDesktopRelayPopupCompleteHtml(config, whoSuccess ?? string.Empty, statePayload.StateId, null), "text/html; charset=utf-8");
-            }
-
-            var signedHandoff = StreamFlixSessionService.SignShortLivedPayload(
-                config,
-                StreamFlixOidcService.HandoffTokenPurpose,
-                handoffPayload,
-                TimeSpan.FromSeconds(75));
-
-            if (Request.Cookies.ContainsKey(StreamFlixOidcService.HandoffCookieName))
-            {
-                DeleteLegacyRootCookie(StreamFlixOidcService.HandoffCookieName);
-            }
-
-            Response.Cookies.Append(
-                StreamFlixOidcService.HandoffCookieName,
-                signedHandoff,
-                BuildOidcCookieOptions(TimeSpan.FromSeconds(75)));
-
-            return Redirect(BuildOidcReturnUrl(safeWebBase, errorMessage: null, stateId: statePayload.StateId, desktopRelay: statePayload.DesktopRelay));
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "StreamFlix: OIDC callback verification failed.");
-            StreamFlixOidcService.StoreCompletedFlow(statePayload.StateId, null, ex.Message);
-            if (statePayload.DesktopRelay)
-            {
-                return Content(BuildDesktopRelayPopupCompleteHtml(config, string.Empty, statePayload.StateId, ex.Message), "text/html; charset=utf-8");
-            }
-
-            return Redirect(BuildOidcReturnUrl(safeWebBase, errorMessage: ex.Message, stateId: statePayload.StateId, desktopRelay: statePayload.DesktopRelay));
-        }
-    }
-
-    [HttpPost("Oidc/Complete")]
-    [AllowAnonymous]
-    [Produces(MediaTypeNames.Application.Json)]
-    public ActionResult<object> CompleteOidcHandoff([FromBody] CompleteOidcRequest? request = null)
-    {
-        Response.Headers["Cache-Control"] = "no-store";
-        var config = Config;
-        var rawHandoff = Request.Cookies[StreamFlixOidcService.HandoffCookieName];
-        DeleteOidcCookie(StreamFlixOidcService.HandoffCookieName);
-        DeleteLegacyRootCookie(StreamFlixOidcService.HandoffCookieName);
-
-        var handoff = StreamFlixSessionService.VerifyShortLivedPayload<StreamFlixOidcService.OidcHandoffPayload>(
-            config,
-            StreamFlixOidcService.HandoffTokenPurpose,
-            rawHandoff);
-
-        // If cookies worked in this same WebView/browser AND the caller also supplied its pollSecret, retire the server-side entry too
-        if (handoff != null && !string.IsNullOrWhiteSpace(request?.StateId) && !string.IsNullOrWhiteSpace(request?.PollSecret))
-        {
-            _ = StreamFlixOidcService.PollOrClaimFlow(request.StateId, request.PollSecret);
-        }
-        else if (handoff == null && !string.IsNullOrWhiteSpace(request?.StateId) && !string.IsNullOrWhiteSpace(request?.PollSecret))
-        {
-            // Cookie-blocked mobile WebView fallback: verify one-time cryptographic pollSecret
-            var pollRes = StreamFlixOidcService.PollOrClaimFlow(request.StateId, request.PollSecret);
-            if (string.Equals(pollRes.Status, "complete", StringComparison.Ordinal))
-            {
-                handoff = pollRes.Handoff;
-            }
-            else if (string.Equals(pollRes.Status, "error", StringComparison.Ordinal) && !string.IsNullOrWhiteSpace(pollRes.ErrorMessage))
-            {
-                return StatusCode(401, new
-                {
-                    verified = false,
-                    code = "oidc_callback_error",
-                    message = pollRes.ErrorMessage,
-                });
-            }
-        }
-
-        if (handoff == null || string.IsNullOrWhiteSpace(handoff.SessionToken))
-        {
-            return StatusCode(401, new
-            {
-                verified = false,
-                code = "oidc_handoff_expired",
-                message = "OpenID Connect sign-in handoff expired. Please sign in again.",
-            });
-        }
-
-        return BuildVerifiedOidcHandoffResult(config, handoff);
-    }
-
-    [HttpPost("Oidc/Poll")]
-    [AllowAnonymous]
-    [Produces(MediaTypeNames.Application.Json)]
-    public ActionResult<object> PollOidcHandoff([FromBody] CompleteOidcRequest? request)
-    {
-        Response.Headers["Cache-Control"] = "no-store";
-        if (request == null || string.IsNullOrWhiteSpace(request.StateId) || string.IsNullOrWhiteSpace(request.PollSecret))
-        {
-            return BadRequest(new { status = "invalid", verified = false, message = "Missing stateId or pollSecret." });
-        }
-
-        var config = Config;
-        var pollRes = StreamFlixOidcService.PollOrClaimFlow(request.StateId, request.PollSecret);
-        if (string.Equals(pollRes.Status, "pending", StringComparison.Ordinal))
-        {
-            return Ok(new { status = "pending", verified = false });
-        }
-
-        if (string.Equals(pollRes.Status, "error", StringComparison.Ordinal))
-        {
-            return Ok(new
-            {
-                status = "error",
-                verified = false,
-                message = pollRes.ErrorMessage ?? "OpenID Connect sign-in failed.",
-            });
-        }
-
-        if (string.Equals(pollRes.Status, "complete", StringComparison.Ordinal) && pollRes.Handoff != null)
-        {
-            return BuildVerifiedOidcHandoffResult(config, pollRes.Handoff, includeCompleteStatus: true);
-        }
-
-        return Ok(new { status = "expired", verified = false });
-    }
-
-    private ActionResult<object> BuildVerifiedOidcHandoffResult(
-        PluginConfiguration config,
-        StreamFlixOidcService.OidcHandoffPayload handoff,
-        bool includeCompleteStatus = false)
-    {
-        // Re-validate the minted session against current config before handing it to the client
-        var validated = StreamFlixSessionService.Validate(config, handoff.SessionToken);
-        if (validated == null)
-        {
-            return StatusCode(401, new
-            {
-                status = "error",
-                verified = false,
-                code = "oidc_session_invalid",
-                message = "OpenID Connect session is no longer valid.",
-            });
-        }
-
-        return Ok(new
-        {
-            status = includeCompleteStatus ? "complete" : null,
-            verified = true,
-            authKind = StreamFlixSessionService.AuthKindOidc,
-            providerName = handoff.ProviderName,
-            email = handoff.Email,
-            username = !string.IsNullOrWhiteSpace(handoff.Username) ? handoff.Username : (validated.Username ?? string.Empty),
-            name = handoff.Name,
-            picture = handoff.Picture,
-            sessionToken = handoff.SessionToken,
-            expiresAt = handoff.ExpiresAt,
-            pendingProfileId = handoff.PendingProfileId,
-        });
-    }
-
-    [HttpPost("TestOidcConfig")]
-    [AllowAnonymous]
-    [Produces(MediaTypeNames.Application.Json)]
-    public async Task<ActionResult<object>> TestOidcConfig([FromBody] TestOidcConfigRequest? request)
-    {
-        var config = Config;
-        var caller = await GetCallerAsync(config).ConfigureAwait(false);
-        if (!IsEffectiveActiveAdmin(caller))
-        {
-            return StatusCode(403, new { code = "admin_required", message = "Only a Jellyfin administrator can validate OIDC settings." });
-        }
-
-        var cleanAllowlist = (request?.ApprovedOidcUsers ?? new List<string>())
-            .Select(u => (u ?? string.Empty).Trim())
-            .Where(u => !string.IsNullOrEmpty(u))
-            .Distinct(StringComparer.OrdinalIgnoreCase)
-            .ToList();
-
-        var callbackUri = !string.IsNullOrWhiteSpace(request?.CallbackUri)
-            ? request!.CallbackUri!.Trim()
-            : BuildAbsoluteOidcCallbackUri();
-
-        using var cts = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted);
-        cts.CancelAfter(TimeSpan.FromSeconds(10));
-
-        var (status, summary, checks) = await StreamFlixOidcService.TestDiscoveryAsync(
-            request?.OidcIssuerUrl,
-            request?.OidcClientId,
-            callbackUri,
-            request?.OidcRequireAllowlist == true,
-            cleanAllowlist.Count,
-            cts.Token).ConfigureAwait(false);
-
-        return Ok(new
-        {
-            status,
-            summary,
-            checks = checks.Select(c => new
-            {
-                status = c.Status,
-                label = c.Label,
-                detail = c.Detail,
-            }).ToList(),
-        });
-    }
-
-    private async Task<AuthenticationResult?> TryMintAdminJellyfinAuthAsync(JUser user, PasswordLoginRequest? request, string remoteIp)
-    {
-        try
-        {
-            var appName = !string.IsNullOrWhiteSpace(request?.AppName)
-                ? request!.AppName!.Trim()
-                : (!string.IsNullOrWhiteSpace(request?.ClientName) ? request!.ClientName!.Trim() : "Jellyfin Web");
-            var appVer = !string.IsNullOrWhiteSpace(request?.AppVersion)
-                ? request!.AppVersion!.Trim()
-                : (!string.IsNullOrWhiteSpace(request?.ClientVersion) ? request!.ClientVersion!.Trim() : "10.11.0");
-            var authReq = new AuthenticationRequest
-            {
-                App = appName,
-                AppVersion = appVer,
-                DeviceId = !string.IsNullOrWhiteSpace(request?.DeviceId) ? request!.DeviceId!.Trim() : $"streamflix-admin-{user.Id:N}",
-                DeviceName = !string.IsNullOrWhiteSpace(request?.DeviceName) ? request!.DeviceName!.Trim() : $"StreamFlix Admin ({user.Username})",
-                UserId = user.Id,
-                Username = user.Username,
-                RemoteEndPoint = remoteIp,
-            };
-            return await _sessionManager.AuthenticateDirect(authReq).ConfigureAwait(false);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogDebug(ex, "StreamFlix: optional AuthenticateDirect token mint skipped for '{Username}'.", user.Username);
-            return null;
-        }
-    }
-
-    private string BuildAbsoluteOidcCallbackUri()
-    {
-        var scheme = Request.Scheme;
-        var host = Request.Host.Value;
-        var pathBase = Request.PathBase.HasValue ? Request.PathBase.Value : string.Empty;
-
-        // When behind a local/Docker/Tailscale reverse proxy (e.g. Caddy, Nginx, Traefik), honor forwarded scheme/host/prefix safely
-        var remoteIp = HttpContext.Connection.RemoteIpAddress;
-        if (remoteIp != null && StreamFlixSessionService.IsPrivateOrLoopbackIp(remoteIp, Config.TreatTailscaleAsLocalLan))
-        {
-            var fwdProto = Request.Headers["X-Forwarded-Proto"].ToString().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
-            if (fwdProto != null && (string.Equals(fwdProto, "https", StringComparison.OrdinalIgnoreCase)
-                || string.Equals(fwdProto, "http", StringComparison.OrdinalIgnoreCase)))
-            {
-                scheme = fwdProto.ToLowerInvariant();
-            }
-
-            var fwdHost = Request.Headers["X-Forwarded-Host"].ToString().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
-            if (!string.IsNullOrWhiteSpace(fwdHost) && IsSafeHostHeader(fwdHost))
-            {
-                host = fwdHost;
-            }
-
-            if (string.IsNullOrEmpty(pathBase))
-            {
-                var fwdPrefix = Request.Headers["X-Forwarded-Prefix"].ToString().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
-                if (!string.IsNullOrWhiteSpace(fwdPrefix) && fwdPrefix.StartsWith('/') && !fwdPrefix.StartsWith("//", StringComparison.Ordinal) && !fwdPrefix.Contains('\\'))
-                {
-                    pathBase = fwdPrefix.TrimEnd('/');
-                }
-            }
-        }
-
-        return $"{scheme}://{host}{pathBase.TrimEnd('/')}/StreamFlix/Oidc/Callback";
-    }
-
-    private string ResolveSafeRelativeWebPath(string? requested)
-    {
-        var defaultWebPath = (Request.PathBase.HasValue ? Request.PathBase.Value.TrimEnd('/') : string.Empty) + "/web/index.html";
-        if (string.IsNullOrWhiteSpace(requested))
-        {
-            return defaultWebPath;
-        }
-
-        var trimmed = requested.Trim();
-        var qIdx = trimmed.IndexOfAny(new[] { '?', '#' });
-        if (qIdx >= 0)
-        {
-            trimmed = trimmed.Substring(0, qIdx);
-        }
-
-        if (trimmed.Length == 0
-            || trimmed.Length > 200
-            || !trimmed.StartsWith('/')
-            || trimmed.StartsWith("//", StringComparison.Ordinal)
-            || trimmed.Contains('\\')
-            || trimmed.Contains(':')
-            || trimmed.Any(c => char.IsControl(c)))
-        {
-            return defaultWebPath;
-        }
-
-        return trimmed;
-    }
-
-    private static string BuildOidcReturnUrl(string safeRelativeWebPath, string? errorMessage, string? stateId = null, bool desktopRelay = false)
-    {
-        var stateSuffix = !string.IsNullOrWhiteSpace(stateId)
-            ? $"&sf_state={Uri.EscapeDataString(stateId.Trim())}"
-            : string.Empty;
-        var desktopSuffix = desktopRelay ? "&sf_desktop=1" : string.Empty;
-        if (string.IsNullOrWhiteSpace(errorMessage))
-        {
-            return $"{safeRelativeWebPath}?sf_oidc=1{stateSuffix}{desktopSuffix}#/home";
-        }
-
-        return $"{safeRelativeWebPath}?sf_oidc_error={Uri.EscapeDataString(errorMessage.Trim())}{stateSuffix}{desktopSuffix}#/home";
-    }
-
-    private bool IsEffectiveHttps()
-    {
-        if (Request.IsHttps)
+        if (isUserAdmin)
         {
             return true;
         }
 
-        var remoteIp = HttpContext.Connection.RemoteIpAddress;
-        if (remoteIp != null && StreamFlixSessionService.IsPrivateOrLoopbackIp(remoteIp, Config.TreatTailscaleAsLocalLan))
+        return config.AllowStandardJellyfinLogin
+            && (isLocalLan || hasRemoteAccess)
+            && !IsPluginCreatedProfileUser(config, userId);
+    }
+
+    internal static string ResolveTrustedTvPairBaseUrl(string serverPublicBaseUrl, string? clientOriginHint)
+    {
+        var cleanServerBase = (serverPublicBaseUrl ?? string.Empty).Trim().TrimEnd('/');
+        if (!string.IsNullOrWhiteSpace(clientOriginHint)
+            && Uri.TryCreate(cleanServerBase, UriKind.Absolute, out var serverUri)
+            && Uri.TryCreate(clientOriginHint.Trim(), UriKind.Absolute, out var hinted)
+            && string.Equals(hinted.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(serverUri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(hinted.Authority, serverUri.Authority, StringComparison.OrdinalIgnoreCase)
+            && IsSafeHostHeader(hinted.Authority))
         {
-            var fwdProto = Request.Headers["X-Forwarded-Proto"].ToString().Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault();
-            if (string.Equals(fwdProto, "https", StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
+            var pathPart = serverUri.AbsolutePath == "/" ? string.Empty : serverUri.AbsolutePath.TrimEnd('/');
+            return hinted.GetLeftPart(UriPartial.Authority) + pathPart;
         }
 
-        return false;
+        return cleanServerBase;
     }
 
-    private string GetCookieBasePath()
+    private string BuildExternalServerBaseUrl(string? clientOriginHint)
     {
-        var pb = Request.PathBase.HasValue ? Request.PathBase.Value.TrimEnd('/') : string.Empty;
-        return string.IsNullOrEmpty(pb) ? "/" : pb;
+        return RewriteLoopbackBaseUrlToLanIp(ResolveTrustedTvPairBaseUrl(BuildAbsolutePublicBaseUrl(), clientOriginHint));
     }
 
-    private string GetScopedCookiePath(string subPath)
-    {
-        var pb = Request.PathBase.HasValue ? Request.PathBase.Value.TrimEnd('/') : string.Empty;
-        return pb + subPath;
-    }
-
-    private CookieOptions BuildOidcCookieOptions(TimeSpan maxAge)
-    {
-        return new CookieOptions
-        {
-            HttpOnly = true,
-            SameSite = SameSiteMode.Lax,
-            Secure = IsEffectiveHttps(),
-            Path = GetScopedCookiePath("/StreamFlix/Oidc"),
-            MaxAge = maxAge,
-            IsEssential = true,
-        };
-    }
-
-    private void DeleteOidcCookie(string cookieName)
-    {
-        Response.Cookies.Delete(cookieName, new CookieOptions
-        {
-            HttpOnly = true,
-            SameSite = SameSiteMode.Lax,
-            Secure = IsEffectiveHttps(),
-            Path = GetScopedCookiePath("/StreamFlix/Oidc"),
-            IsEssential = true,
-        });
-    }
-
-    private void DeleteLegacyRootCookie(string cookieName)
-    {
-        Response.Cookies.Delete(cookieName, new CookieOptions
-        {
-            HttpOnly = true,
-            SameSite = SameSiteMode.Lax,
-            Secure = IsEffectiveHttps(),
-            Path = GetCookieBasePath(),
-            IsEssential = true,
-        });
-    }
-
-    private string BuildDesktopLauncherHtml(
-        PluginConfiguration config,
-        string stateId,
-        string providerLabel,
-        string directAuthUrl,
-        string safeWebBase,
-        string? initialError,
-        string? googleClientId = null,
-        string? loginHint = null)
+    private string BuildTvPairPhoneApprovalHtml(PluginConfiguration config, string displayCode, bool isPending)
     {
         var brand = string.IsNullOrWhiteSpace(config.CustomBrandName) ? "StreamFlix" : config.CustomBrandName.Trim();
-        var accent = NormalizeSafeHexColor(config.CustomAccentColor);
+        var accent = SanitizeHexColor(config.CustomAccentColor);
         var encBrand = System.Net.WebUtility.HtmlEncode(brand);
         var encBrandUpper = System.Net.WebUtility.HtmlEncode(brand.ToUpperInvariant());
-        var encProvider = System.Net.WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(providerLabel) ? "Single Sign-On" : providerLabel);
-        var basePath = Request.PathBase.HasValue ? Request.PathBase.Value.TrimEnd('/') : string.Empty;
-        var statusEndpoint = $"{basePath}/StreamFlix/Auth/DesktopRelayStatus?stateId={Uri.EscapeDataString(stateId)}";
+        var encCode = System.Net.WebUtility.HtmlEncode(displayCode);
+        var remoteIp = HttpContext?.Connection?.RemoteIpAddress;
+        var trustedPrefix = StreamFlixSessionService.IsTrustedReverseProxyConnection(remoteIp, config.TreatTailscaleAsLocalLan)
+            ? Request.Headers["X-Forwarded-Prefix"].FirstOrDefault()
+            : null;
+        var basePath = StreamFlixStartupFilter.ResolveSubpathPrefix(
+            Request.PathBase.Value,
+            Request.Path.Value,
+            trustedPrefix);
+        var approveApi = $"{basePath}/StreamFlix/Auth/TvPair/Approve";
+        var webEntry = $"{basePath}/web/index.html";
 
-        var jsState = JsonSerializer.Serialize(stateId);
-        var jsDirectUrl = JsonSerializer.Serialize(directAuthUrl ?? string.Empty);
-        var jsSafeWebBase = JsonSerializer.Serialize(safeWebBase ?? "/web/index.html");
-        var jsGoogleClientId = JsonSerializer.Serialize(googleClientId ?? string.Empty);
-        var jsLoginHint = JsonSerializer.Serialize(loginHint ?? string.Empty);
-        var jsStatusUrl = JsonSerializer.Serialize(statusEndpoint);
-        var jsInitialErr = JsonSerializer.Serialize(initialError ?? string.Empty);
-        var jsProvider = JsonSerializer.Serialize(string.IsNullOrWhiteSpace(providerLabel) ? "Single Sign-On" : providerLabel);
-        var jsBrandUpper = JsonSerializer.Serialize(brand.ToUpperInvariant());
+        var jsCode = JsonSerializer.Serialize(displayCode);
+        var jsApproveUrl = JsonSerializer.Serialize(approveApi);
+        var jsWebUrl = JsonSerializer.Serialize(webEntry);
+        var jsIsPending = isPending ? "true" : "false";
 
         return $@"<!DOCTYPE html>
 <html lang=""en"">
 <head>
 <meta charset=""utf-8"" />
 <meta name=""viewport"" content=""width=device-width, initial-scale=1"" />
-<title>Sign in to {encBrand}</title>
+<title>Scan with Phone · {encBrand}</title>
 <style>
   * {{ box-sizing: border-box; }}
   html, body {{
-    margin: 0; padding: 0; min-height: 100vh;
-    background: radial-gradient(circle at 50% 0%, rgba(229,9,20,0.16), transparent 52%), #0d0d10;
-    color: #f3f4f6;
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, sans-serif;
-    display: flex; align-items: center; justify-content: center; padding: 24px;
+    margin: 0; padding: 0; min-height: 100vh; background: radial-gradient(circle at 50% 0%, rgba(229,9,20,0.18), transparent 55%), #0c0c10;
+    color: #f3f4f6; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, Roboto, sans-serif;
+    display: flex; align-items: center; justify-content: center; padding: 20px;
   }}
   .sf-card {{
-    width: 100%; max-width: 440px; background: rgba(20,20,25,0.96);
-    border: 1px solid rgba(255,255,255,0.10); border-radius: 18px;
-    padding: 34px 32px 28px; text-align: center;
-    box-shadow: 0 28px 80px rgba(0,0,0,0.68);
+    width: 100%; max-width: 420px; background: rgba(20,20,26,0.96); border: 1px solid rgba(255,255,255,0.11);
+    border-radius: 20px; padding: 30px 26px; text-align: center; box-shadow: 0 28px 80px rgba(0,0,0,0.72);
   }}
-  .sf-brand {{
-    display: inline-block; font-weight: 900; font-size: 13px; letter-spacing: 0.2em;
-    color: {accent}; margin-bottom: 18px;
+  .sf-brand {{ font-weight: 900; font-size: 13px; letter-spacing: 0.2em; color: {accent}; margin-bottom: 14px; }}
+  .sf-code {{
+    display: inline-block; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 22px; font-weight: 900; letter-spacing: 0.16em; padding: 8px 16px; border-radius: 10px;
+    background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.16); color: #fff; margin-bottom: 16px;
   }}
-  .sf-badge {{
-    width: 56px; height: 56px; border-radius: 16px; margin: 0 auto 18px;
-    display: flex; align-items: center; justify-content: center;
-    background: rgba(34,197,94,0.18); border: 1px solid rgba(34,197,94,0.42); color: #4ade80;
-    box-shadow: 0 0 28px rgba(34,197,94,0.25);
-  }}
-  .sf-badge.err {{ background: rgba(239,68,68,0.16); border-color: rgba(239,68,68,0.42); color: #f87171; box-shadow: none; }}
-  h1 {{ margin: 0 0 10px; font-size: 24px; font-weight: 800; letter-spacing: -0.02em; color: #fff; }}
-  p {{ margin: 0 0 24px; font-size: 14.5px; line-height: 1.55; color: rgba(255,255,255,0.72); }}
+  h1 {{ margin: 0 0 10px; font-size: 23px; font-weight: 800; color: #fff; }}
+  p {{ margin: 0 0 22px; font-size: 14.5px; line-height: 1.5; color: rgba(255,255,255,0.74); }}
   p strong {{ color: #fff; }}
   .sf-btn {{
-    width: 100%; height: 46px; border-radius: 11px; border: 0; cursor: pointer;
-    font: inherit; font-size: 15px; font-weight: 700;
-    display: inline-flex; align-items: center; justify-content: center; gap: 10px;
-    transition: transform 0.12s ease, opacity 0.15s ease, background 0.15s ease;
+    width: 100%; height: 48px; border-radius: 12px; border: 0; cursor: pointer;
+    font: inherit; font-size: 15.5px; font-weight: 800; color: #fff; background: {accent};
+    display: inline-flex; align-items: center; justify-content: center; text-decoration: none;
   }}
-  .sf-btn:active {{ transform: scale(0.985); }}
-  .sf-btn-primary {{ background: #fff; color: #111827; margin-bottom: 10px; }}
-  .sf-btn-primary:hover {{ background: #f3f4f6; }}
-  .sf-btn-accent {{ background: {accent}; color: #fff; margin-bottom: 10px; }}
-  .sf-btn-accent:hover {{ opacity: 0.92; }}
-  .sf-btn-ghost {{
-    background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.82);
-    border: 1px solid rgba(255,255,255,0.12);
+  .sf-btn:disabled {{ opacity: 0.55; cursor: default; }}
+  .sf-ok {{
+    width: 56px; height: 56px; border-radius: 16px; margin: 0 auto 16px;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(34,197,94,0.18); border: 1px solid rgba(34,197,94,0.45); color: #4ade80;
   }}
-  .sf-btn-ghost:hover {{ background: rgba(255,255,255,0.11); color: #fff; }}
-  .sf-hint {{ margin-top: 12px; font-size: 12.5px; color: rgba(255,255,255,0.52); min-height: 18px; }}
+  .sf-err {{ margin-top: 12px; font-size: 13px; color: #fca5a5; min-height: 18px; }}
   .hide {{ display: none !important; }}
 </style>
 </head>
 <body>
-  <div class=""sf-card"" id=""sf-card"">
+  <div class=""sf-card"">
     <div class=""sf-brand"">{encBrandUpper}</div>
-    <div class=""sf-badge hide"" id=""sf-done-badge"">
+    <div class=""sf-ok hide"" id=""sf-ok-ico"">
       <svg width=""28"" height=""28"" viewBox=""0 0 24 24"" fill=""none"" stroke=""currentColor"" stroke-width=""2.6"" stroke-linecap=""round"" stroke-linejoin=""round""><path d=""M5 12.5l4.5 4.5L19 7.5""/></svg>
     </div>
-    <h1 id=""sf-title"">Continue to {encProvider}</h1>
-    <p id=""sf-desc"">Complete your sign-in to unlock <strong>{encBrand}</strong> in the desktop app. This browser tab will close automatically when finished.</p>
-    <button type=""button"" class=""sf-btn sf-btn-primary"" id=""sf-launch-btn"">Continue with {encProvider}</button>
-    <button type=""button"" class=""sf-btn sf-btn-ghost"" id=""sf-close-btn"">Close Tab</button>
-    <div class=""sf-hint"" id=""sf-hint""></div>
+    <div class=""sf-code"" id=""sf-code-pill"">{encCode}</div>
+    <h1 id=""sf-title"">Sign in this device?</h1>
+    <p id=""sf-desc"">Checking your {encBrand} session on this phone…</p>
+    <button type=""button"" class=""sf-btn"" id=""sf-act-btn"">Unlock Device Now</button>
+    <div class=""sf-err"" id=""sf-err""></div>
   </div>
 <script>
 (function() {{
-  var stateId = {jsState};
-  var directAuthUrl = {jsDirectUrl};
-  var safeWebBase = {jsSafeWebBase};
-  var googleClientId = {jsGoogleClientId};
-  var loginHint = {jsLoginHint};
-  var statusUrl = {jsStatusUrl};
-  var initialErr = {jsInitialErr};
-  var providerName = {jsProvider};
-  var brandUpper = {jsBrandUpper};
-  var popupWin = null;
-  var finished = false;
-  var pollTimer = null;
-
+  var code = {jsCode};
+  var approveUrl = {jsApproveUrl};
+  var webUrl = {jsWebUrl};
+  var isPending = {jsIsPending};
   var titleEl = document.getElementById('sf-title');
   var descEl = document.getElementById('sf-desc');
-  var badgeEl = document.getElementById('sf-done-badge');
-  var launchBtn = document.getElementById('sf-launch-btn');
-  var closeBtn = document.getElementById('sf-close-btn');
-  var hintEl = document.getElementById('sf-hint');
+  var btnEl = document.getElementById('sf-act-btn');
+  var errEl = document.getElementById('sf-err');
+  var okIco = document.getElementById('sf-ok-ico');
+  var codePill = document.getElementById('sf-code-pill');
 
-  function esc(s) {{
-    return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/""/g, '&quot;');
-  }}
-
-  function buildAuthUrl() {{
-    if (directAuthUrl) return directAuthUrl;
-    if (!googleClientId) return '';
-    var redirectUri = window.location.origin + safeWebBase;
-    return 'https://accounts.google.com/o/oauth2/v2/auth'
-      + '?client_id=' + encodeURIComponent(googleClientId)
-      + '&redirect_uri=' + encodeURIComponent(redirectUri)
-      + '&response_type=token'
-      + '&scope=' + encodeURIComponent('openid email profile')
-      + '&state=' + encodeURIComponent('sf_jmp_' + stateId)
-      + '&include_granted_scopes=true'
-      + '&prompt=select_account'
-      + (loginHint ? '&login_hint=' + encodeURIComponent(loginHint) : '');
-  }}
-
-  function tryCloseSelf(fromUserClick) {{
-    try {{ if (popupWin && !popupWin.closed) popupWin.close(); }} catch (e0) {{}}
-    try {{ window.close(); }} catch (e1) {{}}
-    try {{ var s = window.open('', '_self'); if (s) s.close(); }} catch (e2) {{}}
-    if (fromUserClick) {{
-      setTimeout(function() {{
-        if (!window.closed && hintEl) {{
-          var shortcut = /Mac|iPhone|iPad/i.test(navigator.platform || '') ? '⌘W' : 'Ctrl+W';
-          hintEl.textContent = 'Your browser kept this tab open — press ' + shortcut + ' to close it.';
-        }}
-      }}, 160);
-    }}
-  }}
-
-  function showCompletedAndAutoClose(who) {{
-    if (finished) return;
-    finished = true;
-    if (pollTimer) {{ clearInterval(pollTimer); pollTimer = null; }}
-    tryCloseSelf(false);
-    setTimeout(function() {{ tryCloseSelf(false); }}, 60);
-    setTimeout(function() {{ tryCloseSelf(false); }}, 180);
-
-    badgeEl.classList.remove('hide', 'err');
-    titleEl.textContent = 'Signed in to ' + brandUpper;
-    descEl.innerHTML = (who ? ('Signed in as <strong>' + esc(who) + '</strong>. ') : '')
-      + 'Jellyfin Media Player has been unlocked automatically — you can close this browser tab.';
-    launchBtn.classList.add('hide');
-    closeBtn.className = 'sf-btn sf-btn-accent';
-    closeBtn.focus();
-  }}
-
-  function showErrorState(msg) {{
-    if (finished) return;
-    finished = true;
-    if (pollTimer) {{ clearInterval(pollTimer); pollTimer = null; }}
-    try {{ if (popupWin && !popupWin.closed) popupWin.close(); }} catch (e0) {{}}
-    badgeEl.innerHTML = '!';
-    badgeEl.style.fontSize = '24px';
-    badgeEl.style.fontWeight = '900';
-    badgeEl.classList.remove('hide');
-    badgeEl.classList.add('err');
-    titleEl.textContent = 'Sign-in could not finish';
-    descEl.textContent = msg || 'Please return to Jellyfin Media Player and try again.';
-    launchBtn.classList.add('hide');
-    closeBtn.className = 'sf-btn sf-btn-accent';
-  }}
-
-  function openPopupFlow() {{
-    var targetUrl = buildAuthUrl();
-    if (!targetUrl) {{
-      showErrorState('Sign-in URL is not available.');
-      return false;
-    }}
-    var w = 520, h = 660;
-    var left = Math.max(0, Math.round((window.screen.width - w) / 2));
-    var top = Math.max(0, Math.round((window.screen.height - h) / 2));
-    try {{
-      popupWin = window.open(targetUrl, 'sf_desktop_sso_' + stateId.slice(0, 8), 'popup=1,width=' + w + ',height=' + h + ',left=' + left + ',top=' + top);
-    }} catch (e) {{
-      popupWin = null;
-    }}
-    if (popupWin) {{
-      try {{ popupWin.focus(); }} catch (ef) {{}}
-      titleEl.textContent = 'Completing sign-in…';
-      descEl.innerHTML = 'Finish signing in with <strong>' + esc(providerName) + '</strong> in the popup window. Both windows will close automatically as soon as you finish.';
-      launchBtn.textContent = 'Reopen ' + providerName + ' Window';
-      hintEl.textContent = '';
-      return true;
-    }}
-    return false;
-  }}
-
-  closeBtn.addEventListener('click', function() {{ tryCloseSelf(true); }});
-  launchBtn.addEventListener('click', function() {{ openPopupFlow(); }});
-
-  if (initialErr) {{
-    showErrorState(initialErr);
+  if (!isPending) {{
+    titleEl.textContent = 'QR code expired';
+    descEl.textContent = 'This pairing code has expired or was already used. Scan the fresh QR code shown on screen.';
+    btnEl.classList.add('hide');
     return;
   }}
 
+  var sess = null;
+  var activeProf = null;
+  var jfToken = '';
+  var jfUserLabel = '';
   try {{
-    if (typeof BroadcastChannel === 'function') {{
-      var bc = new BroadcastChannel('streamflix_desktop_sso_v1');
-      bc.onmessage = function(ev) {{
-        var d = ev && ev.data;
-        if (d && (!d.stateId || d.stateId === stateId)) {{
-          if (d.type === 'desktop_sso_complete') showCompletedAndAutoClose(d.who || '');
-          else if (d.type === 'desktop_sso_error') showErrorState(d.message || '');
-        }}
-      }};
+    var raw = localStorage.getItem('streamflix_session_v7');
+    if (raw) sess = JSON.parse(raw);
+  }} catch (e) {{}}
+  try {{
+    var rawTabProf = sessionStorage.getItem('streamflix_tab_profile_v1') || localStorage.getItem('streamflix_active_profile_v64');
+    if (rawTabProf) activeProf = JSON.parse(rawTabProf);
+    if (activeProf && activeProf.accessToken) jfToken = String(activeProf.accessToken);
+  }} catch (eProf) {{}}
+  try {{
+    var rawCreds = localStorage.getItem('jellyfin_credentials');
+    if (rawCreds) {{
+      var parsedCreds = JSON.parse(rawCreds);
+      var srv = parsedCreds && parsedCreds.Servers && parsedCreds.Servers[0];
+      if (srv && srv.AccessToken && !jfToken) jfToken = String(srv.AccessToken);
     }}
-  }} catch (eBc) {{}}
+  }} catch (eJf) {{}}
 
-  window.addEventListener('storage', function(ev) {{
-    if (!ev || ev.key !== 'streamflix_desktop_sso_done_v1' || !ev.newValue) return;
-    try {{
-      var d = JSON.parse(ev.newValue);
-      if (d && (!d.stateId || d.stateId === stateId)) {{
-        if (d.type === 'desktop_sso_complete') showCompletedAndAutoClose(d.who || '');
-        else if (d.type === 'desktop_sso_error') showErrorState(d.message || '');
+  var isGuestToken = Boolean(sess && sess.authKind === 'guest_pass');
+  if (isGuestToken) {{
+    titleEl.textContent = 'Household Account Required';
+    descEl.textContent = 'Temporary Guest Passes cannot sign in new devices. Open StreamFlix and sign in with a household account instead.';
+    btnEl.classList.add('hide');
+    return;
+  }}
+  if (activeProf && activeProf.isKids) {{
+    titleEl.textContent = 'Kids Mode Active';
+    descEl.textContent = 'Exit Kids mode on this phone first before signing in another device.';
+    btnEl.classList.add('hide');
+    return;
+  }}
+  var hasSessionToken = Boolean(sess && sess.token && (!sess.expiresAt || Date.parse(sess.expiresAt) > Date.now()));
+  var hasToken = Boolean(hasSessionToken || jfToken);
+  if (!hasToken) {{
+    descEl.textContent = 'Sign in on your phone first — your screen (' + code + ') will unlock automatically right after.';
+    btnEl.textContent = 'Continue to Sign In';
+    btnEl.addEventListener('click', function() {{
+      var pendingPayload = JSON.stringify({{ code: code, savedAt: Date.now() }});
+      try {{ sessionStorage.setItem('streamflix_pending_tv_pair_v1', pendingPayload); }} catch (e1) {{}}
+      try {{ localStorage.setItem('streamflix_pending_tv_pair_v1', pendingPayload); }} catch (e2) {{}}
+      window.location.assign(webUrl + '?tvpair=' + encodeURIComponent(code) + '#/home');
+    }});
+    return;
+  }}
+
+  if (activeProf && activeProf.jellyfinUsername) jfUserLabel = String(activeProf.jellyfinUsername);
+  var who = (hasSessionToken && (sess.email || sess.username || sess.name)) || jfUserLabel || (activeProf && activeProf.name) || 'your account';
+  var safeWho = String(who).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/""/g, '&quot;');
+  descEl.innerHTML = 'Approve signing in this device as <strong>' + safeWho + '</strong>.';
+  btnEl.textContent = 'Unlock Device Now';
+  btnEl.addEventListener('click', function() {{
+    btnEl.disabled = true;
+    btnEl.textContent = 'Unlocking…';
+    errEl.textContent = '';
+    var reqHeaders = {{ 'Content-Type': 'application/json' }};
+    if (hasSessionToken && sess.token) reqHeaders['X-StreamFlix-Session'] = sess.token;
+    if (jfToken) reqHeaders['X-Emby-Token'] = jfToken;
+    fetch(approveUrl, {{
+      method: 'POST',
+      headers: reqHeaders,
+      body: JSON.stringify({{ code: code }})
+    }})
+    .then(function(r) {{
+      return r.text().then(function(txt) {{
+        var d = null;
+        try {{ d = txt ? JSON.parse(txt) : null; }} catch (eJson) {{}}
+        return {{ ok: r.ok, data: d }};
+      }});
+    }})
+    .then(function(res) {{
+      if (res.ok && res.data && res.data.ok) {{
+        okIco.classList.remove('hide');
+        codePill.classList.add('hide');
+        titleEl.textContent = 'Device Unlocked!';
+        descEl.textContent = 'Your screen is now signed in — pick who is watching.';
+        btnEl.classList.add('hide');
+        return;
       }}
-    }} catch (eSt) {{}}
+      if (res.data && res.data.code === 'auth_required') {{
+        var pendingPayload2 = JSON.stringify({{ code: code, savedAt: Date.now() }});
+        try {{ localStorage.removeItem('streamflix_session_v7'); }} catch (eR) {{}}
+        try {{ sessionStorage.setItem('streamflix_pending_tv_pair_v1', pendingPayload2); }} catch (eS1) {{}}
+        try {{ localStorage.setItem('streamflix_pending_tv_pair_v1', pendingPayload2); }} catch (eS2) {{}}
+        window.location.assign(webUrl + '?tvpair=' + encodeURIComponent(code) + '#/home');
+        return;
+      }}
+      btnEl.disabled = false;
+      btnEl.textContent = 'Unlock Device Now';
+      errEl.textContent = (res.data && res.data.message) || 'Could not approve device sign-in.';
+    }})
+    .catch(function() {{
+      btnEl.disabled = false;
+      btnEl.textContent = 'Unlock Device Now';
+      errEl.textContent = 'Network error — check your connection and try again.';
+    }});
   }});
-
-  pollTimer = setInterval(function() {{
-    if (finished || !stateId) return;
-    fetch(statusUrl, {{ cache: 'no-store', credentials: 'same-origin' }})
-      .then(function(r) {{ return r.ok ? r.json() : null; }})
-      .then(function(res) {{
-        if (!res || !res.status || res.status === 'pending') return;
-        if (res.status === 'complete') showCompletedAndAutoClose(res.who || '');
-        else if (res.status === 'error') showErrorState(res.message || '');
-      }})
-      .catch(function() {{}});
-  }}, 650);
-
-  if (!openPopupFlow()) {{
-    try {{ launchBtn.focus(); }} catch (eF) {{}}
-  }}
 }})();
 </script>
 </body>
 </html>";
-    }
-
-    private static string BuildDesktopRelayPopupCompleteHtml(PluginConfiguration config, string whoLabel, string stateId, string? errorMessage)
-    {
-        var brand = string.IsNullOrWhiteSpace(config.CustomBrandName) ? "StreamFlix" : config.CustomBrandName.Trim();
-        var accent = NormalizeSafeHexColor(config.CustomAccentColor);
-        var encBrandUpper = System.Net.WebUtility.HtmlEncode(brand.ToUpperInvariant());
-        var encWho = System.Net.WebUtility.HtmlEncode(whoLabel ?? string.Empty);
-        var encErr = System.Net.WebUtility.HtmlEncode(errorMessage ?? string.Empty);
-        var isErr = !string.IsNullOrWhiteSpace(errorMessage);
-        var jsPayload = JsonSerializer.Serialize(new
-        {
-            type = isErr ? "desktop_sso_error" : "desktop_sso_complete",
-            stateId = stateId ?? string.Empty,
-            who = whoLabel ?? string.Empty,
-            message = errorMessage ?? string.Empty,
-            ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-        });
-
-        var heading = isErr ? "Sign-in could not finish" : $"Signed in to {encBrandUpper}";
-        var bodyCopy = isErr
-            ? encErr
-            : ((string.IsNullOrEmpty(encWho) ? string.Empty : $"Signed in as <strong>{encWho}</strong>. ")
-                + "Jellyfin Media Player has been unlocked automatically — closing this window…");
-
-        return $@"<!DOCTYPE html>
-<html lang=""en"">
-<head>
-<meta charset=""utf-8"" />
-<meta name=""viewport"" content=""width=device-width, initial-scale=1"" />
-<title>{heading}</title>
-<style>
-  * {{ box-sizing: border-box; }}
-  html, body {{
-    margin: 0; padding: 0; min-height: 100vh; background: #0d0d10; color: #f3f4f6;
-    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Inter, sans-serif;
-    display: flex; align-items: center; justify-content: center; padding: 24px;
-  }}
-  .sf-card {{
-    width: 100%; max-width: 420px; background: #16161b; border: 1px solid rgba(255,255,255,0.10);
-    border-radius: 18px; padding: 32px 28px; text-align: center; box-shadow: 0 24px 64px rgba(0,0,0,0.65);
-  }}
-  h1 {{ margin: 0 0 10px; font-size: 22px; font-weight: 800; color: #fff; }}
-  p {{ margin: 0 0 22px; font-size: 14px; line-height: 1.5; color: rgba(255,255,255,0.74); }}
-  p strong {{ color: #fff; }}
-  button {{
-    width: 100%; height: 44px; border-radius: 10px; border: 0; cursor: pointer;
-    background: {accent}; color: #fff; font: inherit; font-size: 14.5px; font-weight: 700;
-  }}
-  .sf-hint {{ margin-top: 10px; font-size: 12px; color: rgba(255,255,255,0.5); min-height: 16px; }}
-</style>
-</head>
-<body>
-  <div class=""sf-card"">
-    <h1>{heading}</h1>
-    <p>{bodyCopy}</p>
-    <button type=""button"" id=""sf-close"">Close Window</button>
-    <div class=""sf-hint"" id=""sf-hint""></div>
-  </div>
-<script>
-(function() {{
-  var msg = {jsPayload};
-  try {{ if (typeof BroadcastChannel === 'function') new BroadcastChannel('streamflix_desktop_sso_v1').postMessage(msg); }} catch (e1) {{}}
-  try {{ localStorage.setItem('streamflix_desktop_sso_done_v1', JSON.stringify(msg)); }} catch (e2) {{}}
-  function closeNow(manual) {{
-    try {{ window.close(); }} catch (e3) {{}}
-    try {{ var s = window.open('', '_self'); if (s) s.close(); }} catch (e4) {{}}
-    if (manual) {{
-      setTimeout(function() {{
-        var h = document.getElementById('sf-hint');
-        if (!window.closed && h) {{
-          h.textContent = 'Press ' + (/Mac|iPhone|iPad/i.test(navigator.platform || '') ? '⌘W' : 'Ctrl+W') + ' to close this tab.';
-        }}
-      }}, 150);
-    }}
-  }}
-  document.getElementById('sf-close').addEventListener('click', function() {{ closeNow(true); }});
-  closeNow(false);
-  setTimeout(function() {{ closeNow(false); }}, 50);
-  setTimeout(function() {{ closeNow(false); }}, 180);
-}})();
-</script>
-</body>
-</html>";
-    }
-
-    private static string NormalizeSafeHexColor(string? raw)
-    {
-        var s = (raw ?? string.Empty).Trim();
-        if (s.Length == 7 && s[0] == '#' && s.Skip(1).All(Uri.IsHexDigit))
-        {
-            return s;
-        }
-
-        return "#E50914";
     }
 
     private static bool IsSafeHostHeader(string raw)

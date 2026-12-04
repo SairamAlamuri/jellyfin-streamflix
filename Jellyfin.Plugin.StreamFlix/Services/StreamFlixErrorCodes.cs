@@ -1,6 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.Filters;
 
@@ -12,6 +16,9 @@ namespace Jellyfin.Plugin.StreamFlix.Services;
 /// </summary>
 public static class StreamFlixErrorCodes
 {
+    // Boot, Injection & Bundle Watchdog (001-099)
+    public const string BootBundleBlocked = "SF-BOOT-001";
+
     // Authentication & Household Session (100-199)
     public const string HouseholdSignInRequired = "SF-AUTH-101";
     public const string InvalidCredentials = "SF-AUTH-102";
@@ -24,6 +31,7 @@ public static class StreamFlixErrorCodes
     public const string GateUnconfiguredOrOwnerUnprotected = "SF-AUTH-109";
     public const string JellyfinSessionRequired = "SF-AUTH-110";
     public const string RemoteAccessDisabled = "SF-AUTH-111";
+    public const string CrossOriginForbidden = "SF-AUTH-112";
 
     // Custom OpenID Connect / SSO (200-299)
     public const string OidcNotConfigured = "SF-OIDC-201";
@@ -43,6 +51,7 @@ public static class StreamFlixErrorCodes
     public const string ProfileAdminLinkForbidden = "SF-PROF-305";
     public const string ProfileValidationFailed = "SF-PROF-306";
     public const string ProfileActivationForbidden = "SF-PROF-307";
+    public const string ProfileBedtimeLocked = "SF-PROF-308";
     public const string PinRequired = "SF-PIN-310";
     public const string AdultPinRequired = "SF-PIN-311";
     public const string PinInvalid = "SF-PIN-312";
@@ -78,9 +87,30 @@ public static class StreamFlixErrorCodes
     public const string RateLimitedGeneric = "SF-REQ-749";
     public const string InternalServerError = "SF-SRV-750";
 
+    // Client UI Render Fault Boundaries (800-899)
+    public const string UiRenderFault = "SF-UI-801";
+
+    // Custom Client API (900-949)
+    public const string ClientApiDisabled = "SF-API-901";
+    public const string ClientApiAuthRequired = "SF-API-902";
+    public const string ClientApiScopeDisabled = "SF-API-903";
+    public const string ClientApiRateLimited = "SF-API-904";
+    public const string ClientApiOriginDenied = "SF-API-905";
+
+    /// <summary>
+    /// External GitHub documentation URL where all <c>SF-*</c> error explanations and remediation steps are hosted.
+    /// </summary>
+    public const string GitHubErrorDocsBaseUrl = "https://github.com/streamflix-dev/jellyfin-streamflix/wiki/Error-Codes";
+
+    private static readonly Regex CanonicalErrorCodeRegex = new(
+        @"^SF-[A-Z]+-\d{2,3}$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(250));
+
     private static readonly Dictionary<string, string> BySymbolicCode = new(StringComparer.OrdinalIgnoreCase)
     {
         ["google_required"] = HouseholdSignInRequired,
+        ["auth_required"] = HouseholdSignInRequired,
         ["jellyfin_auth_required"] = JellyfinSessionRequired,
         ["invalid_credentials"] = InvalidCredentials,
         ["login_locked"] = LoginRateLimited,
@@ -91,6 +121,7 @@ public static class StreamFlixErrorCodes
         ["admin_fallback_disabled"] = AdminFallbackDisabled,
         ["lan_only"] = AdminFallbackDisabled,
         ["remote_access_disabled"] = RemoteAccessDisabled,
+        ["cross_origin_forbidden"] = CrossOriginForbidden,
 
         ["oidc_disabled"] = OidcNotConfigured,
         ["oidc_unconfigured"] = OidcNotConfigured,
@@ -113,6 +144,8 @@ public static class StreamFlixErrorCodes
         ["admin_profile_required"] = ProfileActivationForbidden,
         ["profile_account_mismatch"] = ProfileActivationForbidden,
         ["profile_protection_required"] = ProfileActivationForbidden,
+        ["bedtime_locked"] = ProfileBedtimeLocked,
+        ["profile_bedtime_locked"] = ProfileBedtimeLocked,
         ["invalid_link"] = ProfileValidationFailed,
 
         ["pin_required"] = PinRequired,
@@ -141,14 +174,53 @@ public static class StreamFlixErrorCodes
         ["guest_admin_forbidden"] = GuestPassAdminForbidden,
 
         ["admin_required"] = AdminRequired,
+        ["admin_only"] = AdminRequired,
+        ["boot_blocked"] = BootBundleBlocked,
         ["room_not_found"] = WatchPartyNotFound,
         ["host_only"] = WatchPartyForbidden,
         ["watch_party_disabled"] = WatchPartyForbidden,
         ["watchparty_disabled"] = WatchPartyForbidden,
         ["kids_forbidden"] = WatchPartyForbidden,
         ["invalid_item_id"] = BadRequestPayload,
+        ["invalid_code"] = BadRequestPayload,
+        ["code_expired"] = NotFoundGeneric,
         ["item_not_found"] = NotFoundGeneric,
+        ["ui_render_fault"] = UiRenderFault,
+        ["client_api_disabled"] = ClientApiDisabled,
+        ["client_api_auth_required"] = ClientApiAuthRequired,
+        ["client_api_scope_disabled"] = ClientApiScopeDisabled,
+        ["client_api_rate_limited"] = ClientApiRateLimited,
+        ["client_api_origin_denied"] = ClientApiOriginDenied,
     };
+
+    /// <summary>
+    /// Builds the external GitHub reference URL for a given <c>SF-*</c> error code (or symbolic code),
+    /// validating strictly against <c>SF-[A-Z]+-\d{2,3}</c> so untrusted query strings cannot inject URLs.
+    /// </summary>
+    public static string GetDocsUrl(string? code = null)
+    {
+        if (string.IsNullOrWhiteSpace(code))
+        {
+            return GitHubErrorDocsBaseUrl;
+        }
+
+        var trimmed = code.Trim();
+        if (BySymbolicCode.TryGetValue(trimmed, out var mapped))
+        {
+            trimmed = mapped;
+        }
+        else
+        {
+            trimmed = trimmed.ToUpperInvariant();
+        }
+
+        if (CanonicalErrorCodeRegex.IsMatch(trimmed))
+        {
+            return $"{GitHubErrorDocsBaseUrl}#{trimmed.ToLowerInvariant()}";
+        }
+
+        return GitHubErrorDocsBaseUrl;
+    }
 
     public static string Resolve(string? symbolicCode, int statusCode, string? routePath = null)
     {
@@ -158,6 +230,19 @@ public static class StreamFlixErrorCodes
         }
 
         var path = (routePath ?? string.Empty).ToLowerInvariant();
+        if (path.Contains("/auth/tvpair/", StringComparison.Ordinal))
+        {
+            return statusCode switch
+            {
+                400 => BadRequestPayload,
+                401 => HouseholdSignInRequired,
+                403 => ForbiddenGeneric,
+                404 => NotFoundGeneric,
+                429 => LoginRateLimited,
+                _ => InternalServerError,
+            };
+        }
+
         if (path.Contains("/seerr/", StringComparison.Ordinal))
         {
             return statusCode switch
@@ -312,9 +397,10 @@ public sealed class StreamFlixErrorEnvelopeAttribute : ResultFilterAttribute
                 continue;
             }
 
-            var camelName = p.Name.Length > 1 && char.IsUpper(p.Name[0]) && char.IsLower(p.Name[1])
-                ? char.ToLowerInvariant(p.Name[0]) + p.Name.Substring(1)
-                : p.Name;
+            var explicitJsonName = p.GetCustomAttribute<JsonPropertyNameAttribute>()?.Name;
+            var camelName = !string.IsNullOrWhiteSpace(explicitJsonName)
+                ? explicitJsonName!
+                : JsonNamingPolicy.CamelCase.ConvertName(p.Name);
             dict[camelName] = p.GetValue(val);
         }
 
@@ -333,5 +419,199 @@ public sealed class StreamFlixErrorEnvelopeAttribute : ResultFilterAttribute
         objResult.Value = dict;
 
         base.OnResultExecuting(context);
+    }
+}
+
+/// <summary>
+/// Blocks cross-site / cross-origin state-changing requests (<c>POST</c>, <c>PUT</c>, <c>DELETE</c>, <c>PATCH</c>)
+/// against <c>/StreamFlix/*</c> endpoints — protecting LAN-bypassed households, OIDC handoff cookies, and Guest Pass cookies against CSRF.
+/// </summary>
+[AttributeUsage(AttributeTargets.Class | AttributeTargets.Method)]
+public sealed class StreamFlixSameOriginGuardAttribute : ActionFilterAttribute
+{
+    public override void OnActionExecuting(ActionExecutingContext context)
+    {
+        var req = context.HttpContext.Request;
+        if (HttpMethods.IsGet(req.Method) || HttpMethods.IsHead(req.Method) || HttpMethods.IsOptions(req.Method))
+        {
+            base.OnActionExecuting(context);
+            return;
+        }
+
+        var remoteIp = context.HttpContext.Connection?.RemoteIpAddress;
+        var cfg = Plugin.Instance?.Configuration;
+        var allowTailscale = cfg?.TreatTailscaleAsLocalLan ?? true;
+        var trustedForwardedHost = StreamFlixSessionService.IsTrustedReverseProxyConnection(remoteIp, allowTailscale)
+            ? req.Headers["X-Forwarded-Host"].ToString()
+            : string.Empty;
+        var originHdr = req.Headers["Origin"].ToString();
+
+        var isAllowlistedCustomClientPost = cfg is { EnableCustomClientApi: true }
+            && req.Path.Value != null
+            && req.Path.Value.Contains("/StreamFlix/Api/v1/", StringComparison.OrdinalIgnoreCase)
+            && IsExplicitlyAllowedClientOrigin(originHdr, cfg.CustomClientAllowedOrigins)
+            && (!string.IsNullOrWhiteSpace(req.Headers["Authorization"])
+                || !string.IsNullOrWhiteSpace(req.Headers["X-Emby-Token"])
+                || !string.IsNullOrWhiteSpace(req.Headers["X-MediaBrowser-Token"])
+                || !string.IsNullOrWhiteSpace(req.Headers["X-StreamFlix-Session"])
+                || req.Path.Value.Contains("/StreamFlix/Api/v1/Auth/", StringComparison.OrdinalIgnoreCase));
+
+        if (!isAllowlistedCustomClientPost && !IsSameOriginOrNativeRequest(
+            req.Host.Value,
+            trustedForwardedHost,
+            originHdr,
+            req.Headers["Sec-Fetch-Site"].ToString()))
+        {
+            context.Result = new ObjectResult(new
+            {
+                ok = false,
+                verified = false,
+                code = "cross_origin_forbidden",
+                errorCode = StreamFlixErrorCodes.CrossOriginForbidden,
+                message = "Cross-origin state-changing request rejected for security.",
+            })
+            {
+                StatusCode = StatusCodes.Status403Forbidden,
+            };
+            return;
+        }
+
+        base.OnActionExecuting(context);
+    }
+
+    public static bool IsSameOriginOrNativeRequest(
+        string? requestHost,
+        string? forwardedHost,
+        string? originHeader,
+        string? secFetchSiteHeader)
+    {
+        var secSite = (secFetchSiteHeader ?? string.Empty).Trim();
+        if (string.Equals(secSite, "cross-site", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var origin = (originHeader ?? string.Empty).Trim();
+        if (string.IsNullOrEmpty(origin))
+        {
+            return true;
+        }
+
+        // Sandboxed cross-site iframes send literal "Origin: null"
+        if (string.Equals(origin, "null", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        // Native desktop/mobile WebView shells (e.g. JMP file://, qrc://, capacitor://, tauri://)
+        if (origin.StartsWith("file:", StringComparison.OrdinalIgnoreCase)
+            || origin.StartsWith("qrc:", StringComparison.OrdinalIgnoreCase)
+            || origin.StartsWith("app:", StringComparison.OrdinalIgnoreCase)
+            || origin.StartsWith("capacitor:", StringComparison.OrdinalIgnoreCase)
+            || origin.StartsWith("tauri:", StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (!Uri.TryCreate(origin, UriKind.Absolute, out var originUri))
+        {
+            return false;
+        }
+
+        var originAuth = originUri.Authority;
+        var reqHostClean = (requestHost ?? string.Empty).Trim();
+        if (!string.IsNullOrEmpty(reqHostClean) && AuthoritiesMatch(originUri, reqHostClean))
+        {
+            return true;
+        }
+
+        if (!string.IsNullOrWhiteSpace(forwardedHost))
+        {
+            foreach (var fh in forwardedHost.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                if (AuthoritiesMatch(originUri, fh))
+                {
+                    return true;
+                }
+            }
+        }
+
+        return string.IsNullOrEmpty(reqHostClean) && !string.IsNullOrEmpty(originAuth);
+    }
+
+    private static bool AuthoritiesMatch(Uri originUri, string candidateHostPort)
+    {
+        if (string.Equals(originUri.Authority, candidateHostPort, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        // Handle default port normalization when proxy strips :443 or :80 from Host header
+        if (originUri.IsDefaultPort && string.Equals(originUri.Host, candidateHostPort, StringComparison.OrdinalIgnoreCase))
+        {
+            return true;
+        }
+
+        if (Uri.TryCreate($"{originUri.Scheme}://{candidateHostPort}", UriKind.Absolute, out var candUri))
+        {
+            return string.Equals(originUri.Host, candUri.Host, StringComparison.OrdinalIgnoreCase)
+                && originUri.Port == candUri.Port;
+        }
+
+        return false;
+    }
+
+    public static bool IsExplicitlyAllowedClientOrigin(string? originHeader, IReadOnlyList<string>? allowedOrigins)
+    {
+        var rawOrigin = NormalizeOriginEntry(originHeader);
+        if (string.IsNullOrEmpty(rawOrigin) || allowedOrigins == null || allowedOrigins.Count == 0)
+        {
+            return false;
+        }
+
+        foreach (var entry in allowedOrigins)
+        {
+            var norm = NormalizeOriginEntry(entry);
+            if (!string.IsNullOrEmpty(norm) && string.Equals(rawOrigin, norm, StringComparison.OrdinalIgnoreCase))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public static string NormalizeOriginEntry(string? raw)
+    {
+        if (string.IsNullOrWhiteSpace(raw))
+        {
+            return string.Empty;
+        }
+
+        var trimmed = raw.Trim().TrimEnd('/');
+        if (trimmed == "*" || string.Equals(trimmed, "null", StringComparison.OrdinalIgnoreCase))
+        {
+            return string.Empty;
+        }
+
+        if (!Uri.TryCreate(trimmed, UriKind.Absolute, out var u))
+        {
+            return string.Empty;
+        }
+
+        var scheme = u.Scheme.ToLowerInvariant();
+        if (scheme is not ("https" or "http" or "tauri" or "capacitor" or "app"))
+        {
+            return string.Empty;
+        }
+
+        if (!string.IsNullOrEmpty(u.UserInfo) || !string.IsNullOrEmpty(u.Query) || !string.IsNullOrEmpty(u.Fragment))
+        {
+            return string.Empty;
+        }
+
+        return u.IsDefaultPort
+            ? $"{scheme}://{u.Host.ToLowerInvariant()}"
+            : $"{scheme}://{u.Host.ToLowerInvariant()}:{u.Port}";
     }
 }

@@ -43,6 +43,7 @@ public partial class StreamFlixController
     [Produces(MediaTypeNames.Application.Json)]
     public async Task<ActionResult<object>> GetPopularScores()
     {
+        SetNoStoreSecurityHeaders();
         var config = Config;
         var caller = await GetCallerAsync(config).ConfigureAwait(false);
         if (!HasHouseholdAccess(config, caller))
@@ -71,11 +72,31 @@ public partial class StreamFlixController
             return StatusCode(403, new { code = "admin_required", message = "Only an active Jellyfin administrator profile can test Seerr settings." });
         }
 
-        var url = !string.IsNullOrWhiteSpace(request?.SeerrUrl) ? request!.SeerrUrl : config.SeerrUrl;
+        var url = !string.IsNullOrWhiteSpace(request?.SeerrUrl) ? request!.SeerrUrl! : config.SeerrUrl;
         var rawKey = (request?.SeerrApiKey ?? string.Empty).Trim();
-        var apiKey = string.IsNullOrEmpty(rawKey) || string.Equals(rawKey, "__KEEP__", StringComparison.Ordinal)
-            ? config.SeerrApiKey
-            : rawKey;
+        var useStoredKey = string.IsNullOrEmpty(rawKey) || string.Equals(rawKey, "__KEEP__", StringComparison.Ordinal);
+        // SEC-04: only forward the stored key to the exact origin it was saved for (both URLs must be present and valid)
+        if (useStoredKey
+            && !string.IsNullOrWhiteSpace(config.SeerrApiKey)
+            && !HasSameUrlOrigin(url, config.SeerrUrl))
+        {
+            return Ok(new
+            {
+                status = "error",
+                summary = "Enter the Seerr API key for the new server URL before testing.",
+                checks = new[]
+                {
+                    new
+                    {
+                        status = "error",
+                        label = "API Key Origin Guard",
+                        detail = "For security, StreamFlix never forwards a saved Seerr API key to a different server host. Paste the API key for the new URL to test.",
+                    },
+                },
+            });
+        }
+
+        var apiKey = useStoredKey ? config.SeerrApiKey : rawKey;
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(HttpContext.RequestAborted);
         cts.CancelAfter(TimeSpan.FromSeconds(10));
@@ -1015,14 +1036,24 @@ public partial class StreamFlixController
             return;
         }
 
+        var now = DateTimeOffset.UtcNow;
+        var cutoff = now.AddDays(-7);
         if (ProfileSeerrQuotaLog.Count > 256)
         {
-            ProfileSeerrQuotaLog.Clear();
+            foreach (var kv in ProfileSeerrQuotaLog)
+            {
+                lock (kv.Value)
+                {
+                    kv.Value.RemoveAll(ts => ts < cutoff);
+                    if (kv.Value.Count == 0)
+                    {
+                        ProfileSeerrQuotaLog.TryRemove(kv.Key, out _);
+                    }
+                }
+            }
         }
 
         var list = ProfileSeerrQuotaLog.GetOrAdd(profileId.Trim(), _ => new List<DateTimeOffset>());
-        var now = DateTimeOffset.UtcNow;
-        var cutoff = now.AddDays(-7);
         lock (list)
         {
             list.RemoveAll(ts => ts < cutoff);
@@ -1032,15 +1063,35 @@ public partial class StreamFlixController
 
     private static bool AllowSeerrSubmitRate(string key)
     {
-        if (SeerrRequestRateMap.Count > 512)
+        var safeKey = key.Length > 160 ? key.Substring(0, 160) : key;
+        var now = DateTimeOffset.UtcNow;
+        if (SeerrRequestRateMap.Count >= 1024)
         {
-            SeerrRequestRateMap.Clear();
+            foreach (var kv in SeerrRequestRateMap)
+            {
+                if (kv.Value.WindowReset <= now)
+                {
+                    SeerrRequestRateMap.TryRemove(kv.Key, out _);
+                }
+            }
+
+            if (SeerrRequestRateMap.Count >= 1024)
+            {
+                foreach (var oldestKey in SeerrRequestRateMap
+                    .OrderBy(kv => kv.Value.Count > 1 ? 1 : 0)
+                    .ThenBy(kv => kv.Value.WindowReset)
+                    .Take(128)
+                    .Select(kv => kv.Key)
+                    .ToList())
+                {
+                    SeerrRequestRateMap.TryRemove(oldestKey, out _);
+                }
+            }
         }
 
-        var now = DateTimeOffset.UtcNow;
         var window = TimeSpan.FromMinutes(5);
         var updated = SeerrRequestRateMap.AddOrUpdate(
-            key,
+            safeKey,
             _ => (1, now.Add(window)),
             (_, existing) => existing.WindowReset <= now
                 ? (1, now.Add(window))

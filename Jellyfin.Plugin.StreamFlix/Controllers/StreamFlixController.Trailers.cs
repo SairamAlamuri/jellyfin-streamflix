@@ -25,9 +25,15 @@ namespace Jellyfin.Plugin.StreamFlix.Controllers;
 // YouTube Trailer Resolution (Jellyfin RemoteTrailers + Embeddable YouTube Search Fallback) & Error-153-Safe Embed Relay
 public partial class StreamFlixController
 {
-    private static readonly Regex YouTubeIdRegex = new(@"^[A-Za-z0-9_-]{11}$", RegexOptions.Compiled);
+    private static readonly Regex YouTubeIdRegex = new(
+        @"^[A-Za-z0-9_-]{11}$",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(250));
 
-    private static readonly Regex YouTubeSearchVideoIdRegex = new(@"""videoId""\s*:\s*""([A-Za-z0-9_-]{11})""", RegexOptions.Compiled);
+    private static readonly Regex YouTubeSearchVideoIdRegex = new(
+        @"""videoId""\s*:\s*""([A-Za-z0-9_-]{11})""",
+        RegexOptions.Compiled | RegexOptions.CultureInvariant,
+        TimeSpan.FromMilliseconds(250));
 
     private static readonly HttpClient TrailerHttpClient = CreateTrailerHttpClient();
 
@@ -55,11 +61,15 @@ public partial class StreamFlixController
         {
             AutomaticDecompression = DecompressionMethods.All,
             AllowAutoRedirect = true,
+            MaxAutomaticRedirections = 2,
+            UseCookies = false,
             PooledConnectionLifetime = TimeSpan.FromMinutes(10),
+            ConnectCallback = StreamFlixSessionService.ConnectSafeExternalSocketAsync,
         };
         var client = new HttpClient(handler)
         {
             Timeout = TimeSpan.FromSeconds(5),
+            MaxResponseContentBufferSize = 2L * 1024 * 1024,
         };
         client.DefaultRequestHeaders.TryAddWithoutValidation(
             "User-Agent",
@@ -194,12 +204,23 @@ public partial class StreamFlixController
             return Ok(BuildTrailerResolveResponse(cached));
         }
 
-        // Trim cache if it exceeds 2,000 entries
-        if (TrailerResolveCache.Count > 2000)
+        // Sweep expired entries first and cap TrailerResolveCache at 2,000 entries
+        if (TrailerResolveCache.Count >= 2000)
         {
-            foreach (var staleKey in TrailerResolveCache.Keys.Take(400))
+            foreach (var kv in TrailerResolveCache)
             {
-                TrailerResolveCache.TryRemove(staleKey, out _);
+                if (kv.Value.ExpiresAtUtc <= now)
+                {
+                    TrailerResolveCache.TryRemove(kv.Key, out _);
+                }
+            }
+
+            if (TrailerResolveCache.Count >= 2000)
+            {
+                foreach (var staleKey in TrailerResolveCache.OrderBy(k => k.Value.ExpiresAtUtc).Take(400).Select(k => k.Key).ToList())
+                {
+                    TrailerResolveCache.TryRemove(staleKey, out _);
+                }
             }
         }
 
@@ -319,7 +340,8 @@ public partial class StreamFlixController
         [FromQuery] int mute = 1,
         [FromQuery] int controls = 0,
         [FromQuery] int loop = 0,
-        [FromQuery] int start = 0)
+        [FromQuery] int start = 0,
+        [FromQuery] int hero = 0)
     {
         if (string.IsNullOrWhiteSpace(youtubeId) || !YouTubeIdRegex.IsMatch(youtubeId.Trim()))
         {
@@ -327,17 +349,23 @@ public partial class StreamFlixController
         }
 
         var cleanId = youtubeId.Trim();
+        var isHeroEmbed = hero != 0;
+        var allowAudio = !isHeroEmbed || Config.AllowHeroTrailerAudio;
         Response.Headers["Referrer-Policy"] = "strict-origin-when-cross-origin";
-        Response.Headers["Cache-Control"] = "public, max-age=3600";
+        Response.Headers["Cache-Control"] = isHeroEmbed ? "no-store, max-age=0" : "public, max-age=3600";
         Response.Headers["X-Content-Type-Options"] = "nosniff";
+        Response.Headers["X-Frame-Options"] = "SAMEORIGIN";
+        Response.Headers["Content-Security-Policy"] = "frame-ancestors 'self'; frame-src https://www.youtube-nocookie.com https://www.youtube.com; object-src 'none'; base-uri 'none'";
 
         var html = BuildYouTubeEmbedRelayHtml(
             cleanId,
             autoplay != 0,
-            mute != 0,
+            !allowAudio || mute != 0,
             controls != 0,
             loop != 0,
-            start);
+            start,
+            allowAudio,
+            isHeroEmbed);
         return Content(html, "text/html; charset=utf-8", Encoding.UTF8);
     }
 
@@ -347,11 +375,16 @@ public partial class StreamFlixController
         bool mute,
         bool controls,
         bool loop,
-        int startSeconds = 0)
+        int startSeconds = 0,
+        bool allowAudio = true,
+        bool isHero = false)
     {
         var ap = autoplay ? "1" : "0";
-        var mu = mute ? "1" : "0";
-        var ct = controls ? "1" : "0";
+        var mu = (!allowAudio || mute) ? "1" : "0";
+        var ct = (controls && !isHero) ? "1" : "0";
+        var allowAudioJs = allowAudio ? "true" : "false";
+        var isHeroJs = isHero ? "true" : "false";
+        var iframePointerCss = isHero ? "pointer-events:none;" : string.Empty;
         var lp = loop ? $"&loop=1&playlist={youtubeId}" : string.Empty;
         var st = startSeconds > 0 ? $"&start={Math.Clamp(startSeconds, 1, 600).ToString(CultureInfo.InvariantCulture)}" : string.Empty;
 
@@ -364,7 +397,7 @@ public partial class StreamFlixController
 <title>Trailer</title>
 <style>
 html,body{{margin:0;padding:0;width:100%;height:100%;overflow:hidden;background:#000;}}
-iframe{{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;border:0;display:block;}}
+iframe{{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;border:0;display:block;{iframePointerCss}}}
 </style>
 </head>
 <body>
@@ -376,6 +409,9 @@ iframe{{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;b
   var acked = false;
   var hsTimer = null;
   var hsCount = 0;
+  var nudgeCount = 0;
+  var shouldAutoplay = {ap} === 1;
+  var isHero = {isHeroJs};
   var originParam = '';
   try {{
     if (window.location && /^https?:/i.test(window.location.protocol)) {{
@@ -401,6 +437,12 @@ iframe{{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;b
     }} catch (e) {{}}
   }}
 
+  function nudgeAutoplayIfNeeded() {{
+    if (!shouldAutoplay || nudgeCount >= 3) return;
+    nudgeCount++;
+    postYt({{ event: 'command', func: 'playVideo', args: [] }});
+  }}
+
   function sendHandshake() {{
     if (acked || hsCount >= 12) {{
       if (hsTimer) {{ clearInterval(hsTimer); hsTimer = null; }}
@@ -423,24 +465,37 @@ iframe{{position:absolute;top:0;right:0;bottom:0;left:0;width:100%;height:100%;b
       if (hsTimer) {{ clearInterval(hsTimer); hsTimer = null; }}
       if (d.event === 'onReady' || d.event === 'initialDelivery') {{
         postParent({{ event: 'ready' }});
+        nudgeAutoplayIfNeeded();
       }}
-      if (d.event === 'infoDelivery' && d.info) {{
-        if (typeof d.info.playerState === 'number') {{
-          postParent({{ event: 'state', state: d.info.playerState }});
-        }}
+      var pState = null;
+      if (d.event === 'infoDelivery' && d.info && typeof d.info.playerState === 'number') {{
+        pState = d.info.playerState;
       }} else if (d.event === 'onStateChange' && typeof d.info === 'number') {{
-        postParent({{ event: 'state', state: d.info }});
+        pState = d.info;
+      }}
+      if (pState !== null) {{
+        if ((pState === 5 || (isHero && pState === 2)) && shouldAutoplay) {{
+          nudgeAutoplayIfNeeded();
+        }}
+        postParent({{ event: 'state', state: pState }});
       }} else if (d.event === 'onError') {{
         postParent({{ event: 'error', code: d.info }});
       }}
       return;
     }}
+    if (ev.source !== window.parent) return;
     var cmdMsg = ev.data;
     if (typeof cmdMsg === 'string') {{
       try {{ cmdMsg = JSON.parse(cmdMsg); }} catch (e) {{ return; }}
     }}
     if (cmdMsg && cmdMsg.target === 'streamflix-yt' && cmdMsg.cmd) {{
-      postYt({{ event: 'command', func: String(cmdMsg.cmd), args: Array.isArray(cmdMsg.args) ? cmdMsg.args : [] }});
+      var fn = String(cmdMsg.cmd);
+      var allowAudio = {allowAudioJs};
+      var allowed = {{ mute: 1, unMute: 1, setVolume: 1, pauseVideo: 1, playVideo: 1, stopVideo: 1 }};
+      if (!allowed[fn]) return;
+      if (isHero && fn === 'pauseVideo') return;
+      if (!allowAudio && (fn === 'unMute' || (fn === 'setVolume' && cmdMsg.args && Number(cmdMsg.args[0]) > 0))) return;
+      postYt({{ event: 'command', func: fn, args: Array.isArray(cmdMsg.args) ? cmdMsg.args.slice(0, 2) : [] }});
     }}
   }});
 

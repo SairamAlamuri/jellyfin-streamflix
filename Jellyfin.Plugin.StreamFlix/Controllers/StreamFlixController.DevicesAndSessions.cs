@@ -246,6 +246,78 @@ public partial class StreamFlixController
         return Math.Max(revokedUsers, loggedOutTokens);
     }
 
+    private async Task<int> RevokeProfileUserJellyfinSessionsAsync(string? jellyfinUserId, string? preserveAccessToken = null)
+    {
+        if (string.IsNullOrWhiteSpace(jellyfinUserId) || !Guid.TryParse(jellyfinUserId.Trim(), out var targetGuid) || targetGuid == Guid.Empty)
+        {
+            return 0;
+        }
+
+        var tokensToLogout = new HashSet<string>(StringComparer.Ordinal);
+        try
+        {
+            var liveSessions = _sessionManager.Sessions?.ToList();
+            if (liveSessions != null)
+            {
+                foreach (var sess in liveSessions)
+                {
+                    if (sess == null || sess.UserId != targetGuid)
+                    {
+                        continue;
+                    }
+
+                    if (sess.GetType().GetProperty("AccessToken")?.GetValue(sess) is string liveTok
+                        && !string.IsNullOrWhiteSpace(liveTok)
+                        && !string.Equals(liveTok, preserveAccessToken, StringComparison.Ordinal))
+                    {
+                        tokensToLogout.Add(liveTok);
+                    }
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "StreamFlix: non-fatal error enumerating live sessions for user {UserId}.", targetGuid);
+        }
+
+        var revokedCount = 0;
+        // When no active caller token needs to be preserved on this user, revoke all persisted device tokens for the user as well
+        if (string.IsNullOrWhiteSpace(preserveAccessToken))
+        {
+            try
+            {
+                var revoke2 = typeof(ISessionManager).GetMethod("RevokeUserTokens", new[] { typeof(Guid), typeof(string) })
+                    ?? _sessionManager.GetType().GetMethod("RevokeUserTokens", new[] { typeof(Guid), typeof(string) });
+                var revoke1 = revoke2 == null
+                    ? (typeof(ISessionManager).GetMethod("RevokeUserTokens", new[] { typeof(Guid) })
+                        ?? _sessionManager.GetType().GetMethod("RevokeUserTokens", new[] { typeof(Guid) }))
+                    : null;
+                var task = revoke2 != null
+                    ? revoke2.Invoke(_sessionManager, new object?[] { targetGuid, null }) as Task
+                    : revoke1?.Invoke(_sessionManager, new object[] { targetGuid }) as Task;
+                if (task != null)
+                {
+                    await task.ConfigureAwait(false);
+                    revokedCount++;
+                }
+            }
+            catch (Exception ex)
+            {
+                _logger.LogDebug(ex, "StreamFlix: non-fatal error revoking persisted tokens for user {UserId}.", targetGuid);
+            }
+        }
+
+        foreach (var tok in tokensToLogout)
+        {
+            if (await LogoutSingleJellyfinTokenAsync(tok).ConfigureAwait(false))
+            {
+                revokedCount++;
+            }
+        }
+
+        return revokedCount;
+    }
+
     private sealed class MergedDeviceRecord
     {
         public string DeviceId { get; set; } = string.Empty;
@@ -655,47 +727,9 @@ public partial class StreamFlixController
             }
         }
 
-        // On Jellyfin 10.11+ / 12.x, also invoke IDeviceManager.DeleteDevice(entity) if available
-        if (entitiesToDelete.Count > 0)
+        if (await TryDeleteDeviceEntitiesAsync(entitiesToDelete, "single-device revoke").ConfigureAwait(false))
         {
-            try
-            {
-                var dm = HttpContext.RequestServices.GetService(typeof(MediaBrowser.Controller.Devices.IDeviceManager));
-                if (dm != null)
-                {
-                    var deleteMethod = dm.GetType().GetMethods()
-                        .FirstOrDefault(m => string.Equals(m.Name, "DeleteDevice", StringComparison.Ordinal) && m.GetParameters().Length == 1);
-                    if (deleteMethod != null)
-                    {
-                        var expectedType = deleteMethod.GetParameters()[0].ParameterType;
-                        foreach (var entity in entitiesToDelete)
-                        {
-                            if (!expectedType.IsInstanceOfType(entity))
-                            {
-                                continue;
-                            }
-
-                            try
-                            {
-                                var delRes = deleteMethod.Invoke(dm, new[] { entity });
-                                if (delRes is Task delTask)
-                                {
-                                    await delTask.ConfigureAwait(false);
-                                }
-
-                                revokedCount = Math.Max(1, revokedCount);
-                            }
-                            catch
-                            {
-                            }
-                        }
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                _logger.LogDebug(ex, "StreamFlix: non-fatal error invoking DeleteDevice during single-device revoke.");
-            }
+            revokedCount = Math.Max(1, revokedCount);
         }
 
         if (targetDeviceId.StartsWith("streamflix-guest-", StringComparison.OrdinalIgnoreCase) && tokensToRevoke.Count > 0)
@@ -715,6 +749,53 @@ public partial class StreamFlixController
         }
 
         return (revokedCount, wasCurrent);
+    }
+
+    /// <summary>
+    /// On Jellyfin 10.11+ / 12.x, deletes persisted device rows via <c>IDeviceManager.DeleteDevice(entity)</c> when
+    /// available (reflection keeps all 3 ABIs compatible). Returns true when at least one row was deleted.
+    /// </summary>
+    private async Task<bool> TryDeleteDeviceEntitiesAsync(IReadOnlyCollection<object> entities, string context)
+    {
+        if (entities.Count == 0 || HttpContext?.RequestServices == null)
+        {
+            return false;
+        }
+
+        var deleted = false;
+        try
+        {
+            var dm = HttpContext.RequestServices.GetService(typeof(MediaBrowser.Controller.Devices.IDeviceManager));
+            var deleteMethod = dm?.GetType().GetMethods()
+                .FirstOrDefault(m => string.Equals(m.Name, "DeleteDevice", StringComparison.Ordinal) && m.GetParameters().Length == 1);
+            if (dm == null || deleteMethod == null)
+            {
+                return false;
+            }
+
+            var expectedType = deleteMethod.GetParameters()[0].ParameterType;
+            foreach (var entity in entities.Where(expectedType.IsInstanceOfType))
+            {
+                try
+                {
+                    if (deleteMethod.Invoke(dm, new[] { entity }) is Task delTask)
+                    {
+                        await delTask.ConfigureAwait(false);
+                    }
+
+                    deleted = true;
+                }
+                catch
+                {
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            _logger.LogDebug(ex, "StreamFlix: non-fatal error invoking DeleteDevice during {Context}.", context);
+        }
+
+        return deleted;
     }
 
     private async Task<List<object>> GetPersistedJellyfinDevicesAsync()

@@ -9,15 +9,21 @@ on:
       - dev
       - main
 
+permissions:
+  contents: read
+
+env:
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: "true"
+
 jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Setup .NET 8, 9 & 10 SDKs
-        uses: actions/setup-dotnet@v4
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6
         with:
           dotnet-version: |
             8.0.x
@@ -25,9 +31,9 @@ jobs:
             10.0.x
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Build Jellyfin 12.x Target (net10.0)
         run: dotnet build Jellyfin.Plugin.StreamFlix/Jellyfin.Plugin.StreamFlix.csproj -c Release -p:JellyfinTarget=jf12
@@ -43,3 +49,64 @@ jobs:
 
       - name: Run Frontend JS/CSS Headless Smoke Suite
         run: node tests/smoke-ui-state.mjs
+
+      - name: Repository Security & Hygiene Gate
+        run: |
+          node - <<'NODE'
+          const { execFileSync } = require('child_process');
+          const fs = require('fs');
+
+          const tracked = execFileSync('git', ['ls-files'], { encoding: 'utf8' })
+            .split(/\r?\n/)
+            .filter(Boolean);
+
+          const errors = [];
+
+          // 1. No tracked build output, dist/ artifacts, packages, or binaries
+          const artifactRe = /(?:^|\/)(?:bin|obj)\/|^(?:dist|out_[^/]*|pkg_[^/]*)\/|\.(?:zip|dll|pdb|exe|nupkg)$/i;
+          for (const f of tracked) {
+            if (artifactRe.test(f)) {
+              errors.push(`Tracked binary or build artifact: ${f}`);
+            }
+          }
+
+          // 2. Every GitHub Action uses: step must be pinned to a 40-char commit SHA (optional trailing comment only)
+          const shaPinnedRe = /^uses:\s*(['"]?)[^@\s'"]+@[0-9a-f]{40}\1(?:\s+#.*)?$/;
+          for (const f of tracked.filter(p => /^\.github\/workflows\/.*\.ya?ml$/i.test(p))) {
+            const lines = fs.readFileSync(f, 'utf8').split(/\r?\n/);
+            lines.forEach((line, idx) => {
+              const trimmed = line.replace(/^\s*-\s*/, '').trim();
+              if (/^uses:\s*/.test(trimmed) && !/^uses:\s*\.\//.test(trimmed) && !shaPinnedRe.test(trimmed)) {
+                errors.push(`Unpinned GitHub Action in ${f}:${idx + 1}: ${trimmed}`);
+              }
+            });
+          }
+
+          // 3. No external runtime CDNs inside embedded Web/ or Configuration/ assets
+          const cdnRe = /(?:unpkg\.com|cdn\.jsdelivr\.net|fonts\.googleapis\.com|fonts\.gstatic\.com|cdnjs\.cloudflare\.com|assets\.nflxext\.com)/i;
+          for (const f of tracked.filter(p => /^Jellyfin\.Plugin\.StreamFlix\/(?:Web|Configuration)\//.test(p))) {
+            const text = fs.readFileSync(f, 'utf8');
+            const m = text.match(cdnRe);
+            if (m) {
+              errors.push(`External runtime CDN reference (${m[0]}) in ${f}`);
+            }
+          }
+
+          // 4. No local machine filesystem paths in tracked text files
+          const localPathRe = /(?:[A-Za-z]:[\\/]{1,2}Users[\\/]{1,2}[^\\/\s"'`]+|(?:^|[\s"'`=:(]|file:\/\/)\/home\/[a-z][a-z0-9._-]{1,31}\/|(?:^|[\s"'`=:(]|file:\/\/)\/Users\/(?!Me\b|AuthenticateByName\b|Public\b)[a-z][a-z0-9._-]{1,31}\/(?:Desktop|Documents|Downloads|Library|Projects|Code|Repos|src|work|jellyfin-streamflix|\.agents|\.claude|\.gemini|\.ssh|\.config)\b)/i;
+          const textFileRe = /(?:\.(?:cs|csproj|sln|props|targets|js|mjs|css|html|json|ya?ml|md|xml|txt|sh|ps1|editorconfig|gitattributes|gitignore)|(?:^|\/)(?:LICENSE|Dockerfile))$/i;
+          for (const f of tracked.filter(p => textFileRe.test(p) && p !== '.github/workflows/ci-dev.yml')) {
+            const lines = fs.readFileSync(f, 'utf8').split(/\r?\n/);
+            lines.forEach((line, idx) => {
+              if (localPathRe.test(line)) {
+                errors.push(`Local filesystem path in ${f}:${idx + 1}`);
+              }
+            });
+          }
+
+          if (errors.length) {
+            console.error('Repository Security & Hygiene Gate FAILED:\n' + errors.map(e => ' - ' + e).join('\n'));
+            process.exit(1);
+          }
+          console.log(`[PASS] Repository Security & Hygiene Gate (${tracked.length} tracked files checked)`);
+          NODE

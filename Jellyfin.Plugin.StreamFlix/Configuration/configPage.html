@@ -75,9 +75,44 @@
                         <button type="button" class="bfx-cfg-tab" data-cfg-tab="features" role="tab" aria-selected="false">Features &amp; Requests</button>
                         <button type="button" class="bfx-cfg-tab" data-cfg-tab="devices" role="tab" aria-selected="false">Active Devices <span class="bfx-cfg-tab-count" id="StreamFlixTabDevicesBadge">0</span></button>
                         <button type="button" class="bfx-cfg-tab" data-cfg-tab="system" role="tab" aria-selected="false">System &amp; Backup</button>
+                        <button type="button" class="bfx-cfg-tab" data-cfg-tab="folders" role="tab" aria-selected="false">Folder Management</button>
                         <button type="button" class="bfx-cfg-tab" data-cfg-tab="errors" role="tab" aria-selected="false">Error Codes</button>
                         <button type="button" class="bfx-cfg-tab is-all-tab" data-cfg-tab="all" role="tab" aria-selected="false">All</button>
                     </div>
+                    <div class="bfx-section" data-cfg-section="folders" hidden>
+                        <div class="bfx-section-head">
+                            <div>
+                                <h3>Folder Management &amp; Subfolder Library Sync</h3>
+                                <div class="fieldDescription">Watch parent directories and automatically turn each immediate subfolder into its own Jellyfin library.</div>
+                            </div>
+                            <div class="bfx-row" style="gap:8px;">
+                                <button type="button" is="emby-button" id="FmAddRuleBtn" class="raised"><span>+ Add Parent Folder</span></button>
+                                <button type="button" is="emby-button" id="FmSyncNowBtn" class="raised button-submit"><span>Sync Subfolders Now</span></button>
+                            </div>
+                        </div>
+                        <div style="margin:12px 0;padding:12px;border-radius:10px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.08);">
+                            <label style="display:flex;align-items:center;gap:8px;cursor:pointer;margin-bottom:10px;">
+                                <input type="checkbox" id="FmAutoSyncOnSave" checked />
+                                <span><strong>Auto-Sync Subfolders on Save</strong> — automatically create libraries for new subfolders whenever you save rules below.</span>
+                            </label>
+                            <div id="FmRulesList" style="display:flex;flex-direction:column;gap:8px;"></div>
+                            <div style="margin-top:12px;">
+                                <button type="button" is="emby-button" id="FmSaveRulesBtn" class="raised button-submit"><span>Save Folder Rules</span></button>
+                            </div>
+                        </div>
+                        <div class="bfx-section-head" style="margin-top:18px;">
+                            <div>
+                                <h3>Jellyfin Virtual Libraries &amp; Bulk Delete</h3>
+                                <div class="fieldDescription">Select libraries below to remove them from Jellyfin in one click (media files on disk are never deleted).</div>
+                            </div>
+                            <div class="bfx-row" style="gap:8px;">
+                                <button type="button" is="emby-button" id="FmRefreshLibsBtn" class="raised"><span>Refresh List</span></button>
+                                <button type="button" is="emby-button" id="FmBulkDeleteBtn" class="raised" style="background:#b91c1c;color:#fff;"><span>Delete Selected Libraries</span></button>
+                            </div>
+                        </div>
+                        <div id="FmLibrariesList" style="margin-top:10px;display:flex;flex-direction:column;gap:6px;"></div>
+                    </div>
+
 
                     <!-- 1. Profiles -->
                     <div class="bfx-section" data-cfg-section="profiles">

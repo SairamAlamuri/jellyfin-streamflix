@@ -3060,3 +3060,94 @@
                 });
             })();
         
+(function initFolderManagementTab() {
+    var rulesState = [];
+    function esc(s) { return String(s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+
+    function renderRules() {
+        var box = document.getElementById('FmRulesList');
+        if (!box) return;
+        if (!rulesState.length) { box.innerHTML = '<div class="fieldDescription">No watched parent folders yet. Click <strong>+ Add Parent Folder</strong>.</div>'; return; }
+        box.innerHTML = rulesState.map(function (r, idx) {
+            return '<div data-fm-idx="' + idx + '" style="display:grid;grid-template-columns:2fr 150px 140px auto auto;gap:8px;align-items:center;padding:8px;border-radius:8px;background:rgba(0,0,0,0.28);border:1px solid rgba(255,255,255,0.08);">' +
+                '<input type="text" class="fm-path emby-input" placeholder="Parent path (e.g. D:\\Media\\Movies)" value="' + esc(r.parentPath) + '" />' +
+                '<select class="fm-type emby-select"><option value="movies"' + (r.collectionType==='movies'?' selected':'') + '>Movies</option><option value="tvshows"' + (r.collectionType==='tvshows'?' selected':'') + '>TV Shows</option><option value="homevideos"' + (r.collectionType==='homevideos'?' selected':'') + '>Home Videos &amp; Photos</option><option value="music"' + (r.collectionType==='music'?' selected':'') + '>Music</option><option value="mixed"' + (r.collectionType==='mixed'?' selected':'') + '>Mixed</option></select>' +
+                '<input type="text" class="fm-prefix emby-input" placeholder="Prefix (optional)" value="' + esc(r.namePrefix) + '" />' +
+                '<label style="display:flex;align-items:center;gap:4px;font-size:12px;"><input type="checkbox" class="fm-enabled"' + (r.enabled!==false?' checked':'') + ' /> Active</label>' +
+                '<button type="button" class="fm-remove raised emby-button" style="padding:4px 10px;">Remove</button></div>';
+        }).join('');
+        box.querySelectorAll('.fm-remove').forEach(function (btn) {
+            btn.addEventListener('click', function () {
+                collectRules();
+                rulesState.splice(parseInt(btn.closest('[data-fm-idx]').getAttribute('data-fm-idx'), 10), 1);
+                renderRules();
+            });
+        });
+    }
+
+    function collectRules() {
+        var box = document.getElementById('FmRulesList');
+        if (!box) return;
+        var rows = box.querySelectorAll('[data-fm-idx]');
+        if (!rows.length) return;
+        rulesState = Array.prototype.map.call(rows, function (row, i) {
+            return { id: (rulesState[i] && rulesState[i].id) || '', parentPath: row.querySelector('.fm-path').value.trim(), collectionType: row.querySelector('.fm-type').value, namePrefix: row.querySelector('.fm-prefix').value.trim(), enabled: row.querySelector('.fm-enabled').checked };
+        });
+    }
+
+    function renderLibraries(libs) {
+        var box = document.getElementById('FmLibrariesList');
+        if (!box) return;
+        if (!libs || !libs.length) { box.innerHTML = '<div class="fieldDescription">No Jellyfin virtual libraries found.</div>'; return; }
+        box.innerHTML = libs.map(function (lib) {
+            var badge = lib.isSubfolderManaged ? '<span style="font-size:11px;padding:2px 6px;border-radius:4px;background:rgba(34,197,94,0.2);color:#86efac;">Subfolder Rule</span>' : '<span style="font-size:11px;padding:2px 6px;border-radius:4px;background:rgba(255,255,255,0.08);color:#cbd5e1;">Standard</span>';
+            return '<label style="display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 10px;border-radius:8px;background:rgba(255,255,255,0.03);border:1px solid rgba(255,255,255,0.07);cursor:pointer;">' +
+                '<span style="display:flex;align-items:center;gap:10px;"><input type="checkbox" class="fm-lib-chk" value="' + esc(lib.name) + '" /><span><strong>' + esc(lib.name) + '</strong> <span class="fieldDescription">(' + esc(lib.collectionType) + ') — ' + esc((lib.locations||[]).join(', ')) + '</span></span></span>' + badge + '</label>';
+        }).join('');
+    }
+
+    function loadStatus() {
+        streamflixApi('GET', 'FolderManagement/Status').then(function (d) {
+            if (!d) return;
+            var chk = document.getElementById('FmAutoSyncOnSave');
+            if (chk) chk.checked = d.autoSyncFoldersOnSave !== false;
+            rulesState = Array.isArray(d.watchedFolders) ? d.watchedFolders : [];
+            renderRules();
+            renderLibraries(d.libraries || []);
+        }).catch(function () {});
+    }
+
+    document.addEventListener('click', function (e) {
+        var btn = e.target.closest('button');
+        if (!btn) return;
+        if (btn.getAttribute('data-cfg-tab') === 'folders') loadStatus();
+        else if (btn.id === 'FmAddRuleBtn') { collectRules(); rulesState.push({ id: '', parentPath: '', collectionType: 'movies', namePrefix: '', enabled: true }); renderRules(); }
+        else if (btn.id === 'FmSaveRulesBtn') {
+            collectRules();
+            var autoSync = document.getElementById('FmAutoSyncOnSave').checked;
+            Dashboard.showLoadingMsg();
+            streamflixApi('POST', 'FolderManagement/Save', { autoSyncFoldersOnSave: autoSync, watchedFolders: rulesState }).then(function (res) {
+                Dashboard.hideLoadingMsg(); rulesState = res.watchedFolders || []; renderRules(); renderLibraries(res.libraries || []);
+                var c = (res.syncReport && res.syncReport.createdLibraries) ? res.syncReport.createdLibraries.length : 0;
+                toast(autoSync ? ('Saved rules & created ' + c + ' new libraries.') : 'Folder rules saved.');
+            }).catch(function (err) { Dashboard.hideLoadingMsg(); toast((err && err.message) || 'Failed to save rules.'); });
+        } else if (btn.id === 'FmSyncNowBtn') {
+            Dashboard.showLoadingMsg();
+            streamflixApi('POST', 'FolderManagement/Sync', {}).then(function (res) {
+                Dashboard.hideLoadingMsg(); renderLibraries(res.libraries || []);
+                var c = (res.syncReport && res.syncReport.createdLibraries) ? res.syncReport.createdLibraries.length : 0;
+                toast('Sync complete: ' + c + ' created, ' + ((res.syncReport && res.syncReport.skippedCount) || 0) + ' skipped.');
+            }).catch(function (err) { Dashboard.hideLoadingMsg(); toast((err && err.message) || 'Sync failed.'); });
+        } else if (btn.id === 'FmRefreshLibsBtn') loadStatus();
+        else if (btn.id === 'FmBulkDeleteBtn') {
+            var sel = Array.prototype.map.call(document.querySelectorAll('.fm-lib-chk:checked'), function (c) { return c.value; });
+            if (!sel.length) { toast('Select at least one library.'); return; }
+            if (!window.confirm('Remove ' + sel.length + ' selected Jellyfin library(s)?')) return;
+            Dashboard.showLoadingMsg();
+            streamflixApi('POST', 'FolderManagement/Delete', { libraryNames: sel }).then(function (res) {
+                Dashboard.hideLoadingMsg(); renderLibraries(res.libraries || []);
+                toast('Removed ' + ((res.deleteReport && res.deleteReport.deletedLibraries) ? res.deleteReport.deletedLibraries.length : 0) + ' library(s).');
+            }).catch(function (err) { Dashboard.hideLoadingMsg(); toast((err && err.message) || 'Delete failed.'); });
+        }
+    });
+})();

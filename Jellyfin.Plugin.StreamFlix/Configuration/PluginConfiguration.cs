@@ -640,4 +640,15 @@ public class PluginConfiguration : BasePluginConfiguration
     /// Gets or sets a value indicating whether the one-time v7 configuration migration has run.
     /// </summary>
     public bool MigratedV7 { get; set; }
+    public List<WatchedFolderRule> WatchedFolders { get; set; } = new();
+    public bool AutoSyncFoldersOnSave { get; set; } = true;
+}
+
+public class WatchedFolderRule
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N");
+    public string ParentPath { get; set; } = string.Empty;
+    public string CollectionType { get; set; } = "movies";
+    public string NamePrefix { get; set; } = string.Empty;
+    public bool Enabled { get; set; } = true;
 }

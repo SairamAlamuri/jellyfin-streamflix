@@ -6,31 +6,31 @@
     "description": "Transforms Jellyfin Web into StreamFlix: a zero-flash cinema UI with Google/OIDC/QR sign-in, real Jellyfin user profiles with custom photo avatars, Kids Mode with bedtime enforcement, synchronized Watch Together, temporary QR Guest Passes, Skip Intro & Credits, keyless Seerr requests, and a toggleable Custom Client REST API (/StreamFlix/Api/v1).",
     "owner": "StreamFlix",
     "category": "General",
-    "imageUrl": "https://raw.githubusercontent.com/streamflix-dev/jellyfin-streamflix/main/Jellyfin.Plugin.StreamFlix/thumb.png",
+    "imageUrl": "https://raw.githubusercontent.com/SairamAlamuri/jellyfin-streamflix/main/Jellyfin.Plugin.StreamFlix/thumb.png",
     "versions": [
       {
         "version": "1.0.1.1",
         "changelog": "Build for Jellyfin 12.x (.NET 10).\n\n- **Admin Console Loading Fix (All Jellyfin ABIs):** Replaced MSBuild `WriteLinesToFile` assembly with a cross-platform C# build task (`RoslynCodeTaskFactory`) so regex backslashes and scripts in `Configuration/configPage.html` are preserved byte-for-byte on Linux release builds, and added automated build-time verification of the embedded Admin Console script.\n- **Same-Screen Co-Watching (\"Watching on This Screen\"):** Added household profile tagging inside Watch Together so viewers sharing one screen can mirror live playback progress and watched completion to tagged household profiles while enforcing per-profile library visibility, Kids rating rules, and idempotent play counts across Jellyfin `10.9`, `10.10`, `10.11`, and `12.x`.\n- **Seerr Search Card & Security Hardening:** Fixed narrow/compact Seerr search card hover CTA alignment and text truncation, switched OIDC and Guest Pass return redirects to `LocalRedirect`, sanitized control characters in log arguments, and masked first-claim email logging.",
         "targetAbi": "12.0.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.1/Jellyfin.Plugin.StreamFlix_1.0.1.1_12.0.0.zip",
-        "checksum": "b0aafe6c62a8ea355f30eda269debe49",
-        "timestamp": "2026-12-04T20:37:17Z"
+        "sourceUrl": "https://github.com/SairamAlamuri/jellyfin-streamflix/releases/download/v1.0.1/Jellyfin.Plugin.StreamFlix_1.0.1.1_12.0.0.zip",
+        "checksum": "15980842d9c07f50ea8eed92d89c54bb",
+        "timestamp": "2026-12-06T10:31:18Z"
       },
       {
         "version": "1.0.1.1",
         "changelog": "Build for Jellyfin 10.11.x (.NET 9).\n\n- **Admin Console Loading Fix (All Jellyfin ABIs):** Replaced MSBuild `WriteLinesToFile` assembly with a cross-platform C# build task (`RoslynCodeTaskFactory`) so regex backslashes and scripts in `Configuration/configPage.html` are preserved byte-for-byte on Linux release builds, and added automated build-time verification of the embedded Admin Console script.\n- **Same-Screen Co-Watching (\"Watching on This Screen\"):** Added household profile tagging inside Watch Together so viewers sharing one screen can mirror live playback progress and watched completion to tagged household profiles while enforcing per-profile library visibility, Kids rating rules, and idempotent play counts across Jellyfin `10.9`, `10.10`, `10.11`, and `12.x`.\n- **Seerr Search Card & Security Hardening:** Fixed narrow/compact Seerr search card hover CTA alignment and text truncation, switched OIDC and Guest Pass return redirects to `LocalRedirect`, sanitized control characters in log arguments, and masked first-claim email logging.",
         "targetAbi": "10.11.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.1/Jellyfin.Plugin.StreamFlix_1.0.1.1_10.11.0.zip",
-        "checksum": "3ec2d6386d5b0a1bcc56dca5eb31282f",
-        "timestamp": "2026-12-04T20:37:17Z"
+        "sourceUrl": "https://github.com/SairamAlamuri/jellyfin-streamflix/releases/download/v1.0.1/Jellyfin.Plugin.StreamFlix_1.0.1.1_10.11.0.zip",
+        "checksum": "ceb68bb8db15bf8ce93827d84a0dd4d6",
+        "timestamp": "2026-12-06T10:31:18Z"
       },
       {
         "version": "1.0.1.1",
         "changelog": "Build for Jellyfin 10.9 - 10.10 (.NET 8).\n\n- **Admin Console Loading Fix (All Jellyfin ABIs):** Replaced MSBuild `WriteLinesToFile` assembly with a cross-platform C# build task (`RoslynCodeTaskFactory`) so regex backslashes and scripts in `Configuration/configPage.html` are preserved byte-for-byte on Linux release builds, and added automated build-time verification of the embedded Admin Console script.\n- **Same-Screen Co-Watching (\"Watching on This Screen\"):** Added household profile tagging inside Watch Together so viewers sharing one screen can mirror live playback progress and watched completion to tagged household profiles while enforcing per-profile library visibility, Kids rating rules, and idempotent play counts across Jellyfin `10.9`, `10.10`, `10.11`, and `12.x`.\n- **Seerr Search Card & Security Hardening:** Fixed narrow/compact Seerr search card hover CTA alignment and text truncation, switched OIDC and Guest Pass return redirects to `LocalRedirect`, sanitized control characters in log arguments, and masked first-claim email logging.",
         "targetAbi": "10.9.0.0",
-        "sourceUrl": "https://github.com/streamflix-dev/jellyfin-streamflix/releases/download/v1.0.1/Jellyfin.Plugin.StreamFlix_1.0.1.1_10.9.0.zip",
-        "checksum": "eb69d9cacec8cbb3754f328b6a274f64",
-        "timestamp": "2026-12-04T20:37:17Z"
+        "sourceUrl": "https://github.com/SairamAlamuri/jellyfin-streamflix/releases/download/v1.0.1/Jellyfin.Plugin.StreamFlix_1.0.1.1_10.9.0.zip",
+        "checksum": "674fa959b815778e5f5deef220ca5d13",
+        "timestamp": "2026-12-06T10:31:18Z"
       },
       {
         "version": "1.0.1.0",
